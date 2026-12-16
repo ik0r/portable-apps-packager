@@ -6,17 +6,17 @@
 
 目标：
 
-- 让第三方绿色软件出现在 PortableApps 菜单中；
-- 自动完成版本查询、下载、校验、解压、PAF 组装和 `.paf.exe` 编译；
+- 自动完成第三方绿色软件的版本查询、下载、校验、解压、PAF 组装和 `.paf.exe` 编译；
+- 产出的安装包符合 PortableApps.com Format，能被平台菜单识别；
 - 升级时保留用户配置；
 - 不修改 PortableApps 平台自身。
 
-做不到的事：
+范围外的事：
 
+- 安装 `.paf.exe`、选择安装目录、刷新菜单等，由用户自行完成，不属于本仓库职责。
 - 让 PortableApps 平台内置更新器自动更新第三方 AppId。该更新器只查官方中央数据库，用户无法注册第三方应用。
-- 在完全不启动平台进程的前提下，用官方安装器的 `/SILENT=true` 做无人值守安装。详见第 7 节。
 
-因此方案是：**下载 + 打包全自动化，最后一步安装由用户触发，或用本仓库记录的无 GUI 提取方式完成。**
+因此方案是：**下载 + 打包全自动化，产出 `.paf.exe` 供用户安装。**
 
 ## 2. PAF 目录契约
 
@@ -195,27 +195,7 @@ ProgramExecutable=Netcatty\Netcatty.exe
 | latest.yml 指向 installer exe | 不是便携 zip | 版本从 yml 读，便携包 URL 按官网模板拼 |
 | `Other\*.* -> no files found` 警告 | 早期 staging 的 `Other` 为空 | 非致命；脚本后来显式创建 `Other`，构建成功 |
 
-## 7. 安装器命令行注意点
-
-PortableApps.com Installer 的静默参数不是普通 NSIS `/S`：
-
-- `.onInit` 里会执行 `SetSilent normal`，覆盖标准 `/S`。
-- `/SILENT=true`、`/AUTOCLOSE=true` 等参数只在检测到 PortableApps Platform 正在运行时生效。
-- `/DESTINATION=` 会被用来拼 `$INSTDIR = $0<AppId>`，所以必须以反斜杠结尾，并指向应用根目录，例如：
-
-```text
-S:\PortableApps\PortableApps\
-```
-
-对当前用户环境，应用根目录是 `S:\PortableApps\PortableApps`，平台程序在：
-
-```text
-S:\PortableApps\PortableApps\PortableApps.com\PortableAppsPlatform.exe
-```
-
-日常使用直接双击安装器最稳妥。无 GUI 批量安装时，可用 7-Zip 提取 PAF 载荷，但要自己负责 `Data\data` 的数据迁移。
-
-## 8. 已验证状态
+## 7. 已验证状态
 
 验证日期：2026-12-16。
 
@@ -225,10 +205,8 @@ S:\PortableApps\PortableApps\PortableApps.com\PortableAppsPlatform.exe
 | Termark 构建 | `output\TermarkPortable_1.10.0.paf.exe`，SHA256 `f420f251...a9bda` |
 | 应用图标 | 两个 PAF 已用真实图标重建；提取校验与 `apps\icons\` 源文件一致 |
 | PAF 结构 | 7-Zip 能识别为 NSIS 包，内部包含 launcher、appinfo、App\、Other\ |
-| 安装位置 | `S:\PortableApps\PortableApps\NetcattyPortable`、`...\TermarkPortable` |
-| 数据迁移 | Netcatty 148 个文件、Termark 80 个文件迁移到各自 `Data\data` |
 | 版本检查 | `check.ps1`：1.2.3 / 1.10.0 均为最新 |
-| Git | 工作区干净；图标导入 `97dff58`，哈希同步 `1f71daf` |
+| Git | 工作区干净；全部提交作者统一为 `ik0r <2631733+ik0r@users.noreply.github.com>` |
 
 尚未验证：
 
@@ -236,9 +214,7 @@ S:\PortableApps\PortableApps\PortableApps.com\PortableAppsPlatform.exe
 - 图形安装向导的点击流程；
 - 一次真实“安装新版本并确认 Data 保留”的升级循环。
 
-建议下次重启 PortableApps Platform 后人工确认一次。
-
-## 9. 新增软件检查清单
+## 8. 新增软件检查清单
 
 新增 `apps\<name>.json` 后逐项确认：
 
@@ -255,11 +231,11 @@ S:\PortableApps\PortableApps\PortableApps.com\PortableAppsPlatform.exe
 
 当前 `winbox` 只是后续候选，尚未写配置文件。
 
-## 10. 命名约定
+## 9. 命名约定
 
 仓库（本地目录与 GitHub 仓库名）统一为 `portable-apps-packager`。命名演进：`portable-updater`（职责过窄）→ `portable-packager` → `portable-apps-packager`。最终采用全小写加连字符：官方品牌写作驼峰 `PortableApps`，去掉驼峰后用连字符 `portable-apps` 补回词边界，可读性好且符合 GitHub 仓库名的 kebab-case 惯例。本仓库的真实职责是“下载 + 组装 + 编译 PAF 安装包”，PortableApps 平台内的更新器仍无法检查第三方 AppId；叫 packager 更能表达长期维护多个第三方应用。每个具体应用由 `apps\<name>.json` 描述，因此继续加入新软件时无需再改仓库名或脚本结构。
 
-## 11. 应用图标生成
+## 10. 应用图标生成
 
 PortableApps 菜单读取 `App\AppInfo\appicon.ico` 与 `appicon_16/32/75/128.png`。模板图标只作为兜底；当前两个应用已使用自己的真实图标。
 
@@ -290,4 +266,4 @@ PortableApps 菜单读取 `App\AppInfo\appicon.ico` 与 `appicon_16/32/75/128.pn
 
 6. `build.ps1` 按配置名优先复制 `apps\icons\<name>\appicon*`，不存在时才回退到官方模板。
 
-注意：已安装目录里的图标替换后，PortableApps 菜单可能缓存旧图标，需要重启 Platform 或菜单。当前脚本不会自动为新软件提取图标；新软件可按上述方法人工准备图标文件。
+注意：当前脚本不会自动为新软件提取图标；新软件可按上述方法人工准备图标文件。

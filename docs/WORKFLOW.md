@@ -5,11 +5,11 @@
 整个方案分两段：
 
 ```text
-上游版本 -> 下载 -> 解压 -> 组装 PAF -> 编译 .paf.exe -> 安装到 PortableApps
-           \__________________ 本仓库自动 __________________/  \_人工或本页无 GUI 方式_/
+上游版本 -> 下载 -> 解压 -> 组装 PAF -> 编译 .paf.exe
+           \______________ 本仓库自动完成 ______________/
 ```
 
-PortableApps 平台自带更新器无法检查第三方软件，所以最后一步仍需安装 `.paf.exe`。但下载、校验、组装和编译已经全部脚本化。
+本仓库只负责产出 `.paf.exe`：查询版本、下载、校验、解压、组装和编译全部脚本化。安装由用户自行完成，不在本仓库职责范围内。
 
 ## 快速开始
 
@@ -65,42 +65,6 @@ build.bat all
    - 成品：`output\<AppId>_<版本>.paf.exe`
    - 日志和 SHA256 同时打印到控制台。
 
-## 安装 / 升级
-
-### 推荐：双击安装
-
-双击 `output\` 里的 `.paf.exe`，安装目录选：
-
-```text
-S:\PortableApps\PortableApps
-```
-
-注意不是 `S:\PortableApps`。安装器会在该目录下创建 `<AppId>\` 子目录。
-
-- 首次安装：安装器创建完整 PAF 目录，`Data\` 中的用户数据目录会保留。
-- 升级安装：直接覆盖安装即可。安装器默认保留 `Data\`，所以配置、会话、连接信息不会丢。
-- 菜单未刷新：重启 PortableApps Platform 或菜单。
-
-### 本次采用：无 GUI 安装/验证
-
-为了在无交互环境中验证安装包，本次没有点击安装向导，而是直接从 `.paf.exe` 提取与安装器相同的载荷：
-
-```powershell
-$7z = 'S:\PortableApps\PortableApps\7-ZipPortable\App\7-Zip64\7z.exe'
-$dest = 'S:\PortableApps\PortableApps\NetcattyPortable'
-& $7z x 'S:\PortableApps\portable-apps-packager\output\NetcattyPortable_1.2.3.paf.exe' "-o$dest" -y -- `
-  'App\*' 'Data\*' 'Other\*' 'NetcattyPortable.exe' 'help.html'
-```
-
-Termark 同理，只替换文件名、目标目录和 launcher 名称。这样做能验证 PAF 内容和菜单发现机制，但**不等于验证安装向导交互**。日常仍建议双击 `.paf.exe` 安装。
-
-安装后已确认：
-
-- 两个 launcher 存在；
-- `appinfo.ini` 的 AppId / 版本 / Start 正确；
-- Termark 的 `.portable` 保留；
-- 原 `ThirdPartyApps` 的 `data` 已迁移到 `Data\data`。
-
 ## 检查更新
 
 ```powershell
@@ -109,28 +73,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\check.ps1
 
 输出表：`App / Installed / Latest / Update / Released`，并写入 `logs\check-latest.json`。
 
-重要：`check.ps1` 读取的是 `apps\<name>.json` 里的 `InstalledVersion`，**不是**已安装目录的 `appinfo.ini`。所以每次成功安装后，要把新版本写回 JSON，否则下次仍会提示旧版本。
-
-## 首次迁移已有绿色软件的数据
-
-打包时刻意没有把 `data\` 塞进 `.paf.exe`，所以首次安装后要把原目录的数据放进新 PAF：
-
-```text
-S:\PortableApps\ThirdPartyApps\Netcatty-1.2.3-win-x64\data
-  -> S:\PortableApps\PortableApps\NetcattyPortable\Data\data
-
-S:\PortableApps\ThirdPartyApps\Termark-1.10.0-portable-x64\data
-  -> S:\PortableApps\PortableApps\TermarkPortable\Data\data
-```
-
-建议用 `robocopy`，并排除运行期临时文件：
-
-```powershell
-robocopy.exe $srcData $dstData /E /R:0 /W:0 /NFL /NDL /NJH /NJS /NP `
-  /XF lockfile DIPS-wal SharedStorage-wal *-journal
-```
-
-以后升级只需安装新的 `.paf.exe`，不用再迁移。
+重要：`check.ps1` 读取的是 `apps\<name>.json` 里的 `InstalledVersion`。所以每次构建出新版后，要把新版本写回 JSON，否则下次仍会提示旧版本。
 
 ## 应用图标
 
@@ -149,7 +92,7 @@ apps\icons\<配置名>\appicon_128.png
 - `apps\icons\netcatty\`：猫头图标
 - `apps\icons\termark\`：白色 `T` 图标
 
-如果只替换了已安装目录里的图标，需要重启 PortableApps Platform 或菜单才能刷新。要通过重建 `.paf.exe` 永久生效，把图标放进上述目录后执行 `build.ps1 -App <name> -Force`。
+要替换图标，把图标放进上述目录后执行 `build.ps1 -App <name> -Force` 重建即可。
 
 ## 常见问题
 
@@ -161,9 +104,8 @@ apps\icons\<配置名>\appicon_128.png
 | NSIS 报超长路径 / 打不开 `.nativecodeanalysis.xml` | 已排除 `obj\`、`*.tlog`、`*.nativecodeanalysis.xml`、`*.lastbuildstate`。新软件如有类似文件，继续补 `/XF`。 |
 | `Copy-Item` 报 `DirectoryNotFoundException` | 运行时缓存目录路径过长或被占用。脚本已改用 `robocopy`。 |
 | launcher 启动失败 | 检查 `Launcher\<AppId>.ini` 的 `ProgramExecutable`，路径相对 `App\`，例如 `Netcatty\Netcatty.exe`，不是双反斜杠。 |
-| 图标是模板图标 | 当前两个应用已有 `apps\icons\<name>\` 真实图标；新软件请按同样目录放图标后重建。若刚替换已安装目录，重启菜单即可。 |
+| 图标是模板图标 | 当前两个应用已有 `apps\icons\<name>\` 真实图标；新软件请按同样目录放图标后重建。 |
 | 安装器提示缺少 header bitmap / `help.html` | 需从 Installer 工具 `App\default_bits\*.bmp` 和 Template 复制相应文件；脚本已处理。 |
-| 想静默安装 | 官方安装器的 `/SILENT=true` 只在 PortableAppsPlatform.exe 正在运行时生效，普通 NSIS `/S` 会被 `.onInit` 的 `SetSilent normal` 覆盖。不要依赖 `/S`。 |
 | `staging\` 越来越多 | 环境禁止递归删除，脚本每次使用唯一时间戳目录。确认构建成功后可手动清理旧目录。 |
 | 上游同版本文件变化 | `downloads\` 有缓存。删除对应 zip 后重建。 |
 

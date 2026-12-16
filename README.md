@@ -1,6 +1,6 @@
 # portable-apps-packager
 
-把绿色版软件自动打包成 **PortableApps.com Format** 的 `.paf.exe`，再按 PortableApps 的常规方式手动安装。目标是：软件出现在 PortableApps 菜单中，升级时个人配置不丢失，打包过程尽量无需人工参与。
+把绿色版软件自动打包成 **PortableApps.com Format** 的 `.paf.exe`。目标是：打包过程尽量无需人工参与，生成的安装包能被 PortableApps 菜单识别，升级时个人配置不丢失。
 
 仓库命名为 `portable-apps-packager`：全小写加连字符是 GitHub 仓库名的通用写法，既保留了官方 `PortableApps` 品牌的可读性，也明确本仓库负责“下载 + 组装 + 编译 PAF 安装包”，而不只是“更新”。`apps/` 目录用于按软件扩展，后续新增软件不需要再改仓库名。
 
@@ -11,12 +11,7 @@
 | Netcatty Portable | 1.2.3 | `output\NetcattyPortable_1.2.3.paf.exe` | `a509bf47f99260dadf00240dd0bdec66cf4523aadf02765c29b584fbf627845d` |
 | Termark Portable | 1.10.0 | `output\TermarkPortable_1.10.0.paf.exe` | `f420f2519861b0b47360d974ac4203595c8819378ce8e2e8f0832880e19a9bda` |
 
-两个应用已安装到：
-
-- `S:\PortableApps\PortableApps\NetcattyPortable`
-- `S:\PortableApps\PortableApps\TermarkPortable`
-
-`check.ps1` 最新结果：两个应用均为上游最新版本。原始 `ThirdPartyApps` 里的 `data` 目录已迁移到各自 PAF 的 `Data\data`。
+`check.ps1` 最新结果：两个应用均为上游最新版本。
 
 ## 为什么不用 PortableApps 自带更新器
 
@@ -29,7 +24,7 @@ PortableApps 平台的“检查更新”只按 `AppId` 查询硬编码的 `porta
 3. 解压、剔除不该进 `App\` 的用户数据和构建中间产物。
 4. 组装标准 PAF 目录（`App\`、`Data\`、`appinfo.ini`、launcher 配置、图标、`help.html`）。
 5. 直接调用 PortableApps 官方工具内置的 `makensis.exe`，无 GUI 编译出 `.paf.exe`。
-6. 用户双击 `.paf.exe` 安装；安装器保留 `Data\`，从而保留配置。
+6. 安装器保留 `Data\`，从而保留配置。
 
 ## 使用
 
@@ -76,23 +71,6 @@ build.bat termark
 build.bat all
 ```
 
-### 安装时选哪个目录
-
-安装目标应选 **PortableApps 应用根目录**，在本机是：
-
-```text
-S:\PortableApps\PortableApps
-```
-
-不是 `S:\PortableApps`。安装器会自动在其下创建 `<AppId>\` 子目录，例如：
-
-```text
-S:\PortableApps\PortableApps\NetcattyPortable
-S:\PortableApps\PortableApps\TermarkPortable
-```
-
-安装后如菜单未立即刷新，重启 PortableApps Platform 或菜单。
-
 ## 数据保留
 
 Electron 类应用的 `data\` 是运行时用户数据，不进入 PAF 的 `App\`。脚本会：
@@ -120,8 +98,6 @@ apps\icons\termark\
 ```
 
 `build.ps1` 优先使用 `apps\icons\<配置名>\` 下的图标，找不到时才回退到官方模板图标。Netcatty 使用猫头图标，Termark 使用白色 `T` 图标。
-
-更换已安装应用的图标后，需要重启 PortableApps Platform 或菜单才会刷新显示。
 
 ## 目录结构
 
