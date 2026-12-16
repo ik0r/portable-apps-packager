@@ -8,13 +8,14 @@
 
 | 应用 | 版本 | 安装包 | SHA256 |
 |---|---:|---|---|
+| Deskflow Portable | 1.27.0 | `output\DeskflowPortable_1.27.0.paf.exe` | `558248c5257c24833bc47dc24ba52f1994fa189a2395b692b56711ddf4825be2` |
 | Netcatty Portable | 1.2.3 | `output\NetcattyPortable_1.2.3.paf.exe` | `a509bf47f99260dadf00240dd0bdec66cf4523aadf02765c29b584fbf627845d` |
 | Termark Portable | 1.10.0 | `output\TermarkPortable_1.10.0.paf.exe` | `f420f2519861b0b47360d974ac4203595c8819378ce8e2e8f0832880e19a9bda` |
 | WinBox Portable | 4.5 | `output\WinBoxPortable_4.5.paf.exe` | `37b402ee530b7577cb7f7119679c9732269ed6682b3a172be8a4094b939fc302` |
 | WindTerm Portable | 2.7.0 | `output\WindTermPortable_2.7.0.paf.exe` | `7b404f14bc512248fab50f0489c7e996f345a95daacbc9d19a7234bab085dc98` |
 | MobaXterm Portable | 26.7 | `output\MobaXtermPortable_26.7.paf.exe` | `73b7a33c45aa8e27ab0d4768065d82b4aca7b5b619e53b8f757fe39f333b625f` |
 
-`check.ps1` 最新结果：五个应用均为上游最新版本。MobaXterm 从本地 26.4 自动检测并打包到上游 26.7。
+`check.ps1` 最新结果：六个应用均为上游最新版本。MobaXterm 从本地 26.4 自动检测并打包到上游 26.7。
 
 ## 为什么不用 PortableApps 自带更新器
 
@@ -91,11 +92,14 @@ data=%PAL:AppDir%\Netcatty\data
 
 并非所有程序都把数据放在软件目录内。截至目前有三种模式：
 
-- **软件目录内的子目录**（Netcatty、Termark 的 `data`，WindTerm 的 `.wind`）：用 `DataDirectories`。
+- **软件目录内的子目录**（Netcatty、Termark 的 `data`，WindTerm 的 `.wind`，Deskflow 的 `settings`）：用 `DataDirectories`。
 - **系统 APPDATA 目录**（WinBox 的 `%APPDATA%\MikroTik\WinBox`）：用 `ExternalDataDirectories`，仍经 launcher 重定向到 PAF `Data\`。
 - **软件根目录的单个文件**（MobaXterm 的 `MobaXterm.ini`、`MobaXterm backup.zip`）：用 `DataFiles`（FilesMove）。
+- **数据目录内必须预置的默认文件**（Deskflow 的 `settings\Deskflow.conf`）：用 `SeedDataFiles`。上游包自带一份默认配置，但 `DataDirectories` 会把整个目录排除出 `App\`，若不预置，软件首次运行找不到配置文件就会回退到系统目录。脚本会在排除前把这份文件从上游根目录种子复制进 `Data\`。
 
 注意：`Termark` 的 `.portable` 是应用根目录下的隐藏标记文件，不能放进 `DataFiles` 做 FilesMove。脚本会显式复制顶层隐藏文件，把它保留在 `App\Termark\` 下。
+
+Deskflow 还有一点要留意：便携版必须依赖 `settings\Deskflow.conf` 存在才会把设置写回应用目录，因此这份 conf 由 `SeedDataFiles` 预置；而用户真实的屏幕配置与 TLS 证书（`settings\tls\`）是首次安装后产生的个人数据，不打包进安装包。
 
 有些软件带有路径极深的只读资源目录（如 WindTerm 的 PowerShell 命令库），会让 NSIS `File` 命令打开失败。这类目录用配置里的 `ExcludePaths` 排除（相对应用根目录，脚本用 `robocopy /XD` 跳过）。
 
@@ -106,6 +110,7 @@ data=%PAL:AppDir%\Netcatty\data
 PortableApps 菜单读取 `App\AppInfo\appicon.ico` 和 `appicon_16/32/75/128.png`。每个应用的图标随其它资产一起放在自己的目录里：
 
 ```text
+apps\deskflow\icons\
 apps\netcatty\icons\
 apps\termark\icons\
 apps\winbox\icons\
@@ -125,12 +130,12 @@ portable-apps-packager/
     _template/           新增软件模板（复制整个目录）
       config.json
       icons/  hooks/  resources/
-    netcatty/            每个软件一个自包含目录
+    deskflow/  netcatty/  termark/  winbox/  windterm/  mobaxterm/
+      每个软件一个自包含目录，结构如下：
       config.json        版本源、exe 名、数据映射等配置
       icons/             该软件真实图标 appicon.ico / PNG
       hooks/             可选：pre-build / pre-package / post-package.ps1
       resources/         可选：要覆盖进 App 目录的补丁/配置文件
-    termark/  winbox/  windterm/  mobaxterm/   （同上结构）
   scripts/               公共引擎（与具体软件无关）
     build.ps1            下载 -> 解压 -> 组装 PAF -> 编译 launcher/installer
     check.ps1            比较配置版本与上游最新版本
@@ -178,7 +183,7 @@ portable-apps-packager/
    - `UrlYaml`：填 `VersionUrl` / `VersionRegex` / `DownloadUrlTemplate`，可选 `FallbackUrlTemplate`。
    - `UrlHtml`：从官网 HTML 正则抓版本和下载地址；填 `VersionUrl` / `VersionRegex` + `DownloadUrlRegex`（URL 含随机串时用）或 `DownloadUrlTemplate`（URL 有规律时用）。
    - `Manual`：配合 `-NoUpdateCheck` 使用。
-4. 数据位置：软件目录内的数据目录填 `DataDirectories`；写在 APPDATA 的用 `ExternalDataDirectories`；根目录的单个配置/会话文件用 `DataFiles`。主 exe 文件名带版本号的，用 `MainExePattern` + `LauncherExe` 归一化。
+4. 数据位置：软件目录内的数据目录填 `DataDirectories`；写在 APPDATA 的用 `ExternalDataDirectories`；根目录的单个配置/会话文件用 `DataFiles`；数据目录内必须预置的默认文件用 `SeedDataFiles`（如 Deskflow 的 `settings\Deskflow.conf`）。主 exe 文件名带版本号的，用 `MainExePattern` + `LauncherExe` 归一化（注意以**官方包内文件名**为准，不是本地改名）。
 5. 运行 `.\scripts\import_icons.ps1 -Name <name> -Exe <exe>`，图标会写入 `apps\<name>\icons\`。
 6. 如需覆盖补丁文件或自定义构建步骤，把文件放进 `resources\`，或按需添加 `hooks\` 下的脚本（见上表）。
 7. 运行 `.\scripts\check.ps1` 和 `.\scripts\build.ps1 -App <name>`。

@@ -409,6 +409,24 @@ foreach ($appDir in $appDirs) {
         $dataStub = Join-Path $pafDir "Data\$d"
         if (-not (Test-Path $dataStub)) { New-Item -ItemType Directory -Path $dataStub -Force | Out-Null }
     }
+    # SeedDataFiles: copy selected files from the upstream app root into PAF Data\
+    # before they are excluded from App\. Use for apps that need a marker/default
+    # config to exist in Data\ on first run so they stay portable (e.g. Deskflow's
+    # settings\Deskflow.conf). Paths are relative to appRoot and to PAF Data\.
+    if ($Config.SeedDataFiles) {
+        foreach ($sd in $Config.SeedDataFiles) {
+            $srcFile = Join-Path $appRoot $sd
+            $dstFile = Join-Path $pafDir "Data\$sd"
+            $dstParent = Split-Path $dstFile -Parent
+            if ($dstParent -and -not (Test-Path $dstParent)) { New-Item -ItemType Directory -Path $dstParent -Force | Out-Null }
+            if (Test-Path -LiteralPath $srcFile) {
+                Copy-Item -LiteralPath $srcFile -Destination $dstFile -Force
+                Write-Log "Seeded Data\ from upstream: $sd"
+            } else {
+                Write-Log "SeedDataFiles entry '$sd' not found in upstream app root" 'WARN'
+            }
+        }
+    }
     # External data dirs (e.g. %APPDATA%) also need a Data\ stub to move in/out.
     if ($Config.ExternalDataDirectories) {
         foreach ($e in $Config.ExternalDataDirectories) {

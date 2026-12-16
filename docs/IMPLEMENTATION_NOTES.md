@@ -313,6 +313,32 @@ WinBoxCache=%LOCALAPPDATA%\MikroTik\WinBox
 - `Data\<d>\` 存在（占位目录已建）；
 - `Launcher\<AppId>.ini` 里有正确的 `[DirectoriesMove]` 行。
 
+若配了 `SeedDataFiles`，再确认 `Data\<d>\<预置文件>` 存在（见 5.9）。
+
+### 5.9 必须预置的默认配置文件（SeedDataFiles）
+
+有一类软件的数据目录里**必须事先存在某个配置文件**，它才会进入便携模式，否则首次运行会回退到系统目录，便携性失效。Deskflow 就是典型：官方文档明确写"便携版必须有 `settings/Deskflow.conf`，否则会尝试用系统设置位置"。
+
+矛盾点在于：5.2 的机制会把整个 `settings` 目录用 `robocopy /XD` 排除出 `App\`，只在 `Data\` 建空占位目录。如果不处理，首次运行时 `App\Deskflow\settings\Deskflow.conf` 不存在，Deskflow 就会把设置写到 `%APPDATA%` 之类系统位置。
+
+解决方式是新增可选字段 `SeedDataFiles`——把上游包里自带的默认配置文件，在排除发生前从解压根目录种子复制进 `Data\`：
+
+```json
+"DataDirectories": ["settings"],
+"SeedDataFiles": ["settings\\Deskflow.conf"]
+```
+
+生成的 PAF 结果：
+- `App\Deskflow\settings\` 不存在（被排除）；
+- `Data\settings\Deskflow.conf` 存在（种子复制自上游包，安装器第 1803 行 `File /r ..\..\Data\*.*` 会把它打进安装器）；
+- launcher 的 `[DirectoriesMove] settings=%PAL:AppDir%\Deskflow\settings` 在启动时把 `Data\settings` 搬到 `App\Deskflow\settings`，Deskflow 一启动就看到 conf，走便携路径；退出时搬回 `Data\settings`。
+
+要点：
+- `SeedDataFiles` 里的路径是**相对上游解压根目录**（不是 `App\`），同时也是 `Data\` 下的目标相对路径；两者一致。
+- 它和 `DataFiles` 的区别：`DataFiles` 是把应用根目录的单个文件做 FilesMove，且源文件仍在 `App\`；`SeedDataFiles` 是把**已被排除的数据目录内**的文件种子进 `Data\`，源目录不会留在 `App\`。
+- 该字段是可选的，现有 5 个应用都没配，行为不受影响。
+- **个人数据仍不打包**：Deskflow 真实的屏幕配置、配对记录、`settings\tls\` 下的证书/私钥都是首次安装后产生的，随 `DirectoriesMove` 留在 `Data\settings\`，打包时只种子上游的空白默认 conf，不夹带本机数据。
+
 ## 6. 踩过的坑
 
 | 坑 | 表现 | 处理 |
@@ -341,6 +367,8 @@ WinBoxCache=%LOCALAPPDATA%\MikroTik\WinBox
 | 数据写在 APPDATA 而非软件目录 | WinBox 会话在 `%APPDATA%\MikroTik\WinBox`，软件目录无 data | 用 `ExternalDataDirectories` + DirectoriesMove 重定向到 PAF `Data\` |
 | MobaXterm 下载 URL 含随机段 | `download.mobatek.net/<随机数字>/...zip` 无法用 `{version}` 模板拼 | `DownloadUrlRegex` 从页面整条抓取 |
 | 单文件数据未生成 FilesMove 源 | `DataFiles` 只在 launcher 写了 FilesMove，但 `Data\` 里没有初始文件 | 打包时把 App 里的默认文件复制一份到 `Data\` 作为种子 |
+| 数据目录内缺少默认配置 → 软件不进便携模式 | Deskflow 便携版靠 `settings\Deskflow.conf` 判定，但 `DataDirectories` 把 `settings` 排除出 `App\`，`Data\settings` 是空的，首次运行写到系统目录 | 新增 `SeedDataFiles`，把上游包自带的 `settings\Deskflow.conf` 在排除前种子复制进 `Data\`（见 5.9） |
+| 静默安装验证受环境拦截 | `.paf.exe /S /D=...` 用 `Start-Process`/`Process.Start` 启动均被安全策略拦下、目标目录未创建 | 不强行 GUI 层验证；靠 staging 结构 + 安装器源码 `File /r ..\..\Data\*.*` + 编译日志间接确认，列为待人工确认 |
 
 ## 7. 已验证状态
 
@@ -348,14 +376,15 @@ WinBoxCache=%LOCALAPPDATA%\MikroTik\WinBox
 
 | 项目 | 结果 |
 |---|---|
+| Deskflow 构建 | `output\DeskflowPortable_1.27.0.paf.exe`，SHA256 `558248c5...5be2`，12.4 MB；GitHub 版本源 + `SeedDataFiles` 预置便携配置已核对（staging 中 `Data\settings\Deskflow.conf` 存在、`App\Deskflow\settings` 被排除） |
 | Netcatty 构建 | `output\NetcattyPortable_1.2.3.paf.exe`，SHA256 `a509bf47...845d` |
 | Termark 构建 | `output\TermarkPortable_1.10.0.paf.exe`，SHA256 `f420f251...a9bda` |
 | WinBox 构建 | `output\WinBoxPortable_4.5.paf.exe`，SHA256 `37b402ee...fc302`，15.2 MB；APPDATA 重定向配置已核对（官方 exe 为固定名 `WinBox.exe`，无需版本化归一化） |
 | WindTerm 构建 | `output\WindTermPortable_2.7.0.paf.exe`，SHA256 `7b404f14...dc98`，19.4 MB；排除超长命令库后编译通过 |
 | MobaXterm 构建 | `output\MobaXtermPortable_26.7.paf.exe`，SHA256 `73b7a33c...625f`，23.8 MB；从本地 26.4 自动升到上游 26.7 |
-| 应用图标 | 五个 PAF 均用真实图标；`import_icons.ps1` 生成的 winbox/windterm/mobaxterm 图标已目视确认 |
+| 应用图标 | 六个 PAF 均用真实图标；`import_icons.ps1` 生成的 winbox/windterm/mobaxterm/deskflow 图标已生成并确认 |
 | PAF 结构 | 7-Zip 能识别为 NSIS 包，含 launcher、appinfo、App\、Other\；各包 launcher 的 DirectoriesMove/FilesMove 已核对 |
-| 版本检查 | `check.ps1`：五个应用（1.2.3 / 1.10.0 / 4.5 / 2.7.0 / 26.7）均为最新 |
+| 版本检查 | `check.ps1`：六个应用（1.27.0 / 1.2.3 / 1.10.0 / 4.5 / 2.7.0 / 26.7）均为最新 |
 | Git | 提交作者统一为 `ik0r <2631733+ik0r@users.noreply.github.com>` |
 
 尚未验证：
@@ -363,9 +392,10 @@ WinBoxCache=%LOCALAPPDATA%\MikroTik\WinBox
 - 实际双击启动应用、观察菜单图标/分类；
 - 图形安装向导的点击流程；
 - 一次真实“安装新版本并确认 Data 保留”的升级循环；
-- WinBox APPDATA 重定向在真实运行时的搬入/搬回（配置已按 PAL 标准写法生成，需实际启动验证）。
+- WinBox APPDATA 重定向在真实运行时的搬入/搬回（配置已按 PAL 标准写法生成，需实际启动验证）；
+- Deskflow 静默安装受环境限制未能执行，Data 落地只通过 staging 结构 + 安装器源码 `File /r ..\..\Data\*.*` + 编译日志间接确认，需实际安装后确认 `Data\settings\Deskflow.conf` 存在、且首次启动确实走便携模式。
 
-**本次迁移验证到的能力**：MobaXterm 从本地 26.4 自动检测到上游 26.7 并打包出 26.7，证明 `UrlHtml` 版本源 + `DownloadUrlRegex` 的自动更新链路可用。
+**本次迁移验证到的能力**：MobaXterm 从本地 26.4 自动检测到上游 26.7 并打包出 26.7，证明 `UrlHtml` 版本源 + `DownloadUrlRegex` 的自动更新链路可用；Deskflow 用 GitHub 版本源（tag `v1.27.0` → 版本 `1.27.0`）与 `SeedDataFiles` 处理"数据目录内必须预置默认配置"的场景，证明该模式可用。
 
 ## 8. 新增软件检查清单
 
@@ -376,6 +406,7 @@ WinBoxCache=%LOCALAPPDATA%\MikroTik\WinBox
 - [ ] 先用 7-Zip `l <archive>` 看包内结构，确认 `MainExe` 的真实文件名；若文件名带版本号，设 `MainExePattern` + `LauncherExe`。
 - [ ] `DataDirectories` 只列软件目录内需要持久化的目录；若数据写在 APPDATA，改用 `ExternalDataDirectories`。
 - [ ] 根目录的单个配置/会话文件放进 `DataFiles`；顶层隐藏标记文件不要放。
+- [ ] 若某软件必须预置数据目录内的配置文件才进入便携模式（如 Deskflow 的 `settings\Deskflow.conf`），用 `SeedDataFiles` 种子进 `Data\`。
 - [ ] `VersionSource` 类型与 URL 模板正确，先跑 `check.ps1`。UrlHtml 用 `-DryRun` 确认版本与下载链接都解析对。
 - [ ] 先跑 `-DryRun` 看版本和 URL，再正式构建。
 - [ ] 图标放进 `apps\<name>\icons\`（可跑 `import_icons.ps1 -Name <name> -Exe <exe>` 自动生成）。
@@ -383,7 +414,7 @@ WinBoxCache=%LOCALAPPDATA%\MikroTik\WinBox
 - [ ] 构建成功后检查 `appinfo.ini`、`Launcher\<AppId>.ini`、`installer.ini`，重点看 `[DirectoriesMove]` 和 `ProgramExecutable`。
 - [ ] 安装后更新 `config.json` 的 `InstalledVersion`。
 
-当前已配置：netcatty、termark、winbox、windterm、mobaxterm。
+当前已配置：deskflow、netcatty、termark、winbox、windterm、mobaxterm。
 
 ## 9. 命名约定
 
