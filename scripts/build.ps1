@@ -423,24 +423,30 @@ foreach ($appDir in $appDirs) {
         $dataStub = Join-Path $pafDir "Data\$dataKey"
         if (-not (Test-Path $dataStub)) { New-Item -ItemType Directory -Path $dataStub -Force | Out-Null }
     }
-    # SeedDataFiles: copy selected files from the upstream app root into PAF Data\
-    # before they are excluded from App\. Use for apps that need a marker/default
-    # config to exist in Data\ on first run so they stay portable (e.g. Deskflow's
-    # settings\Deskflow.conf). Paths are relative to appRoot and to PAF Data\.
+    # SeedDataFiles: copy selected default files from the upstream app root into
+    # PAF App\DefaultData\. The launcher (Segments\Settings.nsh) copies
+    # App\DefaultData\*.* into Data\ on the first run, when Data\settings does not
+    # exist yet. This is the ONLY place default data reaches the installed package:
+    # the standard PortableApps.com Installer (non-plugin build) packs App\*, Other\*
+    # and the root exe/html, but NEVER Data\ (File /r ..\..\Data only exists in the
+    # plugin-installer branch), so writing seeds to Data\ at build time is a no-op.
+    # Use for apps that need a marker/default config present in Data\ on first run
+    # (e.g. Deskflow's settings\Deskflow.conf). Paths are relative to appRoot and to
+    # App\DefaultData\ (which mirrors the Data\ layout).
     if ($Config.SeedDataFiles) {
         foreach ($sd in $Config.SeedDataFiles) {
-            # Plain string: source path relative to appRoot, and the same path under Data\.
-            # {From, To}: From is relative to appRoot; To is relative to PAF Data\ (use when
+            # Plain string: source path relative to appRoot, and the same path under DefaultData\.
+            # {From, To}: From is relative to appRoot; To is relative to App\DefaultData\ (use when
             # the Data key differs from the app folder, e.g. the reserved "settings" name).
             $srcRel = if ($sd -is [string]) { $sd } else { $sd.From }
             $dstRel = if ($sd -is [string]) { $sd } else { $sd.To }
             $srcFile = Join-Path $appRoot $srcRel
-            $dstFile = Join-Path $pafDir "Data\$dstRel"
+            $dstFile = Join-Path $pafDir "App\DefaultData\$dstRel"
             $dstParent = Split-Path $dstFile -Parent
             if ($dstParent -and -not (Test-Path $dstParent)) { New-Item -ItemType Directory -Path $dstParent -Force | Out-Null }
             if (Test-Path -LiteralPath $srcFile) {
                 Copy-Item -LiteralPath $srcFile -Destination $dstFile -Force
-                Write-Log "Seeded Data\$dstRel from upstream: $srcRel"
+                Write-Log "Seeded App\DefaultData\$dstRel from upstream: $srcRel"
             } else {
                 Write-Log "SeedDataFiles entry '$srcRel' not found in upstream app root" 'WARN'
             }

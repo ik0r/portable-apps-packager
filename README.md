@@ -8,7 +8,7 @@
 
 | 应用 | 版本 | 安装包 | SHA256 |
 |---|---:|---|---|
-| Deskflow Portable | 1.27.0 | `output\DeskflowPortable_1.27.0.paf.exe` | `0f46a7679351b0e6f04927c273f8acb5d8ce07faeb54b40f27933e660005e419` |
+| Deskflow Portable | 1.27.0 | `output\DeskflowPortable_1.27.0.paf.exe` | `109c9b58032c50ade0d994cb2fbad1d865dbf7c472c45e8f6cac32102584015d` |
 | Netcatty Portable | 1.2.3 | `output\NetcattyPortable_1.2.3.paf.exe` | `a509bf47f99260dadf00240dd0bdec66cf4523aadf02765c29b584fbf627845d` |
 | Termark Portable | 1.10.0 | `output\TermarkPortable_1.10.0.paf.exe` | `f420f2519861b0b47360d974ac4203595c8819378ce8e2e8f0832880e19a9bda` |
 | WinBox Portable | 4.5 | `output\WinBoxPortable_4.5.paf.exe` | `37b402ee530b7577cb7f7119679c9732269ed6682b3a172be8a4094b939fc302` |
@@ -95,11 +95,11 @@ data=%PAL:AppDir%\Netcatty\data
 - **软件目录内的子目录**（Netcatty、Termark 的 `data`，WindTerm 的 `.wind`，Deskflow 的 `settings`）：用 `DataDirectories`。
 - **系统 APPDATA 目录**（WinBox 的 `%APPDATA%\MikroTik\WinBox`）：用 `ExternalDataDirectories`，仍经 launcher 重定向到 PAF `Data\`。
 - **软件根目录的单个文件**（MobaXterm 的 `MobaXterm.ini`、`MobaXterm backup.zip`）：用 `DataFiles`（FilesMove）。
-- **数据目录内必须预置的默认文件**（Deskflow 的 `settings\Deskflow.conf`）：用 `SeedDataFiles`。上游包自带一份默认配置，但 `DataDirectories` 会把整个目录排除出 `App\`，若不预置，软件首次运行找不到配置文件就会回退到系统目录。脚本会在排除前把这份文件从上游根目录种子复制进 `Data\`。
+- **数据目录内必须预置的默认文件**（Deskflow 的 `settings\Deskflow.conf`）：用 `SeedDataFiles`。上游包自带一份默认配置，但 `DataDirectories` 会把整个目录排除出 `App\`，若不预置，软件首次运行找不到配置文件就会回退到系统目录。脚本会把这份文件从上游根目录种到 `App\DefaultData\<Data键>\`，Launcher 首次运行（`Data\settings` 尚不存在时）会自动把它复制进 `Data\`。**注意不能种到 `PAF\Data\`**——标准 PortableApps Installer 只打包 `App\*`，根本不打 `Data\`。
 
 注意：`Termark` 的 `.portable` 是应用根目录下的隐藏标记文件，不能放进 `DataFiles` 做 FilesMove。脚本会显式复制顶层隐藏文件，把它保留在 `App\Termark\` 下。
 
-Deskflow 有两点要留意：便携版必须依赖 `settings\Deskflow.conf` 存在才会把设置写回应用目录，因此这份 conf 由 `SeedDataFiles` 预置；而用户真实的屏幕配置与 TLS 证书（`settings\tls\`）是首次安装后产生的个人数据，不打包进安装包。另外 `settings` 是 PortableApps Launcher 的**保留键名**，不能直接作为 `DataDirectories` 的键，否则启动即弹 `You can't [DirectoriesMove] settings` 错误；Deskflow 用 `{Name: "DeskflowSettings", Target: "settings"}` 把 PAF `Data\` 键名改成 `DeskflowSettings`、运行时仍映射到应用内的 `settings\`。
+Deskflow 有两点要留意：便携版必须依赖 `settings\Deskflow.conf` 存在才会把设置写回应用目录，因此这份 conf 由 `SeedDataFiles` 预置（经 `App\DefaultData\DeskflowSettings\` → Launcher 复制到 `Data\`）；而用户真实的屏幕配置与 TLS 证书（`settings\tls\`）是首次安装后产生的个人数据，不打包进安装包。另外 `settings` 是 PortableApps Launcher 的**保留键名**，不能直接作为 `DataDirectories` 的键，否则启动即弹 `You can't [DirectoriesMove] settings` 错误；Deskflow 用 `{Name: "DeskflowSettings", Target: "settings"}` 把 PAF `Data\` 键名改成 `DeskflowSettings`、运行时仍映射到应用内的 `settings\`。
 
 有些软件带有路径极深的只读资源目录（如 WindTerm 的 PowerShell 命令库），会让 NSIS `File` 命令打开失败。这类目录用配置里的 `ExcludePaths` 排除（相对应用根目录，脚本用 `robocopy /XD` 跳过）。
 
