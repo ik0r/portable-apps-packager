@@ -160,20 +160,87 @@ ProgramExecutable=Netcatty\Netcatty.exe
 
 然后用 `-NoUpdateCheck` 打包，版本和下载地址取自 `InstalledVersion` / `CurrentDownloadUrl`。
 
-## 5. 数据保留策略
+## 5. data 目录关联机制
 
-用户数据不能被当成普通程序文件打进 `.paf.exe`。当前规则：
+### 5.1 要解决的问题
 
-- `DataDirectories` 列出的目录从 `App\` 复制中排除；
-- PAF 中只保留空的 `Data\<dir>` 占位目录；
-- launcher 写 `[DirectoriesMove]`；
-- `installer.ini` 写 `[DirectoriesToPreserve]`；
-- 顶层隐藏标记文件显式复制，不移到 `Data\`。
+绿色软件的 `data\` 是运行时产生/修改的用户数据（配置、会话、连接信息、缓存）。PAF 规范要求这类数据放在 `Data\`，这样升级时覆盖 `App\` 不会丢数据。但原生程序把路径写死到 `App\<AppDir>\data`，所以需要一层映射把两者关联起来。
 
-具体案例：
+整个机制由 JSON 里的一个配置项 `DataDirectories` 驱动，`build.ps1` 据此在四处联动：
 
-- Netcatty：`.updaterId` 实际在 `data\` 内，属于运行时数据，`DataFiles` 应为空。
-- Termark：`.portable` 是应用根目录下的便携模式标记，必须留在 `App\Termark\`，`DataFiles` 也为空。此前 `.portable` 未被显式复制，导致旧 Termark 包需要重建；最终包已修复并验证 `App\Termark\.portable` 存在。
+| 环节 | 代码位置 | 动作 | 效果 |
+|---|---|---|---|
+| 复制程序文件 | `robocopy /XD` | 把 `<appRoot>\<d>` 排除在 `App\<AppDir>\` 之外 | 打包时不把个人数据打进安装包 |
+| 建立 Data 占位 | `New-Item` | 创建 PAF 的 `Data\<d>\` 空目录 | 让 launcher 映射的键存在 |
+| 写 launcher | `[DirectoriesMove]` | `<d>=%PAL:AppDir%\<AppDir>\<d>` | 运行时把 `Data\<d>` 映射成程序期望的路径 |
+| 写 installer | `[DirectoriesToPreserve]` | 运行时路径 `App\<AppDir>\<d>` | 升级安装时的兜底保留 |
+
+### 5.2 DirectoriesMove 的方向（最容易搞反）
+
+```text
+PAF 内永久位置：  Data\data
+程序运行时看到：  App\<AppDir>\data
+```
+
+launcher 启动时把 `Data\data` 映射为 `App\<AppDir>\data`，程序照旧读写自己的 `data`；退出时把变更搬回 `Data\data`。语法**等号左边是 PAF `Data\` 下的目录名，右边是程序期望的运行时路径**：
+
+```ini
+[DirectoriesMove]
+data=%PAL:AppDir%\Netcatty\data
+```
+
+### 5.3 新增软件时如何配置 DataDirectories
+
+判断标准：**程序运行时会写入、且你希望在升级后保留的目录**才列进去。
+
+- Electron 应用通常是 `data`，也可能是 `userData`、`config` 等，以程序实际写盘位置为准。
+- 不要列程序自带、只读、不需要持久化的目录（如 `resources`、`locales`）。
+- 目录名必须与程序期望的一致——因为 DirectoriesMove 的键就是目录名，写错则映射不上。
+- 多个数据目录可以列多个，脚本逐一处理。
+
+配置示例：
+
+```json
+"DataDirectories": ["data", "config"]
+```
+
+会自动生成：
+
+```ini
+[DirectoriesMove]
+data=%PAL:AppDir%\MyApp\data
+config=%PAL:AppDir%\MyApp\config
+```
+
+### 5.4 已有 data 目录的处理
+
+分两个层面，不要混淆：
+
+1. **打包时**：脚本用 `robocopy /XD` 自动排除源目录里的 `data`，绝不会把它打进 `App\`。所以即使从一台已经用过的软件目录打包，也不会夹带个人数据。
+2. **首次部署时**：把旧 `data` 的内容复制进新 PAF 的 `Data\<d>\`。这一步不在打包脚本内，用 robocopy 并排除运行期临时文件：
+
+```powershell
+robocopy.exe <旧data目录> <新PAF>\Data\<d> /E /R:0 /W:0 /NFL /NDL /NJH /NJS /NP `
+  /XF lockfile DIPS-wal SharedStorage-wal *-journal
+```
+
+路径用变量或占位符，不要写死盘符——本仓库是对外可复用的打包工具，不能绑定某一台机器的目录结构。以后升级只需覆盖安装新的 `.paf.exe`，不必再迁移。
+
+### 5.5 边界情况
+
+- **单个文件**要持久化（不是目录）时用 `DataFiles`，会生成 `[FilesMove]` / `[FilesToPreserve]`。
+- **顶层隐藏标记文件**（如 Termark 的 `.portable`）不要放进 `DataFiles`。脚本会显式复制顶层隐藏文件，把它留在 `App\<AppDir>\`。
+- **已提交的具体案例**：
+  - Netcatty：`.updaterId` 实际在 `data\` 内，属于运行时数据，`DataFiles` 应为空。
+  - Termark：`.portable` 是便携模式标记，必须留在 `App\Termark\`，`DataFiles` 也为空。此前 `.portable` 未被显式复制，导致旧包需重建；最终包已修复并验证 `App\Termark\.portable` 存在。
+
+### 5.6 构建后如何验证
+
+检查三样即可确认关联正确：
+
+- `App\<AppDir>\<d>` 不存在（已被排除）；
+- `Data\<d>\` 存在（占位目录已建）；
+- `Launcher\<AppId>.ini` 里有正确的 `[DirectoriesMove]` 行。
 
 ## 6. 踩过的坑
 

@@ -88,6 +88,8 @@ data=%PAL:AppDir%\Netcatty\data
 
 注意：`Termark` 的 `.portable` 是应用根目录下的隐藏标记文件，不能放进 `DataFiles` 做 FilesMove。脚本会显式复制顶层隐藏文件，把它保留在 `App\Termark\` 下。
 
+新增软件时如何判断哪些目录该放进 `DataDirectories`、已有 `data` 如何处理、构建后如何验证，见[实现说明的 data 目录关联机制](docs/IMPLEMENTATION_NOTES.md#5-data-目录关联机制)。
+
 ## 应用图标
 
 PortableApps 菜单读取 `App\AppInfo\appicon.ico` 和 `appicon_16/32/75/128.png`。仓库为两个应用保存了各自的真实图标：
