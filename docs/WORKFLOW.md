@@ -141,6 +141,6 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\import_icons.p
 | 版本正则抓到奇怪字符（如单独的 `.`） | 官网标题与版本号之间隔着 HTML 标签。把 `VersionRegex` 与 `DownloadUrlRegex` 锚定到同一条下载链接。 |
 | 找不到主 EXE | 官方 zip 内的文件名可能与本地旧版不同（如 WinBox 官方是 `WinBox.exe`）。先用 7-Zip `l` 看包内真实文件名，再设 `MainExePattern`。 |
 | 解压很慢、7-Zip 长时间运行 | WindTerm 等包含数千个小文件，7-Zip 解压可能要几分钟，非卡死。 |
-| 升级后 launcher 启动失败 | 主 EXE 名带版本号（MobaXterm/WinBox）时，须设 `LauncherExe` 归一化，否则升级后文件名变化导致路径失效。 |
+| 升级后 launcher 启动失败 | 主 EXE 名带版本号（如 MobaXterm 的 `MobaXterm_Personal_26.7.exe`）时，须设 `LauncherExe` 归一化，否则升级后文件名变化导致路径失效。WinBox 官方 exe 是固定名 `WinBox.exe`，不需要此机制。 |
 
 更深的实现细节和决策记录见 [实现说明与踩坑记录](IMPLEMENTATION_NOTES.md)。

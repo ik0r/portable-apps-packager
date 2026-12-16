@@ -279,18 +279,22 @@ WinBoxCache=%LOCALAPPDATA%\MikroTik\WinBox
 
 ### 5.6 版本化主程序文件名（LauncherExe）
 
-MobaXterm 的主程序叫 `MobaXterm_Personal_26.4.exe`，WinBox 叫 `WinBox64.v4.5.exe`——**文件名里带版本号**。若把 `MainExe` 写死，一升级文件名就变，launcher 的 `ProgramExecutable` 随之失效。
+有些软件的主程序文件名里带版本号，典型是 MobaXterm——官方包里是 `MobaXterm_Personal_26.7.exe`，升级后版本号会变。若把 `MainExe` 写死成带版本号的名字，一升级文件名就变，launcher 的 `ProgramExecutable` 随之失效。
 
-脚本用两个字段解决：
+脚本用两个字段解决（当前只有 MobaXterm 用到）：
 
 ```json
-"MainExePattern": "MobaXterm_Personal_*.exe",  "LauncherExe": "MobaXterm.exe"
+"MainExe": "MobaXterm.exe",
+"MainExePattern": "MobaXterm_Personal_*.exe",
+"LauncherExe": "MobaXterm.exe"
 ```
 
 - `MainExePattern`：通配符，用于从解压目录里定位真正的主 EXE（也用于 `Get-ArchiveRoot` 找包根目录）。
 - `LauncherExe`：打包时把主 EXE 重命名成的稳定名字，`launcher.ini` 的 `ProgramExecutable` 指向它。
 
-这样无论上游版本怎么变，PAF 内的主程序入口始终是固定的 `MobaXterm.exe` / `WinBox64.exe`。
+这样无论上游版本怎么变，PAF 内的主程序入口始终是固定的 `MobaXterm.exe`。
+
+**注意反例 WinBox**：官方 zip 里的主程序就是固定名 `WinBox.exe`（不带版本号），因此它的 `LauncherExe` 为 `null`、`MainExePattern` 直接写 `WinBox.exe`，**不需要**版本化重命名。带版本号的 `WinBox64.v4.5.exe` 只是用户本机旧目录里自己改的名字，不是官方包内容——打包必须以官方 zip 内的实际文件名为准（见第 6 节踩坑表）。
 
 ### 5.7 边界情况
 
@@ -301,7 +305,7 @@ MobaXterm 的主程序叫 `MobaXterm_Personal_26.4.exe`，WinBox 叫 `WinBox64.v
   - Termark：`.portable` 是便携模式标记，必须留在 `App\Termark\`，`DataFiles` 也为空。此前 `.portable` 未被显式复制，导致旧包需重建；最终包已修复并验证 `App\Termark\.portable` 存在。
   - WindTerm：数据在 `App\WindTerm\.wind`（`profiles\default.v10\user.sessions` 等），用 `DataDirectories: [".wind"]`；`profiles.config`、`global\`、`plugins\`、`vendors\` 是程序自带只读资源，留在 `App\`。它还有 `terminal\commands\powershell\winserver2022`、`v7.3` 两个深层命令库目录（数千个 `.command` 文件，完整路径达 244 字符），会让 NSIS `File` 打开失败，需用 `ExcludePaths` 排除。
 
-### 5.6 构建后如何验证
+### 5.8 构建后如何验证
 
 检查三样即可确认关联正确：
 
@@ -346,7 +350,7 @@ MobaXterm 的主程序叫 `MobaXterm_Personal_26.4.exe`，WinBox 叫 `WinBox64.v
 |---|---|
 | Netcatty 构建 | `output\NetcattyPortable_1.2.3.paf.exe`，SHA256 `a509bf47...845d` |
 | Termark 构建 | `output\TermarkPortable_1.10.0.paf.exe`，SHA256 `f420f251...a9bda` |
-| WinBox 构建 | `output\WinBoxPortable_4.5.paf.exe`，SHA256 `c98c23f4...67fd`，15.2 MB；APPDATA 重定向 + exe 归一化均验证 |
+| WinBox 构建 | `output\WinBoxPortable_4.5.paf.exe`，SHA256 `37b402ee...fc302`，15.2 MB；APPDATA 重定向配置已核对（官方 exe 为固定名 `WinBox.exe`，无需版本化归一化） |
 | WindTerm 构建 | `output\WindTermPortable_2.7.0.paf.exe`，SHA256 `7b404f14...dc98`，19.4 MB；排除超长命令库后编译通过 |
 | MobaXterm 构建 | `output\MobaXtermPortable_26.7.paf.exe`，SHA256 `73b7a33c...625f`，23.8 MB；从本地 26.4 自动升到上游 26.7 |
 | 应用图标 | 五个 PAF 均用真实图标；`import_icons.ps1` 生成的 winbox/windterm/mobaxterm 图标已目视确认 |
