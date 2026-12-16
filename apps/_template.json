@@ -1,0 +1,36 @@
+{
+  "_comment": "Template for a new app. Copy to <name>.json and fill in. Then run: .\\scripts\\check.ps1 and .\\scripts\\build.ps1 -App <name>",
+  "Id": "MyAppPortable",
+  "Name": "MyApp Portable",
+  "Publisher": "Publisher Name",
+  "Homepage": "https://example.com",
+  "Category": "Utilities",
+  "Description": "Short description without the app name",
+  "Language": "Multilingual",
+  "License": { "Shareable": true, "OpenSource": false, "Freeware": true, "CommercialUse": true },
+
+  "VersionSource": {
+    "Type": "GitHub",
+    "Owner": "owner",
+    "Repo": "repo",
+    "AssetPattern": "MyApp-{version}-win-x64.zip"
+  },
+  "_VersionSourceAlt": {
+    "Type": "UrlYaml",
+    "VersionUrl": "https://example.com/latest.yml",
+    "VersionRegex": "version:\\s*([0-9.]+)",
+    "DownloadUrlTemplate": "https://example.com/MyApp-{version}-portable-x64.zip",
+    "FallbackUrlTemplate": "",
+    "_note": "For apps with no auto version source, set Type=Manual and use -NoUpdateCheck with InstalledVersion/CurrentDownloadUrl below."
+  },
+
+  "InstalledVersion": "1.0.0",
+  "CurrentDownloadUrl": "",
+
+  "AppDirName": "MyApp",
+  "MainExe": "MyApp.exe",
+  "DataDirectories": ["data"],
+  "DataFiles": [],
+  "ArchiveRoot": "auto",
+  "PackageVersionOverride": null
+}

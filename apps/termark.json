@@ -1,0 +1,28 @@
+{
+  "Id": "TermarkPortable",
+  "Name": "Termark Portable",
+  "Publisher": "Next Terminal",
+  "Homepage": "https://www.termark.app/",
+  "Category": "Internet",
+  "Description": "Cross-platform SSH client and terminal workspace",
+  "Language": "Multilingual",
+  "License": { "Shareable": true, "OpenSource": false, "Freeware": true, "CommercialUse": true },
+
+  "VersionSource": {
+    "Type": "UrlYaml",
+    "VersionUrl": "https://f.next-terminal.com/termark/latest.yml",
+    "VersionRegex": "version:\\s*([0-9.]+)",
+    "DownloadUrlTemplate": "https://f.next-terminal.com/termark/Termark-{version}-portable-x64.zip",
+    "FallbackUrlTemplate": "https://ff.next-terminal.com/termark/Termark-{version}-portable-x64.zip"
+  },
+
+  "InstalledVersion": "1.10.0",
+  "CurrentDownloadUrl": "https://f.next-terminal.com/termark/Termark-1.10.0-portable-x64.zip",
+
+  "AppDirName": "Termark",
+  "MainExe": "Termark.exe",
+  "DataDirectories": ["data"],
+  "DataFiles": [],
+  "ArchiveRoot": "auto",
+  "PackageVersionOverride": null
+}

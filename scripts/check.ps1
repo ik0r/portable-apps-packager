@@ -1,0 +1,65 @@
+<#
+.SYNOPSIS
+  Check all configured apps for newer upstream versions.
+.PARAMETER App
+  Optional: check a single app config name (without .json).
+#>
+param([string]$App)
+
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'common.ps1')
+
+$tools = Get-ToolPaths
+New-Item -ItemType Directory -Path $tools.LogsDir -Force | Out-Null
+$script:LogFile = Join-Path $tools.LogsDir ('check-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
+
+function Get-Latest {
+    param([object]$Config)
+    $vs = $Config.VersionSource
+    if ($vs.Type -eq 'GitHub') {
+        $r = Get-GitHubLatestRelease -Owner $vs.Owner -Repo $vs.Repo
+        return @{ Version = (Get-SemVer $r.tag_name); Date = $r.published_at }
+    }
+    if ($vs.Type -eq 'UrlYaml') {
+        $resp = Invoke-WebRequest -Uri $vs.VersionUrl -TimeoutSec 60 -UseBasicParsing
+        $text = if ($resp.Content -is [byte[]]) { [System.Text.Encoding]::UTF8.GetString($resp.Content) } else { [string]$resp.Content }
+        $m = [regex]::Match($text, $vs.VersionRegex)
+        if (-not $m.Success) { throw "Version regex did not match for $($Config.Id)" }
+        $d = [regex]::Match($text, "releaseDate:\s*'([^']+)'")
+        return @{ Version = (Get-SemVer $m.Groups[1].Value); Date = if ($d.Success) { $d.Groups[1].Value } else { '' } }
+    }
+    return @{ Version = '?'; Date = '' }
+}
+
+function Compare-Version {
+    param([string]$A, [string]$B)
+    try { return ([version]$A) -gt ([version]$B) } catch { return $false }
+}
+
+$configs = if ($App) { @(Get-Item (Join-Path $tools.AppsDir "$App.json")) } else { Get-ChildItem (Join-Path $tools.AppsDir '*.json') | Where-Object { $_.BaseName -notlike '_*' } }
+
+$rows = @()
+foreach ($f in $configs) {
+    $c = Get-Content $f.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+    try {
+        $latest = Get-Latest -Config $c
+        $cur = $c.InstalledVersion
+        $need = Compare-Version $latest.Version $cur
+        $rows += [pscustomobject]@{
+            App = $c.Id
+            Installed = $cur
+            Latest = $latest.Version
+            Update = if ($need) { 'YES' } else { 'no' }
+            Released = $latest.Date
+        }
+        Write-Log "$($c.Id): installed=$cur latest=$($latest.Version) update=$need"
+    } catch {
+        Write-Log "$($c.Id): ERROR - $_" 'ERROR'
+        $rows += [pscustomobject]@{ App = $c.Id; Installed = $c.InstalledVersion; Latest = 'ERR'; Update = '?'; Released = $_ }
+    }
+}
+
+Write-Host ""
+$rows | Format-Table -AutoSize | Out-Host
+$rows | ConvertTo-Json | Out-File (Join-Path $tools.LogsDir 'check-latest.json') -Encoding UTF8
+Write-Log "Report written to logs\check-latest.json"
