@@ -115,21 +115,77 @@ function Get-ToolPaths {
         StagingDir     = Join-Path $root 'staging'
         OutputDir      = Join-Path $root 'output'
         LogsDir        = Join-Path $root 'logs'
-        SevenZip       = 'S:\PortableApps\PortableApps\7-ZipPortable\App\7-Zip64\7z.exe'
+        SevenZip       = Join-Path $root 'src\tools\7zip\7z.exe'
         LauncherTool   = Join-Path $root 'src\tools\launcher'
         InstallerTool  = Join-Path $root 'src\tools\installer'
         TemplateDir    = Join-Path $root 'src\tools\template\AppNamePortable'
     }
 }
 
+# Download a tool package to Destination and verify its SHA256. A cached file
+# with a matching hash is reused; a mismatched cache is deleted and re-fetched.
+function Get-VerifiedDownload {
+    param([string]$Url, [string]$Destination, [string]$Sha256, [int]$TimeoutSec = 300)
+    if (Test-Path -LiteralPath $Destination) {
+        $h = Get-FileHashSHA256 $Destination
+        if ($h -eq $Sha256) { Write-Log "Using cached download: $Destination"; return $Destination }
+        Write-Log "Cached file hash mismatch, re-downloading: $Destination" 'WARN'
+        Remove-Item $Destination -Force
+    }
+    New-Item -ItemType Directory -Path (Split-Path $Destination -Parent) -Force | Out-Null
+    $tmp = "$Destination.part"
+    try {
+        Write-Log "Downloading: $Url"
+        curl.exe -fL --retry 3 --retry-delay 2 --max-time $TimeoutSec -o $tmp $Url
+        if ($LASTEXITCODE -ne 0) { throw "curl failed with exit $LASTEXITCODE" }
+        $h = (Get-FileHash -Path $tmp -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($h -ne $Sha256) { throw "SHA256 mismatch: got $h expected $Sha256 ($Url)" }
+        Move-Item $tmp $Destination -Force
+    } catch {
+        if (Test-Path $tmp) { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
+        throw
+    }
+    return $Destination
+}
+
+# Ensure full 7-Zip is available at $tools.SevenZip (src\tools\7zip\7z.exe).
+# The full console build is needed because 7za.exe from the "extra" package
+# lacks the NSIS and PE codecs used by bootstrap.ps1 and import_icons.ps1.
+# It ships only inside the official x64 installer (a 7z self-extracting
+# archive), so we bootstrap it with the standalone 7zr.exe: download both from
+# GitHub on demand, verify SHA256, then extract just 7z.exe + 7z.dll.
+# Cache lives in downloads\ (gitignored); extraction in src\tools\7zip\ (gitignored).
+function Ensure-SevenZip {
+    $tools = Get-ToolPaths
+    $seven = $tools.SevenZip
+    if (Test-Path -LiteralPath $seven) { return $seven }
+
+    $version = '26.06'
+    $bootUrl = 'https://github.com/ip7z/7zip/releases/download/26.06/7zr.exe'
+    $bootSha = 'e80db2dad715a6c5adabe292d31ed54e11f4e9b99ca349827b50573b175891bc'
+    $pkgUrl  = 'https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.exe'
+    $pkgSha  = '9b697f65ecc2d9b0152f5ee96d72dde522a7827690349d9307935dacf40f42ec'
+
+    $boot = Join-Path $tools.DownloadsDir '7zr.exe'
+    $pkg  = Join-Path $tools.DownloadsDir '7z2606-x64.exe'
+    Get-VerifiedDownload -Url $bootUrl -Destination $boot -Sha256 $bootSha | Out-Null
+    Get-VerifiedDownload -Url $pkgUrl  -Destination $pkg  -Sha256 $pkgSha  | Out-Null
+
+    $dir = Split-Path -Parent $seven
+    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    Write-Log "Extracting 7-Zip $version with 7zr..."
+    & $boot x -y "-o$dir" $pkg 7z.exe 7z.dll | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "7zr failed to extract 7-Zip (exit $LASTEXITCODE)" }
+    if (-not (Test-Path -LiteralPath $seven)) { throw "7-Zip extraction did not produce $seven" }
+    Write-Log "7-Zip $version ready at $seven" 'OK'
+    return $seven
+}
+
 function Expand-Archive7z {
     param([string]$Archive, [string]$Destination)
-    $tools = Get-ToolPaths
-    if (-not (Test-Path $tools.SevenZip)) {
-        throw "7-Zip not found at $($tools.SevenZip). Update SevenZip path in scripts/common.ps1"
-    }
+    $seven = Ensure-SevenZip
     New-Item -ItemType Directory -Path $Destination -Force | Out-Null
-    & $tools.SevenZip x -y "-o$Destination" $Archive | Out-Null
+    & $seven x -y "-o$Destination" $Archive | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "7-Zip failed to extract $Archive (exit $LASTEXITCODE)" }
 }
 

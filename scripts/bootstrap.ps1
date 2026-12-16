@@ -40,6 +40,8 @@ $specs = @(
     }
 )
 
+$seven = Ensure-SevenZip
+
 foreach ($s in $specs) {
     $keyPath = Join-Path $s.Dest $s.Key
     if (Test-Path $keyPath) {
@@ -54,10 +56,8 @@ foreach ($s in $specs) {
     Write-Log "$($s.Name): SHA256 verified" 'OK'
     New-Item -ItemType Directory -Path $s.Dest -Force | Out-Null
     if ($pkg.EndsWith('.zip')) {
-        $seven = $tools.SevenZip
         & $seven x -y "-o$($s.Dest)" $pkg | Out-Null
     } else {
-        $seven = $tools.SevenZip
         & $seven x -y -tnsis "-o$($s.Dest)" $pkg | Out-Null
     }
     if (-not (Test-Path $keyPath)) { throw "$($s.Name): extraction did not produce $keyPath" }

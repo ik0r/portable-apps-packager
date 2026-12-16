@@ -172,7 +172,12 @@ PortableApps 菜单读取 `App\AppInfo\appicon.ico` 与 `appicon_16/32/75/128.pn
 
 脚本自动完成：7-Zip 提取 `.rsrc\ICON\*`（兼容无 `1033` 语言目录）→ 识别 PNG 帧与单图 ICO(DIB) 帧 → 选最大正方形帧 → IrfanView 生成 16/32/75/128 PNG → 组装多尺寸 `appicon.ico`。已用它为 winbox（9 个尺寸）、windterm、mobaxterm、deskflow 生成图标。
 
-IrfanView 依赖按需拉取，不依赖本机安装的任何目录：脚本首次运行时从官网下载 `iview476_x64.zip`（SHA256 `37f10e9c...f8e4733a9eb`）到 `downloads\`，校验哈希后用 PowerShell 内置 `Expand-Archive` 解压到 `src\tools\irfanview\`，直接使用其中的 `i_view64.exe`。`downloads\` 里已有缓存且哈希正确时不重复下载；已解压好的 exe 存在时连解压都跳过。官方下载页有"再点一次开始下载"的中间页，脚本用 cookie jar + 两次 curl 请求处理；哈希不符会删掉缓存重下。所有路径都由仓库根目录推导，换机器无需改配置。
+两个外部依赖都由脚本按需拉取，**不依赖本机安装的任何目录或盘符**；缓存放在 `downloads\`、解压产物放在 `src\tools\`，两者都不入库，换机器重跑即自动重建。
+
+- **IrfanView 4.76**：首次运行从官网下载 `iview476_x64.zip`（SHA256 `37f10e9c...f8e4733a9eb`）到 `downloads\`，校验后用 PowerShell 内置 `Expand-Archive` 解压到 `src\tools\irfanview\`，用其中的 `i_view64.exe`。官方下载页有"再点一次开始下载"的中间页，脚本用 cookie jar + 两次 curl 请求处理。
+- **7-Zip 26.06**：`Ensure-SevenZip`（`common.ps1`，build/bootstrap/图标脚本共用）确保 `src\tools\7zip\7z.exe`。完整版 console 是必需的——`extra` 包里的 `7za.exe` 缺少 NSIS、PE 两个格式解码器，bootstrap 解 `.paf.exe` 和图标脚本提 `.rsrc` 都会失败；完整版只随官方 x64 安装包 `7z2606-x64.exe`（实为 7z 自解压档）分发，所以先用独立引导器 `7zr.exe` 把 `7z.exe`+`7z.dll` 从安装包里解出来。两个文件都按需从 GitHub release 下载到 `downloads\` 并校验 SHA256（`7zr.exe` `e80db2da...175891bc`、安装包 `9b697f65...40f42ec`），再用 `7zr x` 解压。
+
+缓存规则相同：`downloads\` 里已有文件且哈希正确就跳过下载（哈希不符则删掉重下），解压产物已存在则连解压都跳过。所有路径由仓库根目录推导，无需改配置。
 
 ## 8. 架构与扩展机制
 

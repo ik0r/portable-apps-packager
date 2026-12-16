@@ -56,7 +56,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 
 ## 图标
 
-PortableApps 菜单读取 `App\AppInfo\appicon.ico` 和 `appicon_16/32/75/128.png`。图标放在 `apps\<name>\icons\`，`build.ps1` 优先使用，缺失才回退官方模板。新软件用 `scripts\import_icons.ps1 -Name <name> -Exe <原生EXE路径>` 生成，替换图标后 `build.ps1 -App <name> -Force` 重建。脚本依赖 7-Zip 和 IrfanView；IrfanView 会按需从官网下载并缓存到仓库 `downloads\`，解压到 `src\tools\irfanview\` 后使用，无需本机预装或配置路径。详见[实现说明的图标章节](docs/IMPLEMENTATION_NOTES.md#7-应用图标生成)。
+PortableApps 菜单读取 `App\AppInfo\appicon.ico` 和 `appicon_16/32/75/128.png`。图标放在 `apps\<name>\icons\`，`build.ps1` 优先使用，缺失才回退官方模板。新软件用 `scripts\import_icons.ps1 -Name <name> -Exe <原生EXE路径>` 生成，替换图标后 `build.ps1 -App <name> -Force` 重建。脚本依赖的 7-Zip 和 IrfanView 都按需从官方下载、校验 SHA256、缓存到仓库 `downloads\`，解压到 `src\tools\` 下使用（7-Zip 用官方 x64 安装包内的完整版，需用自带的 `7zr.exe` 引导解压），均不依赖本机预装或本地目录。详见[实现说明的图标章节](docs/IMPLEMENTATION_NOTES.md#7-应用图标生成)。
 
 ## 目录结构
 
@@ -85,7 +85,7 @@ hook 可选，声明 `param([hashtable]$Context)`；`$Context` 含 `Name`、`Con
 
 ## 工具链
 
-`bootstrap.ps1` 固定并校验：Application Template 3.9.2（`8aaf17a3...`）、Installer 3.9.26（`819cf1ed...`）、Launcher 2.2.9（`7bc93e47...`）。`src\tools\`、`src\tool-packages\` 不入库，换机器后重跑 bootstrap 即可。打包直接调用内置 `makensis.exe`，不依赖官方 GUI generator。
+`bootstrap.ps1` 固定并校验：Application Template 3.9.2（`8aaf17a3...`）、Installer 3.9.26（`819cf1ed...`）、Launcher 2.2.9（`7bc93e47...`）。`src\tools\`、`src\tool-packages\`、`downloads\` 不入库，换机器后重跑 bootstrap 即可；bootstrap 第一步会通过 `Ensure-SevenZip` 按需下载 7-Zip 26.06（含 `downloads\7zr.exe` 引导器），build/图标脚本也共用该自举函数，全仓库无需预装 7-Zip。打包直接调用内置 `makensis.exe`，不依赖官方 GUI generator。
 
 ## 新增软件
 

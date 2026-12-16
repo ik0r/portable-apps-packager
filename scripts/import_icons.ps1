@@ -79,7 +79,7 @@ if (-not (Test-Path -LiteralPath $iv)) {
     if (-not (Test-Path -LiteralPath $iv)) { throw "IrfanView extraction did not produce $iv" }
     Write-Log "IrfanView $ivVersion ready at $iv" 'OK'
 }
-if (-not (Test-Path $tools.SevenZip)) { throw "7-Zip not found at $($tools.SevenZip)" }
+$seven = Ensure-SevenZip
 if (-not (Test-Path $Exe)) { throw "Source EXE not found: $Exe" }
 
 $appDir = Join-Path $tools.AppsDir $Name
@@ -91,7 +91,7 @@ New-Item -ItemType Directory -Path $out -Force | Out-Null
 if (Test-Path $raw) { [System.IO.Directory]::Delete($raw, $true) }
 New-Item -ItemType Directory -Path $raw -Force | Out-Null
 
-& $tools.SevenZip x -y "-o$raw" $Exe '.rsrc\*' | Out-Null
+& $seven x -y "-o$raw" $Exe '.rsrc\*' | Out-Null
 if ($LASTEXITCODE -gt 1) { throw "7-Zip icon extraction failed (exit $LASTEXITCODE)" }
 
 $iconDir = Get-ChildItem -LiteralPath $raw -Recurse -Directory | Where-Object { $_.Name -ieq 'ICON' } | Select-Object -First 1
