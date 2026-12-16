@@ -12,60 +12,73 @@
   App folder name under apps\, e.g. winbox.
 .PARAMETER Exe
   Path to the source EXE containing icon resources.
-.PARAMETER IrfanViewPath
-  Optional path to i_view64.exe (or its directory). Auto-detected when omitted:
-  $env:IRFANVIEW_PATH, PATH, <repo>\tools\irfanview\, the PortableApps folder
-  next to the repo, and the default Program Files locations.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Name,
-    [Parameter(Mandatory = $true)][string]$Exe,
-    [string]$IrfanViewPath
+    [Parameter(Mandatory = $true)][string]$Exe
 )
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'common.ps1')
 $tools = Get-ToolPaths
 
-function Resolve-IrfanView {
-    param([string]$Explicit)
+# IrfanView is fetched on demand from the official ZIP and cached in the repo.
+$ivVersion = '4.76'
+$ivUrl = 'https://www.irfanview.info/files/iview476_x64.zip'
+$ivSha256 = '37f10e9c6ecfeba3d5c0f16cc6f07bdda4ffdf85069613d25ec51f8e4733a9eb'
+$ivZip = Join-Path $tools.DownloadsDir 'iview476_x64.zip'
+$ivDir = Join-Path $tools.Root 'src\tools\irfanview'
+$iv = Join-Path $ivDir 'i_view64.exe'
 
-    $candidates = @()
-    if ($Explicit) {
-        if (Test-Path -LiteralPath $Explicit -PathType Container) {
-            $Explicit = Join-Path $Explicit 'i_view64.exe'
-        }
-        if (-not (Test-Path -LiteralPath $Explicit -PathType Leaf)) {
-            throw "IrfanViewPath not found: $Explicit"
-        }
-        return (Resolve-Path -LiteralPath $Explicit).Path
+function Invoke-IrfanViewDownload {
+    param([string]$Url, [string]$Destination)
+    # The official host shows a click-through interstitial: first request uses
+    # the official download page as referer, second uses the same URL and a cookie jar.
+    $tmp = "$Destination.part"
+    $jar = Join-Path $tools.DownloadsDir 'irfanview.cookies.txt'
+    $ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36'
+    $page = 'https://www.irfanview.net/64bit.htm'
+    try {
+        New-Item -ItemType Directory -Path (Split-Path $Destination -Parent) -Force | Out-Null
+        Write-Log "Downloading IrfanView $ivVersion from $Url"
+        curl.exe -fLsS --retry 3 --retry-delay 2 --max-time 300 -c $jar -b $jar -A $ua -e $page -o $tmp $Url
+        if ($LASTEXITCODE -ne 0) { throw "curl failed with exit $LASTEXITCODE" }
+        curl.exe -fLsS --retry 3 --retry-delay 2 --max-time 300 -c $jar -b $jar -A $ua -e $Url -o $tmp $Url
+        if ($LASTEXITCODE -ne 0) { throw "curl failed with exit $LASTEXITCODE" }
+        $hash = (Get-FileHash -Path $tmp -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($hash -ne $ivSha256) { throw "IrfanView SHA256 mismatch: got $hash expected $ivSha256" }
+        Move-Item $tmp $Destination -Force
+        if (Test-Path $jar) { Remove-Item $jar -Force }
+    } catch {
+        if (Test-Path $tmp) { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
+        throw
     }
-    if ($env:IRFANVIEW_PATH) { $candidates += $env:IRFANVIEW_PATH }
-    foreach ($cmdName in @('i_view64.exe', 'i_view.exe')) {
-        $cmd = Get-Command $cmdName -ErrorAction SilentlyContinue
-        if ($cmd) { $candidates += $cmd.Source }
-    }
-
-    $repoParent = Split-Path -Parent $tools.Root
-    $pf86 = ${env:ProgramFiles(x86)}
-    $candidates += @(
-        (Join-Path $tools.Root 'tools\irfanview\i_view64.exe'),
-        (Join-Path $tools.Root 'tools\irfanview\i_view.exe'),
-        (Join-Path $repoParent 'PortableApps\IrfanViewPortable\App\IrfanView64\i_view64.exe'),
-        (Join-Path $repoParent 'PortableApps\IrfanViewPortable\App\IrfanView\i_view.exe'),
-        (Join-Path $env:ProgramFiles 'IrfanView\i_view64.exe')
-    )
-    if ($pf86) { $candidates += (Join-Path $pf86 'IrfanView\i_view.exe') }
-
-    foreach ($c in $candidates) {
-        if ($c -and (Test-Path -LiteralPath $c -PathType Leaf)) {
-            return (Resolve-Path -LiteralPath $c).Path
-        }
-    }
-    throw "IrfanView not found. Pass -IrfanViewPath <path>, set IRFANVIEW_PATH, put i_view64.exe in <repo>\tools\irfanview\, or install IrfanView. Tried: $($candidates -join '; ')"
 }
 
-$iv = Resolve-IrfanView -Explicit $IrfanViewPath
+if (-not (Test-Path -LiteralPath $iv)) {
+    if (-not (Test-Path -LiteralPath $ivZip)) {
+        Invoke-IrfanViewDownload -Url $ivUrl -Destination $ivZip
+    } else {
+        $hash = (Get-FileHash -Path $ivZip -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($hash -ne $ivSha256) {
+            Write-Log 'Cached IrfanView ZIP hash mismatch, re-downloading' 'WARN'
+            Remove-Item $ivZip -Force
+            Invoke-IrfanViewDownload -Url $ivUrl -Destination $ivZip
+        } else {
+            Write-Log "Using cached IrfanView ZIP: $ivZip"
+        }
+    }
+    New-Item -ItemType Directory -Path $ivDir -Force | Out-Null
+    $oldProgress = $ProgressPreference
+    $ProgressPreference = 'SilentlyContinue'  # Expand-Archive progress floods the log
+    try {
+        Expand-Archive -Path $ivZip -DestinationPath $ivDir -Force
+    } finally {
+        $ProgressPreference = $oldProgress
+    }
+    if (-not (Test-Path -LiteralPath $iv)) { throw "IrfanView extraction did not produce $iv" }
+    Write-Log "IrfanView $ivVersion ready at $iv" 'OK'
+}
 if (-not (Test-Path $tools.SevenZip)) { throw "7-Zip not found at $($tools.SevenZip)" }
 if (-not (Test-Path $Exe)) { throw "Source EXE not found: $Exe" }
 

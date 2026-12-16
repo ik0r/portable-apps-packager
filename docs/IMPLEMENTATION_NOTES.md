@@ -172,7 +172,7 @@ PortableApps 菜单读取 `App\AppInfo\appicon.ico` 与 `appicon_16/32/75/128.pn
 
 脚本自动完成：7-Zip 提取 `.rsrc\ICON\*`（兼容无 `1033` 语言目录）→ 识别 PNG 帧与单图 ICO(DIB) 帧 → 选最大正方形帧 → IrfanView 生成 16/32/75/128 PNG → 组装多尺寸 `appicon.ico`。已用它为 winbox（9 个尺寸）、windterm、mobaxterm、deskflow 生成图标。
 
-依赖定位不写死盘符：`7-Zip` 由 `common.ps1` 的 `Get-ToolPaths` 提供；IrfanView 按以下顺序自动探测——`-IrfanViewPath` 参数、环境变量 `IRFANVIEW_PATH`、`PATH` 中的 `i_view64.exe`/`i_view.exe`、仓库内 `tools\irfanview\`、仓库同级 `PortableApps\IrfanViewPortable\`（PortableApps 常见布局）、默认 Program Files 安装目录。要把依赖随仓库走，就把 `i_view64.exe` 放进 `tools\irfanview\`；找不到时脚本会列出所有尝试过的路径并报错。
+IrfanView 依赖按需拉取，不依赖本机安装的任何目录：脚本首次运行时从官网下载 `iview476_x64.zip`（SHA256 `37f10e9c...f8e4733a9eb`）到 `downloads\`，校验哈希后用 PowerShell 内置 `Expand-Archive` 解压到 `src\tools\irfanview\`，直接使用其中的 `i_view64.exe`。`downloads\` 里已有缓存且哈希正确时不重复下载；已解压好的 exe 存在时连解压都跳过。官方下载页有"再点一次开始下载"的中间页，脚本用 cookie jar + 两次 curl 请求处理；哈希不符会删掉缓存重下。所有路径都由仓库根目录推导，换机器无需改配置。
 
 ## 8. 架构与扩展机制
 
