@@ -22,6 +22,50 @@ function Get-RepoRoot {
     return (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 }
 
+# Each app now lives in apps\<name>\ with config.json inside.
+# Returns DirectoryInfo objects, excluding names starting with '_' (templates).
+function Get-AppDirs {
+    param([string]$Name)
+    $appsRoot = (Get-ToolPaths).AppsDir
+    if ($Name -and $Name -ne 'all') {
+        $dir = Join-Path $appsRoot $Name
+        if (-not (Test-Path -LiteralPath (Join-Path $dir 'config.json'))) {
+            throw "App '$Name' not found: expected $dir\config.json"
+        }
+        return @(Get-Item -LiteralPath $dir)
+    }
+    return @(Get-ChildItem -LiteralPath $appsRoot -Directory | Where-Object {
+        $_.Name -notlike '_*' -and (Test-Path -LiteralPath (Join-Path $_.FullName 'config.json'))
+    } | Sort-Object Name)
+}
+
+# Read apps\<name>\config.json into a PSCustomObject.
+function Read-AppConfig {
+    param([string]$AppDir)
+    $path = Join-Path $AppDir 'config.json'
+    if (-not (Test-Path -LiteralPath $path)) { throw "Missing config: $path" }
+    return Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
+}
+
+# Run an optional per-app hook: apps\<name>\hooks\<HookName>.ps1.
+# Hook must declare: param([hashtable]$Context). It receives a mutable context
+# so it can adjust paths/version or patch files. Missing hook = no-op.
+function Invoke-AppHook {
+    param(
+        [string]$AppDir,
+        [string]$HookName,
+        [hashtable]$Context
+    )
+    $hook = Join-Path $AppDir "hooks\$HookName.ps1"
+    if (-not (Test-Path -LiteralPath $hook)) { return }
+    Write-Log "[$($Context.Name)] hook: $HookName"
+    try {
+        & $hook $Context
+    } catch {
+        throw "Hook '$HookName' failed for $($Context.Name): $_"
+    }
+}
+
 function Read-IniSection {
     param([string]$Path, [string]$Section)
     $result = @{}

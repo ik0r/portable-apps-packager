@@ -287,16 +287,19 @@ function Build-Installer {
 }
 
 # ---- main ----
-$configs = if ($App -ieq 'all') { Get-ChildItem (Join-Path $tools.AppsDir '*.json') | Where-Object { $_.BaseName -notlike '_*' } } else { @(Get-Item (Join-Path $tools.AppsDir "$App.json")) }
+$appDirs = Get-AppDirs -Name $App
 
-foreach ($cfgFile in $configs) {
-    Write-Log "===== Building $($cfgFile.BaseName) ====="
-    $Config = Get-Content $cfgFile.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+foreach ($appDir in $appDirs) {
+    $appName = $appDir.Name
+    Write-Log "===== Building $appName ====="
+    $Config = Read-AppConfig -AppDir $appDir.FullName
     $id = $Config.Id
+    $ctx = @{ Name = $appName; Config = $Config; AppDir = $appDir.FullName; Tools = $tools }
 
     if ($NoUpdateCheck) {
         $version = $Config.InstalledVersion
         $url = $Config.CurrentDownloadUrl
+        $info = @{ Fallback = $null }
         Write-Log "Using configured version $version (no update check)"
     } else {
         $info = Resolve-LatestVersion -Config $Config
@@ -305,6 +308,14 @@ foreach ($cfgFile in $configs) {
         Write-Log "Latest version: $version  URL: $url"
         Write-Log "Installed version: $($Config.InstalledVersion)"
     }
+    $ctx.Version = $version
+    $ctx.Url = $url
+    $ctx.Fallback = $info.Fallback
+    # pre-build hook runs before any download/staging; may override Version/Url/Fallback.
+    Invoke-AppHook -AppDir $appDir.FullName -HookName 'pre-build' -Context $ctx
+    $version = $ctx.Version
+    $url = $ctx.Url
+    $info = @{ Fallback = $ctx.Fallback }
 
     $filename = "${id}_$version.paf.exe"
     $outPath = Join-Path $tools.OutputDir $filename
@@ -321,6 +332,8 @@ foreach ($cfgFile in $configs) {
     $buildTag = Get-Date -Format 'yyyyMMdd-HHmmss'
     $stageRoot = Join-Path $tools.StagingDir "${id}_$buildTag"
     $pafDir = Join-Path $stageRoot $id
+    $ctx.StageRoot = $stageRoot
+    $ctx.PafDir = $pafDir
     New-Item -ItemType Directory -Path $pafDir -Force | Out-Null
     New-Item -ItemType Directory -Path (Join-Path $pafDir 'App\AppInfo\Launcher') -Force | Out-Null
     New-Item -ItemType Directory -Path (Join-Path $pafDir 'Data') -Force | Out-Null
@@ -420,15 +433,33 @@ foreach ($cfgFile in $configs) {
         }
     }
 
+    # Per-app bundled resources (apps\<name>\resources\) are copied verbatim into
+    # the PAF App dir after the upstream files. Useful for patches/config overrides.
+    $resDir = Join-Path $appDir.FullName 'resources'
+    if (Test-Path -LiteralPath $resDir) {
+        # Exclude .gitkeep placeholders (directory markers for git).
+        $resFiles = @(Get-ChildItem -LiteralPath $resDir -Recurse -File | Where-Object { $_.Name -ne '.gitkeep' })
+        if ($resFiles.Count -gt 0) {
+            Write-Log "Copying $($resFiles.Count) app resource file(s) into App dir"
+            & robocopy.exe $resDir $targetAppDir '/E' '/R:0' '/W:0' '/NFL' '/NDL' '/NJH' '/NJS' '/NP' '/XF' '.gitkeep' | Out-Null
+            if ($LASTEXITCODE -ge 8) { throw "robocopy resources failed with exit $LASTEXITCODE" }
+        }
+    }
+
+    # pre-package hook: app files are staged, metadata not yet written. Can patch
+    # files or tweak $Context.Config (a PSCustomObject is a reference type, so edits
+    # here are visible to the metadata generators below).
+    Invoke-AppHook -AppDir $appDir.FullName -HookName 'pre-package' -Context $ctx
+
     # write metadata
     Write-Utf8NoBom (Join-Path $pafDir 'App\AppInfo\appinfo.ini') (New-AppInfoIni -Config $Config -Version $version)
     Write-Utf8NoBom (Join-Path $pafDir "App\AppInfo\Launcher\$id.ini") (New-LauncherIni -Config $Config)
     Write-Utf8NoBom (Join-Path $pafDir 'App\AppInfo\installer.ini') (New-InstallerIni -Config $Config)
 
-    # icons: prefer apps\icons\<config name>, fall back to the official template
+    # icons: prefer apps\<name>\icons, fall back to the official template
     $dstIcons = Join-Path $pafDir 'App\AppInfo'
-    $customIcons = Join-Path $tools.AppsDir "icons\$($cfgFile.BaseName)"
-    if (Test-Path -LiteralPath $customIcons) {
+    $customIcons = Join-Path $appDir.FullName 'icons'
+    if ((Test-Path -LiteralPath $customIcons) -and (Get-ChildItem -Path $customIcons -Filter 'appicon*' -File)) {
         $iconFiles = Get-ChildItem -Path $customIcons -Filter 'appicon*' -File
         Write-Log "Using custom icons from $customIcons"
     } else {
@@ -444,7 +475,12 @@ foreach ($cfgFile in $configs) {
     Copy-Item (Join-Path $tools.TemplateDir 'help.html') (Join-Path $pafDir 'help.html') -Force
 
     Build-Launcher -PafDir $pafDir -Config $Config -Version $version
-    Build-Installer -PafDir $pafDir -Config $Config -Version $version
+    $pafFile = Build-Installer -PafDir $pafDir -Config $Config -Version $version
+    $ctx.PafFile = $pafFile
+
+    # post-package hook: final .paf.exe produced; good place for signing, copying
+    # elsewhere, or notifying. Runs once per app after a successful build.
+    Invoke-AppHook -AppDir $appDir.FullName -HookName 'post-package' -Context $ctx
 
     Write-Log "DONE: $id $version" 'OK'
 }

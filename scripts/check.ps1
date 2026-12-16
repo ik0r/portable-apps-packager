@@ -41,11 +41,11 @@ function Compare-Version {
     try { return ([version]$A) -gt ([version]$B) } catch { return $false }
 }
 
-$configs = if ($App) { @(Get-Item (Join-Path $tools.AppsDir "$App.json")) } else { Get-ChildItem (Join-Path $tools.AppsDir '*.json') | Where-Object { $_.BaseName -notlike '_*' } }
+$appDirs = Get-AppDirs -Name $App
 
 $rows = @()
-foreach ($f in $configs) {
-    $c = Get-Content $f.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+foreach ($appDir in $appDirs) {
+    $c = Read-AppConfig -AppDir $appDir.FullName
     try {
         $latest = Get-Latest -Config $c
         $cur = $c.InstalledVersion

@@ -117,7 +117,7 @@ ProgramExecutable=Netcatty\Netcatty.exe
 
 ### GitHub
 
-`apps\netcatty.json` 使用：
+`apps\netcatty\config.json` 使用：
 
 ```json
 "VersionSource": {
@@ -132,7 +132,7 @@ ProgramExecutable=Netcatty\Netcatty.exe
 
 ### UrlYaml
 
-`apps\termark.json` 使用 `latest.yml`：
+`apps\termark\config.json` 使用 `latest.yml`：
 
 ```json
 "VersionSource": {
@@ -324,7 +324,7 @@ MobaXterm 的主程序叫 `MobaXterm_Personal_26.4.exe`，WinBox 叫 `WinBox64.v
 | NSIS 打不开超长路径的普通文件 | WindTerm 报 `File: failed opening file "...\winserver2022\Microsoft.Windows.ServerManager.Migration\Disable-ServerManagerStandardUserRemoting.command"`（完整路径 244 字符） | 在配置里用 `ExcludePaths` 列出这些深层只读资源目录（如 `terminal\commands\powershell\winserver2022`、`v7.3`），robocopy `/XD` 排除。它们是终端命令自动补全库，不影响 SSH/SFTP 核心功能 |
 | 递归删除被环境拦截 | `SAFE_DELETE_FAIL_CLOSED` | 不做递归删除；每次构建用唯一时间戳 staging 目录 |
 | PowerShell 5.1 YAML 响应是 byte[] | 正则匹配不到 version | 先按 UTF8 解码为字符串 |
-| 图标自动提取不可用 | `Add-Type` / 反射加载 .NET 被拦截，Python 命中 Store alias | 改为一次性用 7-Zip 提取 PE `ICON` 资源 + IrfanView 生成 PNG/ICO，放入 `apps\icons\`；`build.ps1` 优先使用这些文件 |
+| 图标自动提取不可用 | `Add-Type` / 反射加载 .NET 被拦截，Python 命中 Store alias | 改为一次性用 7-Zip 提取 PE `ICON` 资源 + IrfanView 生成 PNG/ICO，放入 `apps\<name>\icons\`；`build.ps1` 优先使用这些文件 |
 | Git Bash 参数 `/O` 被 MSYS 改写 | 变成 `O:/...` | 在 PowerShell 中调用，或测试时设 `MSYS2_ARG_CONV_EXCL='*'` |
 | Termark CDN 域名写错 | `f.typeaudit.com` 失败 | 正确为 `f.next-terminal.com`，备用 `ff.next-terminal.com` |
 | latest.yml 指向 installer exe | 不是便携 zip | 版本从 yml 读，便携包 URL 按官网模板拼 |
@@ -365,7 +365,7 @@ MobaXterm 的主程序叫 `MobaXterm_Personal_26.4.exe`，WinBox 叫 `WinBox64.v
 
 ## 8. 新增软件检查清单
 
-新增 `apps\<name>.json` 后逐项确认：
+新增 `apps\<name>\config.json`（可从 `apps\_template\` 整目录复制）后逐项确认：
 
 - [ ] `Id` 全局唯一，通常以 `Portable` 结尾。
 - [ ] `AppDirName` 与压缩包内的应用目录一致，或 `ArchiveRoot` 能自动定位到 `MainExe`。
@@ -374,15 +374,16 @@ MobaXterm 的主程序叫 `MobaXterm_Personal_26.4.exe`，WinBox 叫 `WinBox64.v
 - [ ] 根目录的单个配置/会话文件放进 `DataFiles`；顶层隐藏标记文件不要放。
 - [ ] `VersionSource` 类型与 URL 模板正确，先跑 `check.ps1`。UrlHtml 用 `-DryRun` 确认版本与下载链接都解析对。
 - [ ] 先跑 `-DryRun` 看版本和 URL，再正式构建。
-- [ ] 图标放进 `apps\icons\<name>\`（可跑 `import_icons.ps1 -Name <name> -Exe <exe>` 自动生成）。
+- [ ] 图标放进 `apps\<name>\icons\`（可跑 `import_icons.ps1 -Name <name> -Exe <exe>` 自动生成）。
+- [ ] 如用 `resources\` 覆盖文件或 `hooks\` 自定义步骤，确认这些文件随目录一起提交。
 - [ ] 构建成功后检查 `appinfo.ini`、`Launcher\<AppId>.ini`、`installer.ini`，重点看 `[DirectoriesMove]` 和 `ProgramExecutable`。
-- [ ] 安装后更新 JSON 的 `InstalledVersion`。
+- [ ] 安装后更新 `config.json` 的 `InstalledVersion`。
 
 当前已配置：netcatty、termark、winbox、windterm、mobaxterm。
 
 ## 9. 命名约定
 
-仓库（本地目录与 GitHub 仓库名）统一为 `portable-apps-packager`。命名演进：`portable-updater`（职责过窄）→ `portable-packager` → `portable-apps-packager`。最终采用全小写加连字符：官方品牌写作驼峰 `PortableApps`，去掉驼峰后用连字符 `portable-apps` 补回词边界，可读性好且符合 GitHub 仓库名的 kebab-case 惯例。本仓库的真实职责是“下载 + 组装 + 编译 PAF 安装包”，PortableApps 平台内的更新器仍无法检查第三方 AppId；叫 packager 更能表达长期维护多个第三方应用。每个具体应用由 `apps\<name>.json` 描述，因此继续加入新软件时无需再改仓库名或脚本结构。
+仓库（本地目录与 GitHub 仓库名）统一为 `portable-apps-packager`。命名演进：`portable-updater`（职责过窄）→ `portable-packager` → `portable-apps-packager`。最终采用全小写加连字符：官方品牌写作驼峰 `PortableApps`，去掉驼峰后用连字符 `portable-apps` 补回词边界，可读性好且符合 GitHub 仓库名的 kebab-case 惯例。本仓库的真实职责是“下载 + 组装 + 编译 PAF 安装包”，PortableApps 平台内的更新器仍无法检查第三方 AppId；叫 packager 更能表达长期维护多个第三方应用。每个具体应用由 `apps\<name>\config.json` 描述，因此继续加入新软件时无需再改仓库名或脚本结构。
 
 ## 10. 应用图标生成
 
@@ -406,14 +407,14 @@ PortableApps 菜单读取 `App\AppInfo\appicon.ico` 与 `appicon_16/32/75/128.pn
 
 4. 多尺寸 `appicon.ico` 通过 PowerShell 手工组装 ICONDIR：Netcatty 用 PNG 帧，Termark 用 ICO 内的 DIB 帧。这样保留了各应用原始的多尺寸图标，比用单一尺寸拉伸更清晰。
 
-5. 成品存放在：
+5. 成品存放在（早期 Netcatty/Termark 手工生成时的原始位置，现已迁入各自应用目录）：
 
    ```text
-   apps\icons\netcatty\
-   apps\icons\termark\
+   apps\netcatty\icons\
+   apps\termark\icons\
    ```
 
-6. `build.ps1` 按配置名优先复制 `apps\icons\<name>\appicon*`，不存在时才回退到官方模板。
+6. `build.ps1` 优先复制 `apps\<name>\icons\appicon*`，不存在时才回退到官方模板。
 
 注意：早期 Netcatty/Termark 是手工提取的。后来把这套流程固化成 `scripts\import_icons.ps1`，新软件可直接自动生成：
 
@@ -421,6 +422,68 @@ PortableApps 菜单读取 `App\AppInfo\appicon.ico` 与 `appicon_16/32/75/128.pn
 .\scripts\import_icons.ps1 -Name <name> -Exe <path-to-exe>
 ```
 
-脚本自动完成：7-Zip 提取 `.rsrc\ICON\*`（兼容 `1033` 语言子目录缺失的情况）→ 识别 PNG 帧与单图 ICO(DIB) 帧两种布局 → 选最大正方形帧 → IrfanView 生成 16/32/75/128 PNG → 汇总所有尺寸组装多尺寸 `appicon.ico` → 写入 `apps\icons\<name>\`。已用它为 winbox（9 个尺寸）、windterm、mobaxterm 生成图标。
+脚本自动完成：7-Zip 提取 `.rsrc\ICON\*`（兼容 `1033` 语言子目录缺失的情况）→ 识别 PNG 帧与单图 ICO(DIB) 帧两种布局 → 选最大正方形帧 → IrfanView 生成 16/32/75/128 PNG → 汇总所有尺寸组装多尺寸 `appicon.ico` → 写入 `apps\<name>\icons\`。已用它为 winbox（9 个尺寸）、windterm、mobaxterm 生成图标。
 
 仍有一个前提：需要 IrfanView Portable 存在于 `S:\PortableApps\PortableApps\IrfanViewPortable\App\IrfanView64\i_view64.exe`。若换机器，改脚本里的路径。
+
+## 11. 目录架构与扩展机制
+
+### 11.1 为什么要拆分
+
+早期所有软件共用 `apps\*.json` 和 `apps\icons\<name>\`：配置与图标物理分离，删一个软件要动两处；更关键的是，配置格式表达不了“某个软件的特殊构建逻辑”，一旦需要只能往 `build.ps1` 里加 `if ($id -eq ...)` 分支，逐渐污染所有软件。
+
+需要澄清：旧 `build.ps1` 本身其实是配置驱动的通用引擎，450 行里没有针对具体软件的分支，当时增删软件只需加/删一个 JSON + 图标目录，并不会改到引擎。真正的问题是**物理内聚**（一个软件的东西不在一起）和**未来扩展点**（没有地方放软件专属脚本/补丁）。
+
+### 11.2 拆分后的结构
+
+```text
+apps/
+  _template/{config.json, icons/, hooks/, resources/}   模板
+  <name>/
+    config.json     必需：元数据 + 版本源 + 数据映射
+    icons/          可选：真实图标；缺失回退官方模板
+    resources/      可选：构建时覆盖进 App 目录的文件
+    hooks/          可选：pre-build / pre-package / post-package.ps1
+```
+
+原则：**公共逻辑只在 `scripts\`，软件资产只在 `apps\<name>\`。** 增删软件 = 增删一个目录，`scripts\` 与其它软件完全不动。
+
+### 11.3 公共 helper（common.ps1）
+
+把“发现软件、读配置、执行 hook”抽成公共函数，`build.ps1` 与 `check.ps1` 共用：
+
+- `Get-AppDirs [-Name <name>]`：枚举 `apps\*` 下含 `config.json` 的目录（跳过 `_` 开头的模板）；传名字则解析单个。
+- `Read-AppConfig -AppDir <dir>`：读取该目录的 `config.json` 为 PSCustomObject。
+- `Invoke-AppHook -AppDir -HookName -Context <hashtable>`：若 `hooks\<HookName>.ps1` 存在则执行，传入可变 context；不存在则 no-op。
+
+这样增加一个软件时，两个脚本都无需改动即可自动识别。
+
+### 11.4 hook 契约
+
+hook 是可选 PowerShell 脚本，声明 `param([hashtable]$Context)`。三个时机：
+
+| hook | 执行时机 | 典型用途 |
+|---|---|---|
+| `pre-build.ps1` | 版本解析后、下载/暂存前 | 改写 `$Context.Version` / `$Context.Url` / `$Context.Fallback` |
+| `pre-package.ps1` | app 文件已暂存、metadata 未写 | 打补丁、改 `$Context.Config` |
+| `post-package.ps1` | `.paf.exe` 已产出 | 签名、拷贝到别处、通知 |
+
+`$Context` 可用字段：`Name`（目录名）、`Config`、`Version`、`Url`、`Fallback`、`AppDir`、`StageRoot`、`PafDir`、`PafFile`、`Tools`。它是引用类型，hook 改动会传回引擎（例如 `pre-build` 改 Version 会影响最终文件名）。
+
+### 11.5 resources 覆盖机制
+
+`apps\<name>\resources\` 下的文件在 app 文件就位后、metadata 写入前，用 robocopy 原样覆盖进 `App\<AppDirName>\`。适合放：默认配置、补丁 DLL、缺失的附加文件。`.gitkeep`（空目录占位符）会被自动排除，不会进包。这解决了“官方包缺文件/需微调，但不想改引擎”的场景；比 hook 更简单，优先考虑它。
+
+### 11.6 迁移过程与验证
+
+- 用 `git mv` 把 `apps\*.json` → `apps\<name>\config.json`、`apps\icons\<name>\` → `apps\<name>\icons\`，保留重命名历史；为每软件补建空的 `hooks\`、`resources\`（含 `.gitkeep`）。
+- 迁移前打了 tag `pre-refactor-apps-layout` 并建备份分支 `backup/pre-refactor-apps-layout`，可随时回退。
+- 验证：`check.ps1` 全量识别 5 个应用；临时加 `pre-build`/`post-package` 测试 hook 证明 hook 链路生效后移除；`build.ps1 -App winbox -Force` 完整重建成功，产物含正确图标与 metadata；`-App all -DryRun` 正确枚举 5 个应用。
+
+### 11.7 本次踩坑
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| `找不到与参数名称"and"匹配的参数`（build.ps1 第 461 行） | `if (Test-Path -LiteralPath $x -and (...))` 中 `-and` 被 PowerShell 5.1 当成 `Test-Path` 的命名参数 | 给 `Test-Path` 加括号：`if ((Test-Path -LiteralPath $x) -and (...))` |
+| `.gitkeep` 被复制进 PAF 的 `App\` | resources 用 `robocopy /E` 复制时把占位文件也带上 | 统计与复制都排除 `.gitkeep`：`/XF .gitkeep` |
+| `-ExecutionPolicy Bypass` 下直接 `& .\scripts\x.ps1` 仍报“禁止运行脚本” | 当前会话执行策略未放开 | 用新进程 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\x.ps1` |

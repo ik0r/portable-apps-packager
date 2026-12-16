@@ -10,7 +10,7 @@
 |---|---:|---|---|
 | Netcatty Portable | 1.2.3 | `output\NetcattyPortable_1.2.3.paf.exe` | `a509bf47f99260dadf00240dd0bdec66cf4523aadf02765c29b584fbf627845d` |
 | Termark Portable | 1.10.0 | `output\TermarkPortable_1.10.0.paf.exe` | `f420f2519861b0b47360d974ac4203595c8819378ce8e2e8f0832880e19a9bda` |
-| WinBox Portable | 4.5 | `output\WinBoxPortable_4.5.paf.exe` | `c341af29e25a4deb83d07b7f9db16244b0f4d417da7a2be10f2a4f2ccee17854` |
+| WinBox Portable | 4.5 | `output\WinBoxPortable_4.5.paf.exe` | `37b402ee530b7577cb7f7119679c9732269ed6682b3a172be8a4094b939fc302` |
 | WindTerm Portable | 2.7.0 | `output\WindTermPortable_2.7.0.paf.exe` | `7b404f14bc512248fab50f0489c7e996f345a95daacbc9d19a7234bab085dc98` |
 | MobaXterm Portable | 26.7 | `output\MobaXtermPortable_26.7.paf.exe` | `73b7a33c45aa8e27ab0d4768065d82b4aca7b5b619e53b8f757fe39f333b625f` |
 
@@ -103,44 +103,61 @@ data=%PAL:AppDir%\Netcatty\data
 
 ## 应用图标
 
-PortableApps 菜单读取 `App\AppInfo\appicon.ico` 和 `appicon_16/32/75/128.png`。仓库为每个应用保存了各自的真实图标：
+PortableApps 菜单读取 `App\AppInfo\appicon.ico` 和 `appicon_16/32/75/128.png`。每个应用的图标随其它资产一起放在自己的目录里：
 
 ```text
-apps\icons\netcatty\
-apps\icons\termark\
-apps\icons\winbox\
-apps\icons\windterm\
-apps\icons\mobaxterm\
+apps\netcatty\icons\
+apps\termark\icons\
+apps\winbox\icons\
+apps\windterm\icons\
+apps\mobaxterm\icons\
 ```
 
-`build.ps1` 优先使用 `apps\icons\<配置名>\` 下的图标，找不到时才回退到官方模板图标。图标由 `scripts\import_icons.ps1` 从原生 EXE 的资源段提取生成，见[实现说明第 10 节](docs/IMPLEMENTATION_NOTES.md#10-应用图标生成)。
+`build.ps1` 优先使用 `apps\<name>\icons\` 下的图标，找不到时才回退到官方模板图标。图标由 `scripts\import_icons.ps1` 从原生 EXE 的资源段提取生成，见[实现说明第 10 节](docs/IMPLEMENTATION_NOTES.md#10-应用图标生成)。
 
 ## 目录结构
 
+架构原则是**公共逻辑在 `scripts\`，每个软件的全部资产在 `apps\<name>\`**：`scripts\` 是与具体软件无关的通用引擎，`apps\<name>\` 是自包含的软件目录。增删一个软件 = 增删一个目录，不触碰引擎，也不影响其它软件。
+
 ```text
 portable-apps-packager/
-  apps/                每个软件一个 JSON 配置
-    _template.json     新增软件模板
-    netcatty.json
-    termark.json
-    winbox.json
-    windterm.json
-    mobaxterm.json
-    icons/             每个应用真实图标（按配置名分目录）
-  scripts/
-    build.ps1          下载 -> 解压 -> 组装 PAF -> 编译 launcher/installer
-    check.ps1          比较配置版本与上游最新版本
-    common.ps1         共享 helper
-    bootstrap.ps1      拉取并校验官方工具链
-    import_icons.ps1   从 EXE 图标资源生成 appicon.ico / PNG
-  src/tools/           官方工具链解压结果（不入库）
-  src/tool-packages/   官方工具原始包（不入库）
-  downloads/           上游便携包缓存
-  staging/             每次构建唯一的临时 PAF 目录
-  output/              成品 .paf.exe
-  logs/                检查报告与构建日志
-  docs/                流程与实现说明
+  apps/
+    _template/           新增软件模板（复制整个目录）
+      config.json
+      icons/  hooks/  resources/
+    netcatty/            每个软件一个自包含目录
+      config.json        版本源、exe 名、数据映射等配置
+      icons/             该软件真实图标 appicon.ico / PNG
+      hooks/             可选：pre-build / pre-package / post-package.ps1
+      resources/         可选：要覆盖进 App 目录的补丁/配置文件
+    termark/  winbox/  windterm/  mobaxterm/   （同上结构）
+  scripts/               公共引擎（与具体软件无关）
+    build.ps1            下载 -> 解压 -> 组装 PAF -> 编译 launcher/installer
+    check.ps1            比较配置版本与上游最新版本
+    common.ps1           共享 helper：应用发现、配置读取、hook 执行、日志/下载/解压
+    bootstrap.ps1        拉取并校验官方工具链
+    import_icons.ps1     从 EXE 图标资源生成 appicon.ico / PNG
+  src/tools/             官方工具链解压结果（不入库）
+  src/tool-packages/     官方工具原始包（不入库）
+  downloads/             上游便携包缓存
+  staging/               每次构建唯一的临时 PAF 目录
+  output/                成品 .paf.exe
+  logs/                  检查报告与构建日志
+  docs/                  流程与实现说明
 ```
+
+### 每个软件目录的构成
+
+| 路径 | 必需 | 作用 |
+|---|---|---|
+| `config.json` | 是 | 软件元数据、版本源、`MainExe`、数据目录映射等 |
+| `icons/` | 否 | 该软件真实图标；缺失时回退官方模板图标 |
+| `resources/` | 否 | 构建时原样覆盖进 `App\<AppDirName>\` 的文件（补丁、默认配置等）；`.gitkeep` 会被忽略 |
+| `hooks/pre-build.ps1` | 否 | 下载/暂存前执行，可改写版本/下载地址 |
+| `hooks/pre-package.ps1` | 否 | 文件已暂存、metadata 未写时执行，可打补丁或改配置 |
+| `hooks/post-package.ps1` | 否 | `.paf.exe` 生成后执行，可用于签名/拷贝/通知 |
+
+所有 hook 均为可选，声明 `param([hashtable]$Context)`；`$Context` 含 `Name`、`Config`、`Version`、`Url`、`PafDir`、`PafFile` 等字段。详见[实现说明的目录架构章节](docs/IMPLEMENTATION_NOTES.md#11-目录架构与扩展机制)。
 
 ## 工具链来源
 
@@ -154,16 +171,19 @@ portable-apps-packager/
 
 ## 新增软件
 
-1. 复制 `apps\_template.json` 为 `apps\<name>.json`。
-2. 填写 `Id`、`Name`、`AppDirName`、`MainExe`、`DataDirectories`。
+1. 复制整个 `apps\_template\` 目录为 `apps\<name>\`（含 `config.json` 与空的 `icons/`、`hooks/`、`resources/`）。
+2. 编辑 `apps\<name>\config.json`，填写 `Id`、`Name`、`AppDirName`、`MainExe`、`DataDirectories`。
 3. 选择 `VersionSource`：
    - `GitHub`：填 `Owner` / `Repo` / `AssetPattern`，其中 `{version}` 是版本占位符。
    - `UrlYaml`：填 `VersionUrl` / `VersionRegex` / `DownloadUrlTemplate`，可选 `FallbackUrlTemplate`。
    - `UrlHtml`：从官网 HTML 正则抓版本和下载地址；填 `VersionUrl` / `VersionRegex` + `DownloadUrlRegex`（URL 含随机串时用）或 `DownloadUrlTemplate`（URL 有规律时用）。
    - `Manual`：配合 `-NoUpdateCheck` 使用。
 4. 数据位置：软件目录内的数据目录填 `DataDirectories`；写在 APPDATA 的用 `ExternalDataDirectories`；根目录的单个配置/会话文件用 `DataFiles`。主 exe 文件名带版本号的，用 `MainExePattern` + `LauncherExe` 归一化。
-5. 运行 `.\scripts\import_icons.ps1 -Name <name> -Exe <exe>` 生成图标。
-6. 运行 `.\scripts\check.ps1` 和 `.\scripts\build.ps1 -App <name>`。
+5. 运行 `.\scripts\import_icons.ps1 -Name <name> -Exe <exe>`，图标会写入 `apps\<name>\icons\`。
+6. 如需覆盖补丁文件或自定义构建步骤，把文件放进 `resources\`，或按需添加 `hooks\` 下的脚本（见上表）。
+7. 运行 `.\scripts\check.ps1` 和 `.\scripts\build.ps1 -App <name>`。
+
+不再需要某个软件时，直接删除 `apps\<name>\` 整个目录即可，`check.ps1` 和 `build.ps1 -App all` 会自动不再包含它。
 
 完整字段说明、坑位和新增软件检查清单见：
 

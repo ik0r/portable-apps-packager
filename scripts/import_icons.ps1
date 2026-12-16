@@ -1,15 +1,15 @@
 <#
 .SYNOPSIS
-  Import real application icons from an EXE's icon resources into apps\icons\<name>\.
+  Import real application icons from an EXE's icon resources into apps\<name>\icons\.
 .DESCRIPTION
   Uses 7-Zip to extract .rsrc\ICON\* frames from a Windows EXE, IrfanView to
   produce the PNG sizes PortableApps needs, and builds a multi-size appicon.ico.
-  Result goes to apps\icons\<name>\ (consumed by build.ps1).
+  Result goes to apps\<name>\icons\ (consumed by build.ps1).
 
   WinBox/WindTerm resources are single-image ICO frames (DIB payload); the 256px
   frame is a PNG. MobaXterm mixes both. This script handles both layouts.
 .PARAMETER Name
-  Config name (folder under apps\icons\), e.g. winbox.
+  App folder name under apps\, e.g. winbox.
 .PARAMETER Exe
   Path to the source EXE containing icon resources.
 #>
@@ -26,8 +26,10 @@ if (-not (Test-Path $iv)) { throw "IrfanView not found at $iv" }
 if (-not (Test-Path $tools.SevenZip)) { throw "7-Zip not found at $($tools.SevenZip)" }
 if (-not (Test-Path $Exe)) { throw "Source EXE not found: $Exe" }
 
+$appDir = Join-Path $tools.AppsDir $Name
+if (-not (Test-Path -LiteralPath (Join-Path $appDir 'config.json'))) { throw "App '$Name' not found: expected apps\$Name\config.json" }
 $raw = Join-Path $tools.Root "_scratch\icons\$Name-raw"
-$out = Join-Path $tools.AppsDir "icons\$Name"
+$out = Join-Path $appDir 'icons'
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 # clean raw so stale frames don't leak in from a previous, different EXE
 if (Test-Path $raw) { [System.IO.Directory]::Delete($raw, $true) }
