@@ -189,7 +189,7 @@ ProgramExecutable=Netcatty\Netcatty.exe
 | NSIS 打不开超长 XML | `.nativecodeanalysis.xml` 打开失败 | 排除 `obj\`、`*.tlog`、`*.nativecodeanalysis.xml`、`*.lastbuildstate` |
 | 递归删除被环境拦截 | `SAFE_DELETE_FAIL_CLOSED` | 不做递归删除；每次构建用唯一时间戳 staging 目录 |
 | PowerShell 5.1 YAML 响应是 byte[] | 正则匹配不到 version | 先按 UTF8 解码为字符串 |
-| 图标自动提取不可用 | `Add-Type` 被拦截，Python 命中 Store alias | 放弃自动提取，复制模板图标，用户可自行替换 |
+| 图标自动提取不可用 | `Add-Type` / 反射加载 .NET 被拦截，Python 命中 Store alias | 改为一次性用 7-Zip 提取 PE `ICON` 资源 + IrfanView 生成 PNG/ICO，放入 `apps\icons\`；`build.ps1` 优先使用这些文件 |
 | Git Bash 参数 `/O` 被 MSYS 改写 | 变成 `O:/...` | 在 PowerShell 中调用，或测试时设 `MSYS2_ARG_CONV_EXCL='*'` |
 | Termark CDN 域名写错 | `f.typeaudit.com` 失败 | 正确为 `f.next-terminal.com`，备用 `ff.next-terminal.com` |
 | latest.yml 指向 installer exe | 不是便携 zip | 版本从 yml 读，便携包 URL 按官网模板拼 |
@@ -257,3 +257,36 @@ S:\PortableApps\PortableApps\PortableApps.com\PortableAppsPlatform.exe
 ## 10. 命名约定
 
 仓库根目录使用 `portable-packager`，而不是 `portable-updater`。原因是本仓库的真实职责是“下载 + 组装 + 编译 PAF 安装包”，PortableApps 平台内的更新器仍然无法检查第三方 AppId；叫 packager 更能表达长期维护多个第三方应用。每个具体应用由 `apps\<name>.json` 描述，因此继续加入新软件时无需再改仓库名或脚本结构。
+
+## 11. 应用图标生成
+
+PortableApps 菜单读取 `App\AppInfo\appicon.ico` 与 `appicon_16/32/75/128.png`。模板图标只作为兜底；当前两个应用已使用自己的真实图标。
+
+生成方法（一次性操作，不需要在每次构建时重复）：
+
+1. 用 7-Zip 从原生 EXE 中提取图标资源：
+
+   ```powershell
+   7z x -y "-o<scratch>" <app.exe> '.rsrc\1033\ICON\*'
+   ```
+
+2. Netcatty 的资源本身就是 PNG，尺寸为 16/24/32/48/64/128/256，直接取 16/32/128，并用 IrfanView 把 128 缩放到 75：
+
+   ```powershell
+   i_view64.exe <src128.png> "/resize=(75,75)" "/convert=<dst75.png>" /silent
+   ```
+
+3. Termark 的资源是单图 ICO，内部为 DIB。用 IrfanView 转成 16/32/128 PNG，并同样缩放出 75。
+
+4. 多尺寸 `appicon.ico` 通过 PowerShell 手工组装 ICONDIR：Netcatty 用 PNG 帧，Termark 用 ICO 内的 DIB 帧。这样保留了各应用原始的多尺寸图标，比用单一尺寸拉伸更清晰。
+
+5. 成品存放在：
+
+   ```text
+   apps\icons\netcatty\
+   apps\icons\termark\
+   ```
+
+6. `build.ps1` 按配置名优先复制 `apps\icons\<name>\appicon*`，不存在时才回退到官方模板。
+
+注意：已安装目录里的图标替换后，PortableApps 菜单可能缓存旧图标，需要重启 Platform 或菜单。当前脚本不会自动为新软件提取图标；新软件可按上述方法人工准备图标文件。

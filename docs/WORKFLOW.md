@@ -132,6 +132,25 @@ robocopy.exe $srcData $dstData /E /R:0 /W:0 /NFL /NDL /NJH /NJS /NP `
 
 以后升级只需安装新的 `.paf.exe`，不用再迁移。
 
+## 应用图标
+
+图标不再依赖模板。`build.ps1` 会优先读取：
+
+```text
+apps\icons\<配置名>\appicon.ico
+apps\icons\<配置名>\appicon_16.png
+apps\icons\<配置名>\appicon_32.png
+apps\icons\<配置名>\appicon_75.png
+apps\icons\<配置名>\appicon_128.png
+```
+
+当前：
+
+- `apps\icons\netcatty\`：猫头图标
+- `apps\icons\termark\`：白色 `T` 图标
+
+如果只替换了已安装目录里的图标，需要重启 PortableApps Platform 或菜单才能刷新。要通过重建 `.paf.exe` 永久生效，把图标放进上述目录后执行 `build.ps1 -App <name> -Force`。
+
 ## 常见问题
 
 | 现象 | 原因 / 处理 |
@@ -142,7 +161,7 @@ robocopy.exe $srcData $dstData /E /R:0 /W:0 /NFL /NDL /NJH /NJS /NP `
 | NSIS 报超长路径 / 打不开 `.nativecodeanalysis.xml` | 已排除 `obj\`、`*.tlog`、`*.nativecodeanalysis.xml`、`*.lastbuildstate`。新软件如有类似文件，继续补 `/XF`。 |
 | `Copy-Item` 报 `DirectoryNotFoundException` | 运行时缓存目录路径过长或被占用。脚本已改用 `robocopy`。 |
 | launcher 启动失败 | 检查 `Launcher\<AppId>.ini` 的 `ProgramExecutable`，路径相对 `App\`，例如 `Netcatty\Netcatty.exe`，不是双反斜杠。 |
-| 图标是模板图标 | 替换 `App\AppInfo\appicon*.png/ico` 后重建；当前未做自动图标提取。 |
+| 图标是模板图标 | 当前两个应用已有 `apps\icons\<name>\` 真实图标；新软件请按同样目录放图标后重建。若刚替换已安装目录，重启菜单即可。 |
 | 安装器提示缺少 header bitmap / `help.html` | 需从 Installer 工具 `App\default_bits\*.bmp` 和 Template 复制相应文件；脚本已处理。 |
 | 想静默安装 | 官方安装器的 `/SILENT=true` 只在 PortableAppsPlatform.exe 正在运行时生效，普通 NSIS `/S` 会被 `.onInit` 的 `SetSilent normal` 覆盖。不要依赖 `/S`。 |
 | `staging\` 越来越多 | 环境禁止递归删除，脚本每次使用唯一时间戳目录。确认构建成功后可手动清理旧目录。 |

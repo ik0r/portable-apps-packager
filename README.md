@@ -110,6 +110,19 @@ data=%PAL:AppDir%\Netcatty\data
 
 注意：`Termark` 的 `.portable` 是应用根目录下的隐藏标记文件，不能放进 `DataFiles` 做 FilesMove。脚本会显式复制顶层隐藏文件，把它保留在 `App\Termark\` 下。
 
+## 应用图标
+
+PortableApps 菜单读取 `App\AppInfo\appicon.ico` 和 `appicon_16/32/75/128.png`。仓库为两个应用保存了各自的真实图标：
+
+```text
+apps\icons\netcatty\
+apps\icons\termark\
+```
+
+`build.ps1` 优先使用 `apps\icons\<配置名>\` 下的图标，找不到时才回退到官方模板图标。Netcatty 使用猫头图标，Termark 使用白色 `T` 图标。
+
+更换已安装应用的图标后，需要重启 PortableApps Platform 或菜单才会刷新显示。
+
 ## 目录结构
 
 ```text
@@ -118,6 +131,7 @@ portable-packager/
     _template.json     新增软件模板
     netcatty.json
     termark.json
+    icons/             每个应用真实图标（按配置名分目录）
   scripts/
     build.ps1          下载 -> 解压 -> 组装 PAF -> 编译 launcher/installer
     check.ps1          比较配置版本与上游最新版本

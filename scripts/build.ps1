@@ -346,15 +346,20 @@ foreach ($cfgFile in $configs) {
     Write-Utf8NoBom (Join-Path $pafDir "App\AppInfo\Launcher\$id.ini") (New-LauncherIni -Config $Config)
     Write-Utf8NoBom (Join-Path $pafDir 'App\AppInfo\installer.ini') (New-InstallerIni -Config $Config)
 
-    # icons (copy template icons as base; best-effort real-icon extraction)
-    $tplIcons = Join-Path $tools.TemplateDir 'App\AppInfo'
+    # icons: prefer apps\icons\<config name>, fall back to the official template
     $dstIcons = Join-Path $pafDir 'App\AppInfo'
-    Get-ChildItem -Path $tplIcons -Filter 'appicon*' -File | ForEach-Object {
-        Copy-Item $_.FullName (Join-Path $dstIcons $_.Name) -Force
+    $customIcons = Join-Path $tools.AppsDir "icons\$($cfgFile.BaseName)"
+    if (Test-Path -LiteralPath $customIcons) {
+        $iconFiles = Get-ChildItem -Path $customIcons -Filter 'appicon*' -File
+        Write-Log "Using custom icons from $customIcons"
+    } else {
+        $tplIcons = Join-Path $tools.TemplateDir 'App\AppInfo'
+        $iconFiles = Get-ChildItem -Path $tplIcons -Filter 'appicon*' -File
+        Write-Log "Custom icons not found; using template icons" 'WARN'
     }
-    $icoDst = Join-Path $dstIcons 'appicon.ico'
-    # Icon extraction is best-effort and optional; template icons are already copied above.
-    # To use a custom icon, simply replace App\AppInfo\appicon*.png/ico in the staging folder.
+    foreach ($icon in $iconFiles) {
+        Copy-Item $icon.FullName (Join-Path $dstIcons $icon.Name) -Force
+    }
 
     # help.html required by installer NSI
     Copy-Item (Join-Path $tools.TemplateDir 'help.html') (Join-Path $pafDir 'help.html') -Force
