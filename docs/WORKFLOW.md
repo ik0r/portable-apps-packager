@@ -130,8 +130,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\import_icons.p
 | 现象 | 原因 / 处理 |
 |---|---|
 | PortableApps 更新器看不到这些软件 | 正常。第三方 AppId 无法注册进官方中央数据库。用 `check.ps1` + `build.ps1` + 手动安装。 |
-| 软件首次运行把设置写到系统目录、不进 PAF `Data\` | 该软件要求数据目录内预先存在配置文件才进入便携模式（如 Deskflow 的 `settings\Deskflow.conf`）。在 `config.json` 用 `SeedDataFiles` 把上游自带的默认文件种进 `App\DefaultData\<Data键>\`（Launcher 首次运行会复制到 `Data\`；**不能写 `PAF\Data\`**，标准安装器不打 `Data\`），见实现说明 5.9。 |
-| 装完启动弹"后台服务离线" | 便携版通常不带后台服务；若同时伴随首次运行仍写系统目录，多半是默认配置没种进去、软件回退了系统路径。按上一条用 `SeedDataFiles` 种到 `App\DefaultData\`，并**卸载旧版、清掉遗留 `Data\`** 后重装（覆盖安装不补种；已实测通过）。见实现说明 5.11。 |
+| `App\DefaultData\` 是干什么的？ | PortableApps Launcher 约定的初始数据目录：随 `App\` 打包，**只在首次运行**（Launcher 自己的 `Data\settings` 不存在）时按原结构复制到 `Data\`，之后不再复制，避免覆盖用户数据。凡是希望 `Data\` 一开始就存在文件/配置的场景，都把初始内容放这里（目录名镜像 `Data\` 的键，不能用保留名 `settings`），而不是直接放进 `PAF\Data\`（标准安装器不打包 `Data\`）。脚本的 `SeedDataFiles` 只是自动生成这份 DefaultData 的便捷字段，也可用 `resources\` 手工放置。覆盖安装旧目录不会重新复制 DefaultData，需全新安装或卸载清理 `Data\` 后重装。见实现说明 5.9。 |
+| 软件首次运行把设置写到系统目录、不进 PAF `Data\` | 该软件要求数据目录内预先存在配置文件才进入便携模式（如 Deskflow 的 `settings\Deskflow.conf`）。按上行把上游自带的默认文件做成 `App\DefaultData\<Data键>\` 的初始数据，见实现说明 5.9。 |
+| 装完启动弹"后台服务离线" | 便携版通常不带后台服务；若同时伴随首次运行仍写系统目录，多半是默认配置没种进去、软件回退了系统路径。按上一条用 `SeedDataFiles` 种到 `App\DefaultData\`，并卸载旧版、清掉遗留 `Data\` 后重装（覆盖安装不补种）。见实现说明 5.11。 |
 | 启动弹 `You can't [DirectoriesMove] settings` | 数据目录叫 `settings`，撞上 Launcher 保留键名。`DataDirectories` 改用 `{Name: "<别的名字>", Target: "settings"}` 把 PAF `Data\` 键改名，运行时仍映射到应用内 `settings\`，`SeedDataFiles` 用 `{From, To}` 跟随。见实现说明 5.10。 |
 | `check.ps1` 一直提示旧版本 | JSON 的 `InstalledVersion` 没更新。安装成功后改成新版本。 |
 | 编译很慢 | Electron 应用约 100~190 MB，NSIS LZMA 压缩需要几分钟，属正常。 |

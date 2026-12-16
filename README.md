@@ -95,11 +95,11 @@ data=%PAL:AppDir%\Netcatty\data
 - **软件目录内的子目录**（Netcatty、Termark 的 `data`，WindTerm 的 `.wind`，Deskflow 的 `settings`）：用 `DataDirectories`。
 - **系统 APPDATA 目录**（WinBox 的 `%APPDATA%\MikroTik\WinBox`）：用 `ExternalDataDirectories`，仍经 launcher 重定向到 PAF `Data\`。
 - **软件根目录的单个文件**（MobaXterm 的 `MobaXterm.ini`、`MobaXterm backup.zip`）：用 `DataFiles`（FilesMove）。
-- **数据目录内必须预置的默认文件**（Deskflow 的 `settings\Deskflow.conf`）：用 `SeedDataFiles`。上游包自带一份默认配置，但 `DataDirectories` 会把整个目录排除出 `App\`，若不预置，软件首次运行找不到配置文件就会回退到系统目录。脚本会把这份文件从上游根目录种到 `App\DefaultData\<Data键>\`，Launcher 首次运行（`Data\settings` 尚不存在时）会自动把它复制进 `Data\`。**注意不能种到 `PAF\Data\`**——标准 PortableApps Installer 只打包 `App\*`，根本不打 `Data\`。
+- **数据目录内必须预置的默认文件**（Deskflow 的 `settings\Deskflow.conf`）：用 `SeedDataFiles`。`App\DefaultData\` 是 PortableApps Launcher 约定的初始数据目录：安装时随 `App\` 打包，Launcher 首次运行（自己的 `Data\settings` 不存在）时把其中内容按原结构复制到 `Data\`，之后不再复制，避免覆盖用户数据。因此凡是希望 `Data\` 一开始就存在某些文件的场景，都应把初始内容放进 `App\DefaultData\<Data键>\`，而不是直接放进 `PAF\Data\`（标准 Installer 根本不打包 `Data\`）。`SeedDataFiles` 只是脚本侧自动生成这份 DefaultData 的便捷字段（也可用 `resources\` 手工放置）。**注意**：判断条件是 `Data\settings` 是否存在，覆盖安装到已运行过的旧目录不会重新复制 DefaultData，需全新安装或卸载后清理遗留 `Data\` 重装。
 
 注意：`Termark` 的 `.portable` 是应用根目录下的隐藏标记文件，不能放进 `DataFiles` 做 FilesMove。脚本会显式复制顶层隐藏文件，把它保留在 `App\Termark\` 下。
 
-Deskflow 有两点要留意：便携版必须依赖 `settings\Deskflow.conf` 存在才会把设置写回应用目录，因此这份 conf 由 `SeedDataFiles` 预置（经 `App\DefaultData\DeskflowSettings\` → Launcher 复制到 `Data\`）；而用户真实的屏幕配置与 TLS 证书（`settings\tls\`）是首次安装后产生的个人数据，不打包进安装包。另外 `settings` 是 PortableApps Launcher 的**保留键名**，不能直接作为 `DataDirectories` 的键，否则启动即弹 `You can't [DirectoriesMove] settings` 错误；Deskflow 用 `{Name: "DeskflowSettings", Target: "settings"}` 把 PAF `Data\` 键名改成 `DeskflowSettings`、运行时仍映射到应用内的 `settings\`。另外 `DefaultData` 只在 Launcher 自己的 `Data\settings` 不存在时复制，已跑过 Launcher 的旧目录覆盖安装不会补种，升级/重装需先卸载旧版并清掉遗留的 `Data\` 目录（已实测通过）。
+Deskflow 有两点要留意：便携版必须依赖 `settings\Deskflow.conf` 存在才会把设置写回应用目录，因此这份 conf 由 `SeedDataFiles` 预置（机制见上文 `App\DefaultData\`）；而用户真实的屏幕配置与 TLS 证书（`settings\tls\`）是首次安装后产生的个人数据，不打包进安装包。另外 `settings` 是 Launcher 的**保留键名**，应用数据目录若叫 `settings`，要用 `DataDirectories` 的 `{Name, Target}` 改用别的 Data 键名（见实现说明 5.10）。
 
 有些软件带有路径极深的只读资源目录（如 WindTerm 的 PowerShell 命令库），会让 NSIS `File` 命令打开失败。这类目录用配置里的 `ExcludePaths` 排除（相对应用根目录，脚本用 `robocopy /XD` 跳过）。
 

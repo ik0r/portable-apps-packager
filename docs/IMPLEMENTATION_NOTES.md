@@ -315,13 +315,24 @@ WinBoxCache=%LOCALAPPDATA%\MikroTik\WinBox
 
 若配了 `SeedDataFiles`，再确认 `App\DefaultData\<目标相对路径>` 存在（见 5.9）。
 
-### 5.9 必须预置的默认配置文件（SeedDataFiles → App\DefaultData）
+### 5.9 `App\DefaultData\`：PortableApps 的初始数据目录（及 SeedDataFiles）
 
-有一类软件的数据目录里**必须事先存在某个配置文件**，它才会进入便携模式，否则首次运行会回退到系统目录，便携性失效。Deskflow 就是典型：官方 README 明确写"便携版必须有 `settings/Deskflow.conf`，否则会尝试用系统设置位置"。
+**`App\DefaultData\` 的作用（通用机制，与具体软件无关）**：它是 PortableApps Launcher 约定的"首次运行初始数据"目录。Launcher 源码 `Segments\Settings.nsh` 的 `SegmentInit` 逻辑是：
 
-矛盾点在于：5.2 的机制会把整个 `settings` 目录用 `robocopy /XD` 排除出 `App\`，只在 `Data\` 建空占位目录。如果不处理，首次运行时 `App\Deskflow\settings\Deskflow.conf` 不存在，Deskflow 就会把设置写到系统位置。
+```nsis
+${IfNot} ${FileExists} $EXEDIR\Data\settings
+    CreateDirectory $EXEDIR\Data\settings
+    ${If} ${FileExists} $EXEDIR\App\DefaultData\*.*
+        CopyFiles /SILENT $EXEDIR\App\DefaultData\*.* $EXEDIR\Data
+    ${EndIf}
+${EndIf}
+```
 
-**关键事实（踩坑后确认）**：标准 PortableApps.com Installer **根本不打包 `Data\` 目录**。安装器源码 `PortableApps.comInstaller.nsi` 的复制段是：
+也就是说，只有**第一次运行**（Launcher 自己的 `Data\settings` 不存在）时，才把 `App\DefaultData\` 下的全部内容**按原目录结构**复制到 PAF `Data\`；之后不再复制，避免覆盖用户已经产生的数据。凡是"希望 `Data\` 里一开始就存在某些默认文件/配置"的场景，都应把初始内容放进 `App\DefaultData\`，而不是直接放进 `PAF\Data\`。
+
+典型用途：某些软件要求数据目录里预先存在某个配置文件才使用应用内设置，否则首次运行就回退到系统配置目录，便携性失效；或者软件首次运行需要一份默认会话/模板文件。`DataDirectories` 会把这些目录从 `App\` 中排除（robocopy `/XD`），因此初始文件必须另找地方放——`App\DefaultData\` 就是 PAF 标准答案。
+
+**为什么不能把初始文件直接放进 `PAF\Data\`（踩坑后确认）**：标准 PortableApps.com Installer **根本不打包 `Data\` 目录**。安装器源码 `PortableApps.comInstaller.nsi` 的复制段是：
 
 ```nsis
 !ifndef PLUGININSTALLER
@@ -338,11 +349,9 @@ WinBoxCache=%LOCALAPPDATA%\MikroTik\WinBox
 !endif
 ```
 
-`Data\` 只在"插件安装器"分支里才被打包；普通安装器只打 `App\*`、`Other\*` 和根目录的 exe/html，然后 `CreateDirectory "$INSTDIR\Data"` 建一个空目录。所以**打包时把种子写进 `PAF\Data\` 是无效的**——它会出现在 staging 里，但永远不会进 `.paf.exe`，安装后 `Data\` 是空的，首次运行照样找不到 conf。
+`Data\` 只在"插件安装器"分支里才被打包；普通安装器只打 `App\*`、`Other\*` 和根目录的 exe/html，然后 `CreateDirectory "$INSTDIR\Data"` 建一个空目录。所以**把初始文件放进 `PAF\Data\` 是无效的**——它会出现在 staging 里，但永远不会进 `.paf.exe`，安装后 `Data\` 是空的。放在 `App\DefaultData\` 则天然随 `App\*` 被打包。
 
-PAF 的标准位置是 **`App\DefaultData\`**：Launcher 在 `Segments\Settings.nsh` 的 `SegmentInit` 阶段判断 `Data\settings` 不存在（全新安装的首次运行）时，会 `CopyFiles $EXEDIR\App\DefaultData\*.* $EXEDIR\Data`，把默认数据复制进 `Data\`。它在 `App\` 下面，自然会被安装器打进包。
-
-解决方式是可选的 `SeedDataFiles` 字段——从上游解压根目录取文件，写到 `PAF\App\DefaultData\` 下：
+**脚本侧如何生成 `App\DefaultData\`（`SeedDataFiles`）**：可选的 `SeedDataFiles` 字段只是把上游解压目录里需要的初始文件自动复制到 `PAF\App\DefaultData\<Data键>\`，本质是在替你手工准备 DefaultData 内容；也可以不用该字段，直接把初始文件放进应用的 `resources\` 由脚本复制。配置示例（以 Deskflow 为例）：
 
 ```json
 "DataDirectories": [
@@ -353,21 +362,20 @@ PAF 的标准位置是 **`App\DefaultData\`**：Launcher 在 `Segments\Settings.
 ]
 ```
 
-生成的 PAF 结果：
+对应的运行链路（按上面的配置生成 PAF 后）：
 - `App\Deskflow\settings\` 不存在（被排除）；
-- `App\DefaultData\DeskflowSettings\Deskflow.conf` 存在，且随 `App\*.*` 被打进安装器（7-Zip 列包可见 `App\DefaultData\DeskflowSettings\Deskflow.conf`）；
+- `App\DefaultData\DeskflowSettings\Deskflow.conf` 存在，且随 `App\*.*` 被打进安装器（7-Zip 列包可见该条目）；
 - 首次启动：Launcher 发现 `Data\settings` 不存在 → 建 `Data\settings` 并复制 `App\DefaultData\*.*` → `Data\DeskflowSettings\Deskflow.conf` 就位 → `[DirectoriesMove] DeskflowSettings=%PAL:AppDir%\Deskflow\settings` 把 `Data\DeskflowSettings` 搬到 `App\Deskflow\settings` → Deskflow 一启动就看到 conf，走便携路径；退出时搬回。
 - 之后每次启动 `Data\settings` 已存在，Launcher 不再复制 DefaultData，用户数据不会被覆盖。
+- 2026-12-16 实测：卸载旧版、清理遗留 `Data\` 后重装该包，启动正常无弹窗，证明上述链路成立。
 
-要点：
-- **默认数据放 `App\DefaultData\`，不要放 `PAF\Data\`**（原因见上）。`DefaultData\` 的目录结构要镜像目标 `Data\` 的键名（这里是 `DeskflowSettings\`）。
-- **`settings` 是 Launcher 保留键名，绝对不能用作 `DirectoriesMove` 的键**（见 5.10）。所以用 `DataDirectories` 的 `{Name, Target}` 形式：`Name`（`DeskflowSettings`）是 PAF `Data\` 下的键，`Target`（`settings`）是运行时应用内目录名。`App\DefaultData` 里同样不能叫 `settings`（会被 Launcher 自己的 `Data\settings` 占用），所以种子也落到 `DeskflowSettings\`。
-- `SeedDataFiles` 支持字符串（源与目标同路径）和 `{From, To}`（`From` 相对上游解压根目录，`To` 相对 `App\DefaultData\`）。这里因为 Data 键改名，`From`/`To` 不同。
-- 它和 `DataFiles` 的区别：`DataFiles` 是把应用根目录的单个文件做 FilesMove，且源文件仍在 `App\`；`SeedDataFiles` 是把**已被排除的数据目录内**的文件放进 `App\DefaultData\`，源目录不会留在 `App\`。
-- **升级/重装注意（重要）**：DefaultData 只在 `Data\settings`（Launcher 自己的目录，不是 `Data\DeskflowSettings`）不存在时复制。只要旧目录跑过一次 Launcher，`Data\settings` 就已存在，**覆盖安装新包不会补种**，缺 conf 的问题依旧。因此修复后必须**卸载旧版并删掉遗留的 `Data\` 目录**（只含 Launcher 自动生成的 `Settings.ini`，删掉无损失）再装新包，或全新安装。
-- **实测结论（2026-12-16）**：先卸载旧版、清理旧 `Data` 后重新安装 `DeskflowPortable_1.27.0.paf.exe`，启动正常，不再出现"后台服务离线"弹窗。
+**通用要点（适用于所有 PAF，不限 Deskflow）**：
+- `DefaultData\` 的目录结构要镜像目标 `Data\` 的键名；若 Data 键用 `{Name, Target}` 改名，`DefaultData\` 子目录也要用改名后的 `Name`，**不能叫 `settings`**——那是 Launcher 自己占用的目录名（见 5.10）。
+- `SeedDataFiles` 支持字符串（源与目标同路径）和 `{From, To}`（`From` 相对上游解压根目录，`To` 相对 `App\DefaultData\`）。
+- 它和 `DataFiles` 的区别：`DataFiles` 是把应用根目录的单个文件做 FilesMove，源文件仍留在 `App\`；`SeedDataFiles` 是把初始文件放进 `App\DefaultData\`，源数据目录不必留在 `App\`。
+- **只在首次运行复制**：判断条件是 Launcher 自己的 `Data\settings` 是否存在。覆盖安装到一个已经跑过 Launcher 的旧目录不会重新复制 DefaultData。要让 DefaultData 生效，需全新安装，或卸载旧版并清掉遗留的 `Data\` 后重装；若仅删 `Data\settings` 来触发复制，需注意 DefaultData 中同名文件可能覆盖 `Data\` 里已有的用户文件，先备份真实数据再操作。
 - 这些字段都是可选的，其余 5 个应用都没配，行为不受影响。
-- **个人数据仍不打包**：Deskflow 真实的屏幕配置、配对记录、`settings\tls\` 下的证书/私钥都是首次安装后产生的，随 `DirectoriesMove` 留在 `Data\DeskflowSettings\`，打包时只种子上游的空白默认 conf，不夹带本机数据。
+- 个人数据（如 Deskflow 的屏幕配置、配对记录、`settings\tls\` 证书/私钥）是安装后产生的，不通过 DefaultData 打包，只在 `Data\DeskflowSettings\` 中持久化。
 
 ### 5.10 Launcher 保留键名 `settings`（启动即报错）
 
