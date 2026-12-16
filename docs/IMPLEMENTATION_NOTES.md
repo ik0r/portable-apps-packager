@@ -364,7 +364,8 @@ PAF 的标准位置是 **`App\DefaultData\`**：Launcher 在 `Segments\Settings.
 - **`settings` 是 Launcher 保留键名，绝对不能用作 `DirectoriesMove` 的键**（见 5.10）。所以用 `DataDirectories` 的 `{Name, Target}` 形式：`Name`（`DeskflowSettings`）是 PAF `Data\` 下的键，`Target`（`settings`）是运行时应用内目录名。`App\DefaultData` 里同样不能叫 `settings`（会被 Launcher 自己的 `Data\settings` 占用），所以种子也落到 `DeskflowSettings\`。
 - `SeedDataFiles` 支持字符串（源与目标同路径）和 `{From, To}`（`From` 相对上游解压根目录，`To` 相对 `App\DefaultData\`）。这里因为 Data 键改名，`From`/`To` 不同。
 - 它和 `DataFiles` 的区别：`DataFiles` 是把应用根目录的单个文件做 FilesMove，且源文件仍在 `App\`；`SeedDataFiles` 是把**已被排除的数据目录内**的文件放进 `App\DefaultData\`，源目录不会留在 `App\`。
-- **已知边界**：DefaultData 只在 `Data\settings` 不存在时复制。覆盖安装到一个已经跑过 Launcher 的旧目录（`Data\settings` 已存在）不会补种，需要手动删掉 `Data\settings`（只含 Launcher 自动生成的 ini）或全新安装。正常用户的全新安装、以及"删掉 Data 目录重新安装"都没问题。
+- **升级/重装注意（重要）**：DefaultData 只在 `Data\settings`（Launcher 自己的目录，不是 `Data\DeskflowSettings`）不存在时复制。只要旧目录跑过一次 Launcher，`Data\settings` 就已存在，**覆盖安装新包不会补种**，缺 conf 的问题依旧。因此修复后必须**卸载旧版并删掉遗留的 `Data\` 目录**（只含 Launcher 自动生成的 `Settings.ini`，删掉无损失）再装新包，或全新安装。
+- **实测结论（2026-12-16）**：先卸载旧版、清理旧 `Data` 后重新安装 `DeskflowPortable_1.27.0.paf.exe`，启动正常，不再出现"后台服务离线"弹窗。
 - 这些字段都是可选的，其余 5 个应用都没配，行为不受影响。
 - **个人数据仍不打包**：Deskflow 真实的屏幕配置、配对记录、`settings\tls\` 下的证书/私钥都是首次安装后产生的，随 `DirectoriesMove` 留在 `Data\DeskflowSettings\`，打包时只种子上游的空白默认 conf，不夹带本机数据。
 
@@ -396,7 +397,7 @@ ${EndIf}
 1. **便携版本来就不带后台服务**。官方 `README.txt` 写明："The portable version does not include the daemon, so the client will not work at UAC prompts or the login screen." 官方 zip 里只有 `deskflow.exe`（GUI）和 `deskflow-core.exe`（核心），没有任何 Windows 服务程序或安装脚本。所以守护进程不可能在，这个弹窗是便携形态的固有现象。
 2. **之所以在弹窗里报，是因为当时 conf 没生效**。Deskflow 文档 `docs/Configuration.md` 写："When using settings from the install dir, the service mode will not be available."（当设置从安装目录的 `settings/Deskflow.conf` 加载时，服务模式不可用）。也就是说**只要 conf 生效、进入便携模式，GUI 本身就不会尝试服务模式**，弹窗随之消失。当时因为 5.9 的 DefaultData 种子还没修好，`App\Deskflow\settings\Deskflow.conf` 不存在，Deskflow 回退到注册表/系统配置路径，于是按普通安装模式去连服务，发现服务不在，弹此窗口。
 
-**处理**：修 5.9（把默认 conf 种到 `App\DefaultData\`，确保首次运行 `App\Deskflow\settings\Deskflow.conf` 存在）即可，不需要在弹窗上做任何操作。若用户在修复前已经看到弹窗，点 `禁用` 或 `忽略` 都无副作用；重装新包并清掉旧的 `Data\settings` 后不会再弹。
+**处理**：修 5.9（把默认 conf 种到 `App\DefaultData\`，确保首次运行 `App\Deskflow\settings\Deskflow.conf` 存在）即可，不需要在弹窗上做任何操作。若用户在修复前已经看到弹窗，点 `禁用` 或 `忽略` 都无副作用；**卸载旧版并清掉遗留的 `Data\` 目录后重装新包**不会再弹（已实测确认）。
 
 **附带说明**：即便 conf 生效，便携版仍然不能作为 **UAC 提示/登录界面**下的客户端（上游限制），这不影响常规桌面使用。
 
@@ -429,7 +430,7 @@ ${EndIf}
 | MobaXterm 下载 URL 含随机段 | `download.mobatek.net/<随机数字>/...zip` 无法用 `{version}` 模板拼 | `DownloadUrlRegex` 从页面整条抓取 |
 | 单文件数据未生成 FilesMove 源 | `DataFiles` 只在 launcher 写了 FilesMove，但 `Data\` 里没有初始文件 | 打包时把 App 里的默认文件复制一份到 `Data\` 作为种子 |
 | 数据目录内缺少默认配置 → 软件不进便携模式 | Deskflow 便携版靠 `settings\Deskflow.conf` 判定，但 `DataDirectories` 把 `settings` 排除出 `App\`，首次运行写到系统目录 | 新增 `SeedDataFiles`，把上游包自带的 `settings\Deskflow.conf` 种进 `App\DefaultData\<Data键>\`；**不能写到 `PAF\Data\`**，标准安装器不打包 `Data\`（见 5.9） |
-| 种子写进 `PAF\Data\` 却没进安装包 | staging 里有 `Data\...\Deskflow.conf`，装完 `Data\` 却是空的 | 标准 PortableApps.com Installer 只打 `App\*`/`Other\*`/根 exe+html，`Data\` 只在插件安装器分支才打；改用 PAF 标准 `App\DefaultData\`（Launcher 首次运行复制到 `Data\`）。`DefaultData` 只在 `Data\settings` 不存在时复制，覆盖安装旧目录要清 `Data\settings` |
+| 种子写进 `PAF\Data\` 却没进安装包 | staging 里有 `Data\...\Deskflow.conf`，装完 `Data\` 却是空的 | 标准 PortableApps.com Installer 只打 `App\*`/`Other\*`/根 exe+html，`Data\` 只在插件安装器分支才打；改用 PAF 标准 `App\DefaultData\`（Launcher 首次运行复制到 `Data\`）。`DefaultData` 只在 `Data\settings` 不存在时复制，**已跑过 Launcher 的旧目录覆盖安装不补种**，必须卸载旧版、清掉遗留 `Data\` 后重装（已实测通过，见 5.9） |
 | 启动弹"后台服务离线"（守护进程） | 便携版走回系统配置，GUI 按普通模式连 Deskflow 服务，服务不存在 | 便携版本来就不含 daemon；真正原因是 `Deskflow.conf` 没生效回退了系统路径。修好 `SeedDataFiles`（DefaultData）进入便携模式后自动消失（见 5.11） |
 | 启动弹 `You can't [DirectoriesMove] settings` | Deskflow 数据目录叫 `settings`，正好是 Launcher 保留键名（`Data\settings\<AppId>Settings.ini`），`DirectoriesMove.nsh` 有硬编码 MessageBox 拦截 | `DataDirectories` 用 `{Name: "DeskflowSettings", Target: "settings"}` 改 Data 键名、不改运行时目录；`SeedDataFiles` 用 `{From, To}` 跟到新键名（见 5.10） |
 | 静默安装验证受环境拦截 | `.paf.exe /S /D=...` 用 `Start-Process`/`Process.Start` 启动均被安全策略拦下、目标目录未创建 | 不强行 GUI 层验证；靠 staging 结构 + 安装器源码 `File /r ..\..\Data\*.*` + 编译日志间接确认，列为待人工确认 |
@@ -440,7 +441,7 @@ ${EndIf}
 
 | 项目 | 结果 |
 |---|---|
-| Deskflow 构建 | `output\DeskflowPortable_1.27.0.paf.exe`，SHA256 `109c9b58...015d`，12.4 MB；GitHub 版本源 + `SeedDataFiles` 经 `App\DefaultData\` 预置 + `settings` 保留键名规避（Data 键 `DeskflowSettings`）。已核对：7-Zip 列包含 `App\DefaultData\DeskflowSettings\Deskflow.conf`、`App\Deskflow\settings` 不存在、launcher `[DirectoriesMove]` 键为 `DeskflowSettings`。旧版曾因种子写进 `Data\`（安装器不打 `Data\`）导致安装后 conf 缺失、回退系统模式并弹"后台服务离线"，已修复 |
+| Deskflow 构建 | `output\DeskflowPortable_1.27.0.paf.exe`，SHA256 `109c9b58...015d`，12.4 MB；GitHub 版本源 + `SeedDataFiles` 经 `App\DefaultData\` 预置 + `settings` 保留键名规避（Data 键 `DeskflowSettings`）。已核对：7-Zip 列包含 `App\DefaultData\DeskflowSettings\Deskflow.conf`、`App\Deskflow\settings` 不存在、launcher `[DirectoriesMove]` 键为 `DeskflowSettings`。旧版曾因种子写进 `Data\`（安装器不打 `Data\`）导致安装后 conf 缺失、回退系统模式并弹"后台服务离线"，已修复；用户已实测卸载旧版、清理遗留 `Data\` 后重装，启动正常无弹窗 |
 | Netcatty 构建 | `output\NetcattyPortable_1.2.3.paf.exe`，SHA256 `a509bf47...845d` |
 | Termark 构建 | `output\TermarkPortable_1.10.0.paf.exe`，SHA256 `f420f251...a9bda` |
 | WinBox 构建 | `output\WinBoxPortable_4.5.paf.exe`，SHA256 `37b402ee...fc302`，15.2 MB；APPDATA 重定向配置已核对（官方 exe 为固定名 `WinBox.exe`，无需版本化归一化） |
@@ -457,7 +458,7 @@ ${EndIf}
 - 图形安装向导的点击流程；
 - 一次真实“安装新版本并确认 Data 保留”的升级循环；
 - WinBox APPDATA 重定向在真实运行时的搬入/搬回（配置已按 PAL 标准写法生成，需实际启动验证）；
-- Deskflow 静默安装受环境限制未能执行，落地流程只能靠 7-Zip 列包 + 安装器源码 + 实机重装反馈验证。实测经历两轮：① 首版因 `settings` 保留键名冲突启动报错（见 5.10），用 `{Name,Target}` 改键为 `DeskflowSettings` 后不再报错；② 重装后启动虽成功，但因种子写进了 `PAF\Data\`（安装器不打 `Data\`），`App\Deskflow\settings\Deskflow.conf` 缺失 → 回退系统配置 → 弹"后台服务离线"（见 5.11）。现已把种子改到 PAF 标准 `App\DefaultData\DeskflowSettings\Deskflow.conf` 并重建（7-Zip 可见该条目），待再次重装（需先删旧 `Data` 目录）确认首次启动直接进入便携模式、无任何弹窗。
+- Deskflow 端到端启动已通过用户实测：**卸载旧版并清理遗留 `Data\` 后重装** `DeskflowPortable_1.27.0.paf.exe`，启动正常、无"后台服务离线"弹窗，进入便携模式。此前两轮失败：① 首版因 `settings` 保留键名冲突启动报错（见 5.10），用 `{Name,Target}` 改键为 `DeskflowSettings` 后不再报错；② 重装后能启动，但种子写进 `PAF\Data\`（安装器不打 `Data\`），`App\Deskflow\settings\Deskflow.conf` 缺失 → 回退系统配置 → 弹"后台服务离线"（见 5.11）；改种到 `App\DefaultData\DeskflowSettings\` 后解决。尚未实测：安装向导逐页点击、个人真实配置/配对记录/TLS 证书在 `Data\DeskflowSettings\` 的搬入搬回、覆盖安装（不清 `Data`）升级旧版到新版的行为（按 5.9 已知边界不会补种，需卸载重装）。
 
 **本次迁移验证到的能力**：MobaXterm 从本地 26.4 自动检测到上游 26.7 并打包出 26.7，证明 `UrlHtml` 版本源 + `DownloadUrlRegex` 的自动更新链路可用；Deskflow 用 GitHub 版本源（tag `v1.27.0` → 版本 `1.27.0`）与 `SeedDataFiles` 处理"数据目录内必须预置默认配置"的场景（种子必须放 `App\DefaultData\`，见 5.9），并通过 `{Name,Target}` 映射解决 Launcher `settings` 保留键名冲突（见 5.10）。这些能力都经过"真实启动报错 → 查 Launcher/安装器源码 → 修复重建 → 重装验证"的闭环，其中 5.9 的 `Data\` 不打包这一事实就是重装实测后才发现的。
 
