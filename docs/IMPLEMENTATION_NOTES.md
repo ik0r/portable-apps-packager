@@ -228,7 +228,7 @@ S:\PortableApps\PortableApps\PortableApps.com\PortableAppsPlatform.exe
 | 安装位置 | `S:\PortableApps\PortableApps\NetcattyPortable`、`...\TermarkPortable` |
 | 数据迁移 | Netcatty 148 个文件、Termark 80 个文件迁移到各自 `Data\data` |
 | 版本检查 | `check.ps1`：1.2.3 / 1.10.0 均为最新 |
-| Git | 工作区干净，最新提交 `1f71daf` |
+| Git | 工作区干净；图标导入 `97dff58`，哈希同步 `1f71daf` |
 
 尚未验证：
 
