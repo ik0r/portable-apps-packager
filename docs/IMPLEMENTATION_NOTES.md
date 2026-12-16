@@ -170,7 +170,9 @@ PortableApps 菜单读取 `App\AppInfo\appicon.ico` 与 `appicon_16/32/75/128.pn
 .\scripts\import_icons.ps1 -Name <name> -Exe <path-to-exe>
 ```
 
-脚本自动完成：7-Zip 提取 `.rsrc\ICON\*`（兼容无 `1033` 语言目录）→ 识别 PNG 帧与单图 ICO(DIB) 帧 → 选最大正方形帧 → IrfanView 生成 16/32/75/128 PNG → 组装多尺寸 `appicon.ico`。已用它为 winbox（9 个尺寸）、windterm、mobaxterm、deskflow 生成图标。前提：IrfanView Portable 位于 `S:\PortableApps\PortableApps\IrfanViewPortable\App\IrfanView64\i_view64.exe`；换机器需改脚本里的路径。
+脚本自动完成：7-Zip 提取 `.rsrc\ICON\*`（兼容无 `1033` 语言目录）→ 识别 PNG 帧与单图 ICO(DIB) 帧 → 选最大正方形帧 → IrfanView 生成 16/32/75/128 PNG → 组装多尺寸 `appicon.ico`。已用它为 winbox（9 个尺寸）、windterm、mobaxterm、deskflow 生成图标。
+
+依赖定位不写死盘符：`7-Zip` 由 `common.ps1` 的 `Get-ToolPaths` 提供；IrfanView 按以下顺序自动探测——`-IrfanViewPath` 参数、环境变量 `IRFANVIEW_PATH`、`PATH` 中的 `i_view64.exe`/`i_view.exe`、仓库内 `tools\irfanview\`、仓库同级 `PortableApps\IrfanViewPortable\`（PortableApps 常见布局）、默认 Program Files 安装目录。要把依赖随仓库走，就把 `i_view64.exe` 放进 `tools\irfanview\`；找不到时脚本会列出所有尝试过的路径并报错。
 
 ## 8. 架构与扩展机制
 

@@ -12,17 +12,60 @@
   App folder name under apps\, e.g. winbox.
 .PARAMETER Exe
   Path to the source EXE containing icon resources.
+.PARAMETER IrfanViewPath
+  Optional path to i_view64.exe (or its directory). Auto-detected when omitted:
+  $env:IRFANVIEW_PATH, PATH, <repo>\tools\irfanview\, the PortableApps folder
+  next to the repo, and the default Program Files locations.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Name,
-    [Parameter(Mandatory = $true)][string]$Exe
+    [Parameter(Mandatory = $true)][string]$Exe,
+    [string]$IrfanViewPath
 )
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'common.ps1')
 $tools = Get-ToolPaths
-$iv = 'S:\PortableApps\PortableApps\IrfanViewPortable\App\IrfanView64\i_view64.exe'
-if (-not (Test-Path $iv)) { throw "IrfanView not found at $iv" }
+
+function Resolve-IrfanView {
+    param([string]$Explicit)
+
+    $candidates = @()
+    if ($Explicit) {
+        if (Test-Path -LiteralPath $Explicit -PathType Container) {
+            $Explicit = Join-Path $Explicit 'i_view64.exe'
+        }
+        if (-not (Test-Path -LiteralPath $Explicit -PathType Leaf)) {
+            throw "IrfanViewPath not found: $Explicit"
+        }
+        return (Resolve-Path -LiteralPath $Explicit).Path
+    }
+    if ($env:IRFANVIEW_PATH) { $candidates += $env:IRFANVIEW_PATH }
+    foreach ($cmdName in @('i_view64.exe', 'i_view.exe')) {
+        $cmd = Get-Command $cmdName -ErrorAction SilentlyContinue
+        if ($cmd) { $candidates += $cmd.Source }
+    }
+
+    $repoParent = Split-Path -Parent $tools.Root
+    $pf86 = ${env:ProgramFiles(x86)}
+    $candidates += @(
+        (Join-Path $tools.Root 'tools\irfanview\i_view64.exe'),
+        (Join-Path $tools.Root 'tools\irfanview\i_view.exe'),
+        (Join-Path $repoParent 'PortableApps\IrfanViewPortable\App\IrfanView64\i_view64.exe'),
+        (Join-Path $repoParent 'PortableApps\IrfanViewPortable\App\IrfanView\i_view.exe'),
+        (Join-Path $env:ProgramFiles 'IrfanView\i_view64.exe')
+    )
+    if ($pf86) { $candidates += (Join-Path $pf86 'IrfanView\i_view.exe') }
+
+    foreach ($c in $candidates) {
+        if ($c -and (Test-Path -LiteralPath $c -PathType Leaf)) {
+            return (Resolve-Path -LiteralPath $c).Path
+        }
+    }
+    throw "IrfanView not found. Pass -IrfanViewPath <path>, set IRFANVIEW_PATH, put i_view64.exe in <repo>\tools\irfanview\, or install IrfanView. Tried: $($candidates -join '; ')"
+}
+
+$iv = Resolve-IrfanView -Explicit $IrfanViewPath
 if (-not (Test-Path $tools.SevenZip)) { throw "7-Zip not found at $($tools.SevenZip)" }
 if (-not (Test-Path $Exe)) { throw "Source EXE not found: $Exe" }
 

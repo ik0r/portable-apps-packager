@@ -56,7 +56,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 
 ## 图标
 
-PortableApps 菜单读取 `App\AppInfo\appicon.ico` 和 `appicon_16/32/75/128.png`。图标放在 `apps\<name>\icons\`，`build.ps1` 优先使用，缺失才回退官方模板。新软件用 `scripts\import_icons.ps1 -Name <name> -Exe <原生EXE路径>` 生成，替换图标后 `build.ps1 -App <name> -Force` 重建。详见[实现说明的图标章节](docs/IMPLEMENTATION_NOTES.md#7-应用图标生成)。
+PortableApps 菜单读取 `App\AppInfo\appicon.ico` 和 `appicon_16/32/75/128.png`。图标放在 `apps\<name>\icons\`，`build.ps1` 优先使用，缺失才回退官方模板。新软件用 `scripts\import_icons.ps1 -Name <name> -Exe <原生EXE路径>` 生成，替换图标后 `build.ps1 -App <name> -Force` 重建。脚本依赖 7-Zip 和 IrfanView，二者均自动探测；IrfanView 可用 `-IrfanViewPath`、环境变量 `IRFANVIEW_PATH` 指定，或把 `i_view64.exe` 放进仓库 `tools\irfanview\`，不绑定盘符。详见[实现说明的图标章节](docs/IMPLEMENTATION_NOTES.md#7-应用图标生成)。
 
 ## 目录结构
 
