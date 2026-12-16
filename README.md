@@ -1,6 +1,8 @@
-# portable-updater
+# portable-packager
 
 把绿色版软件自动打包成 **PortableApps.com Format** 的 `.paf.exe`，再按 PortableApps 的常规方式手动安装。目标是：软件出现在 PortableApps 菜单中，升级时个人配置不丢失，打包过程尽量无需人工参与。
+
+仓库根目录命名为 `portable-packager`，因为它负责下载、组装和编译 PAF，而不只是“更新”；`apps/` 目录用于按软件扩展，后续新增软件不需要再改仓库名。
 
 ## 当前状态（2026-12-16）
 
@@ -111,7 +113,7 @@ data=%PAL:AppDir%\Netcatty\data
 ## 目录结构
 
 ```text
-portable-updater/
+portable-packager/
   apps/                每个软件一个 JSON 配置
     _template.json     新增软件模板
     netcatty.json
