@@ -131,6 +131,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\import_icons.p
 |---|---|
 | PortableApps 更新器看不到这些软件 | 正常。第三方 AppId 无法注册进官方中央数据库。用 `check.ps1` + `build.ps1` + 手动安装。 |
 | 软件首次运行把设置写到系统目录、不进 PAF `Data\` | 该软件要求数据目录内预先存在配置文件才进入便携模式（如 Deskflow 的 `settings\Deskflow.conf`）。在 `config.json` 用 `SeedDataFiles` 把上游自带的默认文件种子进 `Data\`，见实现说明 5.9。 |
+| 启动弹 `You can't [DirectoriesMove] settings` | 数据目录叫 `settings`，撞上 Launcher 保留键名。`DataDirectories` 改用 `{Name: "<别的名字>", Target: "settings"}` 把 PAF `Data\` 键改名，运行时仍映射到应用内 `settings\`，`SeedDataFiles` 用 `{From, To}` 跟随。见实现说明 5.10。 |
 | `check.ps1` 一直提示旧版本 | JSON 的 `InstalledVersion` 没更新。安装成功后改成新版本。 |
 | 编译很慢 | Electron 应用约 100~190 MB，NSIS LZMA 压缩需要几分钟，属正常。 |
 | NSIS 报超长路径 / 打不开 `.nativecodeanalysis.xml` | 已排除 `obj\`、`*.tlog`、`*.nativecodeanalysis.xml`、`*.lastbuildstate`。新软件如有类似文件，继续补 `/XF`。 |

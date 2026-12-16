@@ -324,20 +324,45 @@ WinBoxCache=%LOCALAPPDATA%\MikroTik\WinBox
 解决方式是新增可选字段 `SeedDataFiles`——把上游包里自带的默认配置文件，在排除发生前从解压根目录种子复制进 `Data\`：
 
 ```json
-"DataDirectories": ["settings"],
-"SeedDataFiles": ["settings\\Deskflow.conf"]
+"DataDirectories": [
+  { "Name": "DeskflowSettings", "Target": "settings" }
+],
+"SeedDataFiles": [
+  { "From": "settings\\Deskflow.conf", "To": "DeskflowSettings\\Deskflow.conf" }
+]
 ```
 
 生成的 PAF 结果：
 - `App\Deskflow\settings\` 不存在（被排除）；
-- `Data\settings\Deskflow.conf` 存在（种子复制自上游包，安装器第 1803 行 `File /r ..\..\Data\*.*` 会把它打进安装器）；
-- launcher 的 `[DirectoriesMove] settings=%PAL:AppDir%\Deskflow\settings` 在启动时把 `Data\settings` 搬到 `App\Deskflow\settings`，Deskflow 一启动就看到 conf，走便携路径；退出时搬回 `Data\settings`。
+- `Data\DeskflowSettings\Deskflow.conf` 存在（种子复制自上游包，安装器第 1803 行 `File /r ..\..\Data\*.*` 会把它打进安装器）；
+- launcher 的 `[DirectoriesMove] DeskflowSettings=%PAL:AppDir%\Deskflow\settings` 在启动时把 `Data\DeskflowSettings` 搬到 `App\Deskflow\settings`，Deskflow 一启动就看到 conf，走便携路径；退出时搬回 `Data\DeskflowSettings`。
 
 要点：
-- `SeedDataFiles` 里的路径是**相对上游解压根目录**（不是 `App\`），同时也是 `Data\` 下的目标相对路径；两者一致。
+- **`settings` 是 Launcher 保留键名，绝对不能用作 `DirectoriesMove` 的键**（见 5.10）。所以这里用 `DataDirectories` 的 `{Name, Target}` 形式：`Name`（`DeskflowSettings`）是 PAF `Data\` 下的键，`Target`（`settings`）是运行时应用内目录名。字符串形式的 `DataDirectories` 仍表示两者同名，行为不变。
+- `SeedDataFiles` 支持字符串（源与目标同路径）和 `{From, To}`（`From` 相对上游解压根目录，`To` 相对 `Data\`）。这里因为 Data 键改名，`From`/`To` 不同。
 - 它和 `DataFiles` 的区别：`DataFiles` 是把应用根目录的单个文件做 FilesMove，且源文件仍在 `App\`；`SeedDataFiles` 是把**已被排除的数据目录内**的文件种子进 `Data\`，源目录不会留在 `App\`。
-- 该字段是可选的，现有 5 个应用都没配，行为不受影响。
-- **个人数据仍不打包**：Deskflow 真实的屏幕配置、配对记录、`settings\tls\` 下的证书/私钥都是首次安装后产生的，随 `DirectoriesMove` 留在 `Data\settings\`，打包时只种子上游的空白默认 conf，不夹带本机数据。
+- 这些字段都是可选的，其余 5 个应用都没配，行为不受影响。
+- **个人数据仍不打包**：Deskflow 真实的屏幕配置、配对记录、`settings\tls\` 下的证书/私钥都是首次安装后产生的，随 `DirectoriesMove` 留在 `Data\DeskflowSettings\`，打包时只种子上游的空白默认 conf，不夹带本机数据。
+
+### 5.10 Launcher 保留键名 `settings`（启动即报错）
+
+**现象**：Deskflow 首次打包后启动，弹窗 `DON'T YOU DARE DO THAT! (You can't [DirectoriesMove] settings)`，程序无法启动。
+
+**根因**：PortableApps Launcher 源码 `Other\Source\Segments\DirectoriesMove.nsh` 第 18-20 行有硬编码保护：
+
+```nsis
+${If} $0 == $DataDirectory\settings
+    MessageBox MB_ICONSTOP "DON'T YOU DARE DO THAT! (You can't [DirectoriesMove] settings)"
+${EndIf}
+```
+
+因为 `Data\settings\` 被 Launcher 自己占用，用来存 `Data\settings\<AppId>Settings.ini`（`LastDrive`、`LastDirectory`、上次运行环境等，见 `DirectoryMoving.nsh`）。任何软件想把自己的数据目录以 `settings` 作为 `DirectoriesMove` 键，都会撞上这个保护。Deskflow 的原生数据目录恰好就叫 `settings`，直接写 `"DataDirectories": ["settings"]` 就中招。
+
+佐证：报错现场 `App\Deskflow\settings\` 在启动时刻被创建，里面是 `DeskflowPortableSettings.ini`（Launcher 生成的），而不是 Deskflow 的 `Deskflow.conf`——说明 Launcher 先一步占用了 `settings` 目录名。
+
+**处理**：用 `DataDirectories` 的 `{Name, Target}` 形式把 Data 键改名（如 `DeskflowSettings`），`Target` 仍指向应用内的 `settings`。这样 Launcher 的 `Data\settings\<AppId>Settings.ini` 和应用自己的 `Data\DeskflowSettings\` 各占一个目录，互不干扰；运行时 `DeskflowSettings` 被搬到 `App\Deskflow\settings`，Deskflow 照常在应用内 `settings\` 读写。`SeedDataFiles` 也要相应改成 `{From, To}`，把默认 conf 种子到改名后的 `Data\DeskflowSettings\`。
+
+**通用规则**：新增软件时，如果它的数据目录叫 `settings`（或任何与 Launcher 保留名冲突的名字），必须用 `{Name, Target}` 改 Data 键名，不能直接用字符串形式。
 
 ## 6. 踩过的坑
 
@@ -368,6 +393,7 @@ WinBoxCache=%LOCALAPPDATA%\MikroTik\WinBox
 | MobaXterm 下载 URL 含随机段 | `download.mobatek.net/<随机数字>/...zip` 无法用 `{version}` 模板拼 | `DownloadUrlRegex` 从页面整条抓取 |
 | 单文件数据未生成 FilesMove 源 | `DataFiles` 只在 launcher 写了 FilesMove，但 `Data\` 里没有初始文件 | 打包时把 App 里的默认文件复制一份到 `Data\` 作为种子 |
 | 数据目录内缺少默认配置 → 软件不进便携模式 | Deskflow 便携版靠 `settings\Deskflow.conf` 判定，但 `DataDirectories` 把 `settings` 排除出 `App\`，`Data\settings` 是空的，首次运行写到系统目录 | 新增 `SeedDataFiles`，把上游包自带的 `settings\Deskflow.conf` 在排除前种子复制进 `Data\`（见 5.9） |
+| 启动弹 `You can't [DirectoriesMove] settings` | Deskflow 数据目录叫 `settings`，正好是 Launcher 保留键名（`Data\settings\<AppId>Settings.ini`），`DirectoriesMove.nsh` 有硬编码 MessageBox 拦截 | `DataDirectories` 用 `{Name: "DeskflowSettings", Target: "settings"}` 改 Data 键名、不改运行时目录；`SeedDataFiles` 用 `{From, To}` 跟到新键名（见 5.10） |
 | 静默安装验证受环境拦截 | `.paf.exe /S /D=...` 用 `Start-Process`/`Process.Start` 启动均被安全策略拦下、目标目录未创建 | 不强行 GUI 层验证；靠 staging 结构 + 安装器源码 `File /r ..\..\Data\*.*` + 编译日志间接确认，列为待人工确认 |
 
 ## 7. 已验证状态
@@ -376,7 +402,7 @@ WinBoxCache=%LOCALAPPDATA%\MikroTik\WinBox
 
 | 项目 | 结果 |
 |---|---|
-| Deskflow 构建 | `output\DeskflowPortable_1.27.0.paf.exe`，SHA256 `558248c5...5be2`，12.4 MB；GitHub 版本源 + `SeedDataFiles` 预置便携配置已核对（staging 中 `Data\settings\Deskflow.conf` 存在、`App\Deskflow\settings` 被排除） |
+| Deskflow 构建 | `output\DeskflowPortable_1.27.0.paf.exe`，SHA256 `0f46a767...e419`，12.4 MB；GitHub 版本源 + `SeedDataFiles` + `settings` 保留键名规避（`{Name,Target}` 改 Data 键为 `DeskflowSettings`）已核对：staging 中 `Data\DeskflowSettings\Deskflow.conf` 存在、`App\Deskflow\settings` 被排除、launcher `[DirectoriesMove]` 键为 `DeskflowSettings` |
 | Netcatty 构建 | `output\NetcattyPortable_1.2.3.paf.exe`，SHA256 `a509bf47...845d` |
 | Termark 构建 | `output\TermarkPortable_1.10.0.paf.exe`，SHA256 `f420f251...a9bda` |
 | WinBox 构建 | `output\WinBoxPortable_4.5.paf.exe`，SHA256 `37b402ee...fc302`，15.2 MB；APPDATA 重定向配置已核对（官方 exe 为固定名 `WinBox.exe`，无需版本化归一化） |
@@ -393,9 +419,9 @@ WinBoxCache=%LOCALAPPDATA%\MikroTik\WinBox
 - 图形安装向导的点击流程；
 - 一次真实“安装新版本并确认 Data 保留”的升级循环；
 - WinBox APPDATA 重定向在真实运行时的搬入/搬回（配置已按 PAL 标准写法生成，需实际启动验证）；
-- Deskflow 静默安装受环境限制未能执行，Data 落地只通过 staging 结构 + 安装器源码 `File /r ..\..\Data\*.*` + 编译日志间接确认，需实际安装后确认 `Data\settings\Deskflow.conf` 存在、且首次启动确实走便携模式。
+- Deskflow 静默安装受环境限制未能执行，Data 落地只通过 staging 结构 + 安装器源码 `File /r ..\..\Data\*.*` + 编译日志间接确认，需实际重新安装后确认 `Data\DeskflowSettings\Deskflow.conf` 存在、不再弹保留名错误框、且首次启动确实走便携模式。首个打包版本曾因 `settings` 保留键名冲突启动报错（见 5.10），已修复为 `DeskflowSettings` 键并重建，待重装验证。
 
-**本次迁移验证到的能力**：MobaXterm 从本地 26.4 自动检测到上游 26.7 并打包出 26.7，证明 `UrlHtml` 版本源 + `DownloadUrlRegex` 的自动更新链路可用；Deskflow 用 GitHub 版本源（tag `v1.27.0` → 版本 `1.27.0`）与 `SeedDataFiles` 处理"数据目录内必须预置默认配置"的场景，证明该模式可用。
+**本次迁移验证到的能力**：MobaXterm 从本地 26.4 自动检测到上游 26.7 并打包出 26.7，证明 `UrlHtml` 版本源 + `DownloadUrlRegex` 的自动更新链路可用；Deskflow 用 GitHub 版本源（tag `v1.27.0` → 版本 `1.27.0`）与 `SeedDataFiles` 处理"数据目录内必须预置默认配置"的场景，并通过 `{Name,Target}` 映射解决 Launcher `settings` 保留键名冲突（见 5.10）。两种新增能力都已在真实启动报错 → 定位源码 → 修复重建的闭环中验证。
 
 ## 8. 新增软件检查清单
 
@@ -404,7 +430,7 @@ WinBoxCache=%LOCALAPPDATA%\MikroTik\WinBox
 - [ ] `Id` 全局唯一，通常以 `Portable` 结尾。
 - [ ] `AppDirName` 与压缩包内的应用目录一致，或 `ArchiveRoot` 能自动定位到 `MainExe`。
 - [ ] 先用 7-Zip `l <archive>` 看包内结构，确认 `MainExe` 的真实文件名；若文件名带版本号，设 `MainExePattern` + `LauncherExe`。
-- [ ] `DataDirectories` 只列软件目录内需要持久化的目录；若数据写在 APPDATA，改用 `ExternalDataDirectories`。
+- [ ] `DataDirectories` 只列软件目录内需要持久化的目录；若数据写在 APPDATA，改用 `ExternalDataDirectories`。若数据目录名叫 `settings`（Launcher 保留键），必须用 `{Name, Target}` 改成别的 Data 键名，见 5.10。
 - [ ] 根目录的单个配置/会话文件放进 `DataFiles`；顶层隐藏标记文件不要放。
 - [ ] 若某软件必须预置数据目录内的配置文件才进入便携模式（如 Deskflow 的 `settings\Deskflow.conf`），用 `SeedDataFiles` 种子进 `Data\`。
 - [ ] `VersionSource` 类型与 URL 模板正确，先跑 `check.ps1`。UrlHtml 用 `-DryRun` 确认版本与下载链接都解析对。

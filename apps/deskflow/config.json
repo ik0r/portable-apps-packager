@@ -20,16 +20,21 @@
 
   "AppDirName": "Deskflow",
   "MainExe": "deskflow.exe",
-  "DataDirectories": ["settings"],
-  "SeedDataFiles": ["settings\\Deskflow.conf"],
+  "DataDirectories": [
+    { "Name": "DeskflowSettings", "Target": "settings" }
+  ],
+  "SeedDataFiles": [
+    { "From": "settings\\Deskflow.conf", "To": "DeskflowSettings\\Deskflow.conf" }
+  ],
   "DataFiles": [],
   "ArchiveRoot": "auto",
   "PackageVersionOverride": null,
 
   "_notes": [
-    "Deskflow portable only writes settings into the app-local settings/Deskflow.conf when that file exists at first run; otherwise it falls back to the system config location. SeedDataFiles copies the upstream-shipped settings/Deskflow.conf from the extracted app root into PAF Data\\settings\\ before the directory is excluded from App\\, so first run stays portable.",
+    "Deskflow portable only writes settings into the app-local settings/Deskflow.conf when that file exists at first run; otherwise it falls back to the system config location. SeedDataFiles copies the upstream-shipped settings/Deskflow.conf from the extracted app root into PAF Data\\ before the directory is excluded from App\\, so first run stays portable.",
+    "CRITICAL: the Data key must NOT be named 'settings'. PortableApps Launcher reserves that name for its own Data\\settings\\<AppId>Settings.ini; using it as a DirectoriesMove key triggers the hard-coded 'DON'T YOU DARE DO THAT! (You can't [DirectoriesMove] settings)' popup. Hence the {Name: 'DeskflowSettings', Target: 'settings'} mapping: Data key is DeskflowSettings, app-side runtime folder is still settings. The same reserved name applies to the launcher's Data\\settings, which is why SeedDataFiles targets DeskflowSettings.",
     "Do NOT set LauncherExe: both deskflow.exe and deskflow-core.exe have stable, version-free names. The launcher must point at deskflow.exe (the GUI); deskflow-core.exe is launched by the GUI.",
-    "User's real data (paired screens, TLS cert/key in settings/tls) lives in PAF Data\\settings\\ after first install; it is never bundled from the local ThirdPartyApps copy.",
+    "User's real data (paired screens, TLS cert/key in settings/tls) lives in PAF Data\\DeskflowSettings\\ after first install; it is never bundled from the local ThirdPartyApps copy.",
     "Upstream limitation: the portable build has no daemon, so it cannot act as a client at the UAC prompt or login screen."
   ]
 }

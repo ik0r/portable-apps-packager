@@ -157,8 +157,14 @@ function New-LauncherIni {
     [void]$sb.AppendLine()
     [void]$sb.AppendLine('[DirectoriesMove]')
     foreach ($d in $Config.DataDirectories) {
+        # Each entry is either a plain string (Data key == app dir name) or an object
+        # {Name, Target} when the two must differ. The latter is required when the app's
+        # own data folder is named "settings" -- a reserved Data key in the launcher
+        # (DirectoriesMove.nsh pops "You can't [DirectoriesMove] settings" on that key).
         # Key = folder name inside PAF Data\; value = where the app expects it while running.
-        [void]$sb.AppendLine("$d=%PAL:AppDir%\$appdir\$d")
+        $dataKey = if ($d -is [string]) { $d } else { $d.Name }
+        $appTarget = if ($d -is [string]) { $d } else { $d.Target }
+        [void]$sb.AppendLine("$dataKey=%PAL:AppDir%\$appdir\$appTarget")
     }
     # External data dirs live outside the app folder while running (e.g. %APPDATA%).
     # Left side is the folder name in PAF Data\, right side is the runtime target.
@@ -184,7 +190,9 @@ function New-InstallerIni {
     [void]$sb.AppendLine('[DirectoriesToPreserve]')
     $i = 1
     foreach ($d in $Config.DataDirectories) {
-        [void]$sb.AppendLine("PreserveDirectory$i=App\$appdir\$d")
+        # Preserve path is the app-side runtime folder (Target for {Name,Target} entries).
+        $appTarget = if ($d -is [string]) { $d } else { $d.Target }
+        [void]$sb.AppendLine("PreserveDirectory$i=App\$appdir\$appTarget")
         $i++
     }
     if ($Config.DataFiles -and $Config.DataFiles.Count -gt 0) {
@@ -375,7 +383,11 @@ foreach ($appDir in $appDirs) {
     # Exclude runtime data directories - they belong in PAF Data, not in App,
     # and when building from an installed copy we must not bundle personal data.
     $xdDirs = @()
-    foreach ($d in $Config.DataDirectories) { $xdDirs += "/XD"; $xdDirs += (Join-Path $appRoot $d) }
+    foreach ($d in $Config.DataDirectories) {
+        # Exclude the app-side folder (Target for {Name,Target} entries) from App\.
+        $appTarget = if ($d -is [string]) { $d } else { $d.Target }
+        $xdDirs += "/XD"; $xdDirs += (Join-Path $appRoot $appTarget)
+    }
     # Config-specific path exclusions (relative to appRoot). Used for deeply nested
     # read-only resource dirs whose full paths exceed what NSIS's File command can open.
     if ($Config.ExcludePaths) {
@@ -405,8 +417,10 @@ foreach ($appDir in $appDirs) {
         $Config.MainExe = $Config.LauncherExe
     }
     # Ensure empty data directory stubs exist in PAF Data\ (the launcher's DirectoriesMove needs the key names).
+    # For {Name,Target} entries the stub uses Name (the Data key), not the app-side Target.
     foreach ($d in $Config.DataDirectories) {
-        $dataStub = Join-Path $pafDir "Data\$d"
+        $dataKey = if ($d -is [string]) { $d } else { $d.Name }
+        $dataStub = Join-Path $pafDir "Data\$dataKey"
         if (-not (Test-Path $dataStub)) { New-Item -ItemType Directory -Path $dataStub -Force | Out-Null }
     }
     # SeedDataFiles: copy selected files from the upstream app root into PAF Data\
@@ -415,15 +429,20 @@ foreach ($appDir in $appDirs) {
     # settings\Deskflow.conf). Paths are relative to appRoot and to PAF Data\.
     if ($Config.SeedDataFiles) {
         foreach ($sd in $Config.SeedDataFiles) {
-            $srcFile = Join-Path $appRoot $sd
-            $dstFile = Join-Path $pafDir "Data\$sd"
+            # Plain string: source path relative to appRoot, and the same path under Data\.
+            # {From, To}: From is relative to appRoot; To is relative to PAF Data\ (use when
+            # the Data key differs from the app folder, e.g. the reserved "settings" name).
+            $srcRel = if ($sd -is [string]) { $sd } else { $sd.From }
+            $dstRel = if ($sd -is [string]) { $sd } else { $sd.To }
+            $srcFile = Join-Path $appRoot $srcRel
+            $dstFile = Join-Path $pafDir "Data\$dstRel"
             $dstParent = Split-Path $dstFile -Parent
             if ($dstParent -and -not (Test-Path $dstParent)) { New-Item -ItemType Directory -Path $dstParent -Force | Out-Null }
             if (Test-Path -LiteralPath $srcFile) {
                 Copy-Item -LiteralPath $srcFile -Destination $dstFile -Force
-                Write-Log "Seeded Data\ from upstream: $sd"
+                Write-Log "Seeded Data\$dstRel from upstream: $srcRel"
             } else {
-                Write-Log "SeedDataFiles entry '$sd' not found in upstream app root" 'WARN'
+                Write-Log "SeedDataFiles entry '$srcRel' not found in upstream app root" 'WARN'
             }
         }
     }
