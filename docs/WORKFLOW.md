@@ -88,7 +88,7 @@ S:\PortableApps\PortableApps
 ```powershell
 $7z = 'S:\PortableApps\PortableApps\7-ZipPortable\App\7-Zip64\7z.exe'
 $dest = 'S:\PortableApps\PortableApps\NetcattyPortable'
-& $7z x 'S:\PortableApps\portable-packager\output\NetcattyPortable_1.2.3.paf.exe' "-o$dest" -y -- `
+& $7z x 'S:\PortableApps\portable-apps-packager\output\NetcattyPortable_1.2.3.paf.exe' "-o$dest" -y -- `
   'App\*' 'Data\*' 'Other\*' 'NetcattyPortable.exe' 'help.html'
 ```
 

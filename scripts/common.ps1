@@ -1,4 +1,4 @@
-# Shared helpers for portable-packager
+# Shared helpers for portable-apps-packager
 # Requires PowerShell 5.1+
 
 $ErrorActionPreference = 'Stop'
@@ -113,7 +113,7 @@ function Get-GitHubLatestRelease {
     param([string]$Owner, [string]$Repo)
     $url = "https://api.github.com/repos/$Owner/$Repo/releases/latest"
     Write-Log "Querying GitHub API: $url"
-    $headers = @{ 'User-Agent' = 'portable-packager' }
+    $headers = @{ 'User-Agent' = 'portable-apps-packager' }
     $release = Invoke-RestMethod -Uri $url -Headers $headers -TimeoutSec 60
     return $release
 }

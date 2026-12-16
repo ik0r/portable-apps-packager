@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-REM Convenience launcher for portable-packager. Usage:
+REM Convenience launcher for portable-apps-packager. Usage:
 REM   build.bat check
 REM   build.bat netcatty
 REM   build.bat netcatty -UseInstalled -NoUpdateCheck -Force
