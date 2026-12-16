@@ -10,8 +10,11 @@
 |---|---:|---|---|
 | Netcatty Portable | 1.2.3 | `output\NetcattyPortable_1.2.3.paf.exe` | `a509bf47f99260dadf00240dd0bdec66cf4523aadf02765c29b584fbf627845d` |
 | Termark Portable | 1.10.0 | `output\TermarkPortable_1.10.0.paf.exe` | `f420f2519861b0b47360d974ac4203595c8819378ce8e2e8f0832880e19a9bda` |
+| WinBox Portable | 4.5 | `output\WinBoxPortable_4.5.paf.exe` | `c341af29e25a4deb83d07b7f9db16244b0f4d417da7a2be10f2a4f2ccee17854` |
+| WindTerm Portable | 2.7.0 | `output\WindTermPortable_2.7.0.paf.exe` | `7b404f14bc512248fab50f0489c7e996f345a95daacbc9d19a7234bab085dc98` |
+| MobaXterm Portable | 26.7 | `output\MobaXtermPortable_26.7.paf.exe` | `73b7a33c45aa8e27ab0d4768065d82b4aca7b5b619e53b8f757fe39f333b625f` |
 
-`check.ps1` 最新结果：两个应用均为上游最新版本。
+`check.ps1` 最新结果：五个应用均为上游最新版本。MobaXterm 从本地 26.4 自动检测并打包到上游 26.7。
 
 ## 为什么不用 PortableApps 自带更新器
 
@@ -86,20 +89,31 @@ data=%PAL:AppDir%\Netcatty\data
 
 这样运行时 `App\Netcatty\data` 实际映射到 `Data\data`；退出后数据回到 `Data\data`。`installer.ini` 中还有 `[DirectoriesToPreserve]`，用于升级安装时兜底保留。
 
+并非所有程序都把数据放在软件目录内。截至目前有三种模式：
+
+- **软件目录内的子目录**（Netcatty、Termark 的 `data`，WindTerm 的 `.wind`）：用 `DataDirectories`。
+- **系统 APPDATA 目录**（WinBox 的 `%APPDATA%\MikroTik\WinBox`）：用 `ExternalDataDirectories`，仍经 launcher 重定向到 PAF `Data\`。
+- **软件根目录的单个文件**（MobaXterm 的 `MobaXterm.ini`、`MobaXterm backup.zip`）：用 `DataFiles`（FilesMove）。
+
 注意：`Termark` 的 `.portable` 是应用根目录下的隐藏标记文件，不能放进 `DataFiles` 做 FilesMove。脚本会显式复制顶层隐藏文件，把它保留在 `App\Termark\` 下。
 
-新增软件时如何判断哪些目录该放进 `DataDirectories`、已有 `data` 如何处理、构建后如何验证，见[实现说明的 data 目录关联机制](docs/IMPLEMENTATION_NOTES.md#5-data-目录关联机制)。
+有些软件带有路径极深的只读资源目录（如 WindTerm 的 PowerShell 命令库），会让 NSIS `File` 命令打开失败。这类目录用配置里的 `ExcludePaths` 排除（相对应用根目录，脚本用 `robocopy /XD` 跳过）。
+
+新增软件时如何判断该用哪种、已有 `data` 如何处理、构建后如何验证，见[实现说明的 data 目录关联机制](docs/IMPLEMENTATION_NOTES.md#5-data-目录关联机制)。
 
 ## 应用图标
 
-PortableApps 菜单读取 `App\AppInfo\appicon.ico` 和 `appicon_16/32/75/128.png`。仓库为两个应用保存了各自的真实图标：
+PortableApps 菜单读取 `App\AppInfo\appicon.ico` 和 `appicon_16/32/75/128.png`。仓库为每个应用保存了各自的真实图标：
 
 ```text
 apps\icons\netcatty\
 apps\icons\termark\
+apps\icons\winbox\
+apps\icons\windterm\
+apps\icons\mobaxterm\
 ```
 
-`build.ps1` 优先使用 `apps\icons\<配置名>\` 下的图标，找不到时才回退到官方模板图标。Netcatty 使用猫头图标，Termark 使用白色 `T` 图标。
+`build.ps1` 优先使用 `apps\icons\<配置名>\` 下的图标，找不到时才回退到官方模板图标。图标由 `scripts\import_icons.ps1` 从原生 EXE 的资源段提取生成，见[实现说明第 10 节](docs/IMPLEMENTATION_NOTES.md#10-应用图标生成)。
 
 ## 目录结构
 
@@ -109,12 +123,16 @@ portable-apps-packager/
     _template.json     新增软件模板
     netcatty.json
     termark.json
+    winbox.json
+    windterm.json
+    mobaxterm.json
     icons/             每个应用真实图标（按配置名分目录）
   scripts/
     build.ps1          下载 -> 解压 -> 组装 PAF -> 编译 launcher/installer
     check.ps1          比较配置版本与上游最新版本
     common.ps1         共享 helper
     bootstrap.ps1      拉取并校验官方工具链
+    import_icons.ps1   从 EXE 图标资源生成 appicon.ico / PNG
   src/tools/           官方工具链解压结果（不入库）
   src/tool-packages/   官方工具原始包（不入库）
   downloads/           上游便携包缓存
@@ -141,8 +159,11 @@ portable-apps-packager/
 3. 选择 `VersionSource`：
    - `GitHub`：填 `Owner` / `Repo` / `AssetPattern`，其中 `{version}` 是版本占位符。
    - `UrlYaml`：填 `VersionUrl` / `VersionRegex` / `DownloadUrlTemplate`，可选 `FallbackUrlTemplate`。
+   - `UrlHtml`：从官网 HTML 正则抓版本和下载地址；填 `VersionUrl` / `VersionRegex` + `DownloadUrlRegex`（URL 含随机串时用）或 `DownloadUrlTemplate`（URL 有规律时用）。
    - `Manual`：配合 `-NoUpdateCheck` 使用。
-4. 运行 `.\scripts\check.ps1` 和 `.\scripts\build.ps1 -App <name>`。
+4. 数据位置：软件目录内的数据目录填 `DataDirectories`；写在 APPDATA 的用 `ExternalDataDirectories`；根目录的单个配置/会话文件用 `DataFiles`。主 exe 文件名带版本号的，用 `MainExePattern` + `LauncherExe` 归一化。
+5. 运行 `.\scripts\import_icons.ps1 -Name <name> -Exe <exe>` 生成图标。
+6. 运行 `.\scripts\check.ps1` 和 `.\scripts\build.ps1 -App <name>`。
 
 完整字段说明、坑位和新增软件检查清单见：
 

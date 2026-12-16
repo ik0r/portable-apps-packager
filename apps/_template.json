@@ -15,7 +15,7 @@
     "Repo": "repo",
     "AssetPattern": "MyApp-{version}-win-x64.zip"
   },
-  "_VersionSourceAlt": {
+  "_VersionSourceAlt1": {
     "Type": "UrlYaml",
     "VersionUrl": "https://example.com/latest.yml",
     "VersionRegex": "version:\\s*([0-9.]+)",
@@ -23,14 +23,28 @@
     "FallbackUrlTemplate": "",
     "_note": "For apps with no auto version source, set Type=Manual and use -NoUpdateCheck with InstalledVersion/CurrentDownloadUrl below."
   },
+  "_VersionSourceAlt2": {
+    "Type": "UrlHtml",
+    "VersionUrl": "https://example.com/download.html",
+    "VersionRegex": "MyApp v([0-9.]+)",
+    "DownloadUrlRegex": "(https://example.com/[^\"]*MyApp-{version}.zip)",
+    "_note": "Use DownloadUrlRegex when the URL contains a random segment; otherwise use DownloadUrlTemplate with {version}."
+  },
 
   "InstalledVersion": "1.0.0",
   "CurrentDownloadUrl": "",
 
   "AppDirName": "MyApp",
   "MainExe": "MyApp.exe",
+  "_MainExeNote": "If the exe filename embeds the version, set MainExePattern (wildcard) + LauncherExe (stable name) so the launcher survives upgrades.",
+  "MainExePattern": "",
+  "LauncherExe": "",
+  "_DataNote": "DataDirectories = folders inside the app dir; ExternalDataDirectories = data written to APPDATA etc (list of {Name, Target}); DataFiles = single files in the app root.",
   "DataDirectories": ["data"],
+  "ExternalDataDirectories": [],
   "DataFiles": [],
+  "_ExcludePathsNote": "Optional: app-relative read-only dirs with over-long paths that NSIS File cannot open (e.g. deep command libraries).",
+  "ExcludePaths": [],
   "ArchiveRoot": "auto",
   "PackageVersionOverride": null
 }

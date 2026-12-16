@@ -1,0 +1,32 @@
+{
+  "Id": "WindTermPortable",
+  "Name": "WindTerm Portable",
+  "Publisher": "kingToolbox",
+  "Homepage": "https://github.com/kingToolbox/WindTerm",
+  "Category": "Internet",
+  "Description": "Powerful SSH/SFTP/telnet client and terminal",
+  "Language": "Multilingual",
+  "License": { "Shareable": true, "OpenSource": true, "Freeware": true, "CommercialUse": true },
+
+  "VersionSource": {
+    "Type": "GitHub",
+    "Owner": "kingToolbox",
+    "Repo": "WindTerm",
+    "AssetPattern": "WindTerm_{version}_Windows_Portable_x86_64.zip"
+  },
+
+  "InstalledVersion": "2.7.0",
+  "CurrentDownloadUrl": "https://github.com/kingToolbox/WindTerm/releases/download/2.7.0/WindTerm_2.7.0_Windows_Portable_x86_64.zip",
+
+  "AppDirName": "WindTerm",
+  "MainExe": "WindTerm.exe",
+  "DataDirectories": [".wind"],
+  "DataFiles": [],
+  "_ExcludePathsNote": "Deep PowerShell command libraries with >240-char full paths that NSIS File cannot open; read-only autocomplete data, not core function.",
+  "ExcludePaths": [
+    "terminal\\commands\\powershell\\winserver2022",
+    "terminal\\commands\\powershell\\v7.3"
+  ],
+  "ArchiveRoot": "auto",
+  "PackageVersionOverride": null
+}

@@ -118,6 +118,21 @@ function Get-GitHubLatestRelease {
     return $release
 }
 
+# Fetch a web page as text. PowerShell 5.1 Invoke-WebRequest may return a byte[]
+# for some content types, so normalize to UTF-8 string here.
+function Invoke-WebText {
+    param([string]$Uri, [int]$TimeoutSec = 60)
+    $old = $ProgressPreference
+    $ProgressPreference = 'SilentlyContinue'  # suppress Invoke-WebRequest progress noise
+    try {
+        $resp = Invoke-WebRequest -Uri $Uri -TimeoutSec $TimeoutSec -UseBasicParsing
+        if ($resp.Content -is [byte[]]) { return [System.Text.Encoding]::UTF8.GetString($resp.Content) }
+        return [string]$resp.Content
+    } finally {
+        $ProgressPreference = $old
+    }
+}
+
 function Write-Utf8NoBom {
     param([string]$Path, [string]$Content)
     $utf8 = New-Object System.Text.UTF8Encoding($false)

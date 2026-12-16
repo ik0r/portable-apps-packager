@@ -1,0 +1,33 @@
+{
+  "Id": "WinBoxPortable",
+  "Name": "WinBox Portable",
+  "Publisher": "MikroTik",
+  "Homepage": "https://mikrotik.com/download",
+  "Category": "Internet",
+  "Description": "RouterOS management utility",
+  "Language": "English",
+  "License": { "Shareable": true, "OpenSource": false, "Freeware": true, "CommercialUse": true },
+
+  "VersionSource": {
+    "Type": "UrlHtml",
+    "VersionUrl": "https://mikrotik.com/download/winbox.exe",
+    "VersionRegex": "winbox/([0-9.]+)/WinBox_Windows\\.zip",
+    "DownloadUrlRegex": "(https://download\\.mikrotik\\.com/routeros/winbox/[0-9.]+/WinBox_Windows\\.zip)"
+  },
+
+  "InstalledVersion": "4.5",
+  "CurrentDownloadUrl": "https://download.mikrotik.com/routeros/winbox/4.5/WinBox_Windows.zip",
+
+  "AppDirName": "WinBox",
+  "MainExe": "WinBox.exe",
+  "MainExePattern": "WinBox.exe",
+  "LauncherExe": null,
+  "DataDirectories": [],
+  "ExternalDataDirectories": [
+    { "Name": "WinBoxAppData", "Target": "%APPDATA%\\MikroTik\\WinBox" },
+    { "Name": "WinBoxCache", "Target": "%LOCALAPPDATA%\\MikroTik\\WinBox" }
+  ],
+  "DataFiles": [],
+  "ArchiveRoot": "auto",
+  "PackageVersionOverride": null
+}

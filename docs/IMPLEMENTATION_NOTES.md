@@ -150,6 +150,26 @@ ProgramExecutable=Netcatty\Netcatty.exe
 - 备用 CDN 是 `ff.next-terminal.com`，主站失败时自动 fallback。
 - PowerShell 5.1 下 `Invoke-WebRequest.Content` 对 YAML 可能返回 `byte[]`，`check.ps1` 已做 UTF-8 解码兼容。
 
+### UrlHtml
+
+用于官网没有 API / yml、只有下载页 HTML 的软件（本次的 winbox、MobaXterm）。从页面文本正则提取版本，下载地址有两种来源：
+
+```json
+"VersionSource": {
+  "Type": "UrlHtml",
+  "VersionUrl": "https://mobaxterm.mobatek.net/download-home-edition.html",
+  "VersionRegex": "MobaXterm Home Edition v([0-9.]+)",
+  "DownloadUrlRegex": "(https://download\\.mobatek\\.net/[^\"]*MobaXterm_Portable_v[0-9.]+\\.zip)"
+}
+```
+
+- `DownloadUrlRegex`：从同一页面直接抓完整下载链接。适合 URL 里含**随机串/时间戳**的情况——MobaXterm 的链接是 `download.mobatek.net/<随机数字>/MobaXterm_Portable_v26.7.zip`，随机段无法用 `{version}` 模板拼出来，只能整条抓取。捕获组 1 作为 URL，其中仍可用 `{version}` 占位符。
+- `DownloadUrlTemplate`：URL 有稳定规律时用 `{version}` 拼。winbox 早期配置用过，后改为 `DownloadUrlRegex`。
+
+一个更稳的变体：**版本和下载链接都锚定在同一条 URL 上**。winbox 的页面里版本号只出现在下载路径 `winbox/4.5/...` 中，标题附近的正则容易误匹配（见第 6 节），所以直接让 `VersionRegex` 匹配 `winbox/([0-9.]+)/WinBox_Windows\.zip`，与 `DownloadUrlRegex` 指向同一条链接，避免两处版本不一致。
+
+`check.ps1` 对 UrlHtml 只做版本提取与比较，不解析下载地址。
+
 ### Manual
 
 无法自动查询时：
@@ -226,13 +246,60 @@ robocopy.exe <旧data目录> <新PAF>\Data\<d> /E /R:0 /W:0 /NFL /NDL /NJH /NJS 
 
 路径用变量或占位符，不要写死盘符——本仓库是对外可复用的打包工具，不能绑定某一台机器的目录结构。以后升级只需覆盖安装新的 `.paf.exe`，不必再迁移。
 
-### 5.5 边界情况
+### 5.5 外部数据目录（APPDATA / LOCALAPPDATA）
 
-- **单个文件**要持久化（不是目录）时用 `DataFiles`，会生成 `[FilesMove]` / `[FilesToPreserve]`。
+有些程序（典型是 WinBox）**根本不在软件目录下写数据**，而是写到用户目录，例如：
+
+- `%APPDATA%\MikroTik\WinBox`（会话、地址簿 `Addresses.cdb`、`settings.cfg.viw2`、`workspaces\`）
+- `%LOCALAPPDATA%\MikroTik\WinBox`（cache）
+
+这类程序用 `ExternalDataDirectories` 配置，仍靠 PAL 的 `[DirectoriesMove]` 重定向，只是目标在系统目录而非 `App\`：
+
+```json
+"ExternalDataDirectories": [
+  { "Name": "WinBoxAppData", "Target": "%APPDATA%\\MikroTik\\WinBox" },
+  { "Name": "WinBoxCache", "Target": "%LOCALAPPDATA%\\MikroTik\\WinBox" }
+]
+```
+
+生成的 launcher：
+
+```ini
+[DirectoriesMove]
+WinBoxAppData=%APPDATA%\MikroTik\WinBox
+WinBoxCache=%LOCALAPPDATA%\MikroTik\WinBox
+```
+
+要点：
+
+- **等号左边** `Name` 是 PAF `Data\` 下的目录名（脚本会建同名占位目录），**右边** `Target` 是程序运行时期望的系统路径。方向仍与 5.2 一致。
+- PAL 启动时会把 `Data\<Name>` 搬到 `Target`，退出时搬回；`Target` 处若已有本机数据，PAL 会自动备份并在退出时恢复，不会误删用户本机的原数据。
+- **关键限制**：WinBox 官方**没有** portable 模式。社区请求过 `portable.txt` 或 `-portable` 参数但 MikroTik 未实现；WinBox 4 的 "Move Session Folder" 只能改 sessions 子目录，改不了数据根目录。因此只能靠 launcher 做 APPDATA 重定向——这是 PAF 化的前提，若某程序用系统 API 直接取 APPDATA 且 launcher 重定向失效，则该程序不适合打包成 PAF。
+- **首次数据迁移**：/installed 后需把旧 `%APPDATA%\MikroTik\WinBox` 内容复制进 `Data\WinBoxAppData\`，与 5.4 同理。
+
+### 5.6 版本化主程序文件名（LauncherExe）
+
+MobaXterm 的主程序叫 `MobaXterm_Personal_26.4.exe`，WinBox 叫 `WinBox64.v4.5.exe`——**文件名里带版本号**。若把 `MainExe` 写死，一升级文件名就变，launcher 的 `ProgramExecutable` 随之失效。
+
+脚本用两个字段解决：
+
+```json
+"MainExePattern": "MobaXterm_Personal_*.exe",  "LauncherExe": "MobaXterm.exe"
+```
+
+- `MainExePattern`：通配符，用于从解压目录里定位真正的主 EXE（也用于 `Get-ArchiveRoot` 找包根目录）。
+- `LauncherExe`：打包时把主 EXE 重命名成的稳定名字，`launcher.ini` 的 `ProgramExecutable` 指向它。
+
+这样无论上游版本怎么变，PAF 内的主程序入口始终是固定的 `MobaXterm.exe` / `WinBox64.exe`。
+
+### 5.7 边界情况
+
+- **单个文件**要持久化（不是目录）时用 `DataFiles`，会生成 `[FilesMove]` / `[FilesToPreserve]`。MobaXterm 就是典型案例：`MobaXterm.ini`（设置）和 `MobaXterm backup.zip`（会话）都在应用根目录，脚本会把这两份文件在打包时复制到 `Data\` 作为 FilesMove 的初始源。
 - **顶层隐藏标记文件**（如 Termark 的 `.portable`）不要放进 `DataFiles`。脚本会显式复制顶层隐藏文件，把它留在 `App\<AppDir>\`。
 - **已提交的具体案例**：
   - Netcatty：`.updaterId` 实际在 `data\` 内，属于运行时数据，`DataFiles` 应为空。
   - Termark：`.portable` 是便携模式标记，必须留在 `App\Termark\`，`DataFiles` 也为空。此前 `.portable` 未被显式复制，导致旧包需重建；最终包已修复并验证 `App\Termark\.portable` 存在。
+  - WindTerm：数据在 `App\WindTerm\.wind`（`profiles\default.v10\user.sessions` 等），用 `DataDirectories: [".wind"]`；`profiles.config`、`global\`、`plugins\`、`vendors\` 是程序自带只读资源，留在 `App\`。它还有 `terminal\commands\powershell\winserver2022`、`v7.3` 两个深层命令库目录（数千个 `.command` 文件，完整路径达 244 字符），会让 NSIS `File` 打开失败，需用 `ExcludePaths` 排除。
 
 ### 5.6 构建后如何验证
 
@@ -254,6 +321,7 @@ robocopy.exe <旧data目录> <新PAF>\Data\<d> /E /R:0 /W:0 /NFL /NDL /NJH /NJS 
 | 日志写在源目录里被打包 | NSIS 尝试打开自身日志文件 | 日志改写到仓库 `logs\`，不放 `Other\Source\` |
 | `Copy-Item` 遇缓存长路径失败 | `DirectoryNotFoundException` | 改用 `robocopy.exe` 并排除缓存目录 |
 | NSIS 打不开超长 XML | `.nativecodeanalysis.xml` 打开失败 | 排除 `obj\`、`*.tlog`、`*.nativecodeanalysis.xml`、`*.lastbuildstate` |
+| NSIS 打不开超长路径的普通文件 | WindTerm 报 `File: failed opening file "...\winserver2022\Microsoft.Windows.ServerManager.Migration\Disable-ServerManagerStandardUserRemoting.command"`（完整路径 244 字符） | 在配置里用 `ExcludePaths` 列出这些深层只读资源目录（如 `terminal\commands\powershell\winserver2022`、`v7.3`），robocopy `/XD` 排除。它们是终端命令自动补全库，不影响 SSH/SFTP 核心功能 |
 | 递归删除被环境拦截 | `SAFE_DELETE_FAIL_CLOSED` | 不做递归删除；每次构建用唯一时间戳 staging 目录 |
 | PowerShell 5.1 YAML 响应是 byte[] | 正则匹配不到 version | 先按 UTF8 解码为字符串 |
 | 图标自动提取不可用 | `Add-Type` / 反射加载 .NET 被拦截，Python 命中 Store alias | 改为一次性用 7-Zip 提取 PE `ICON` 资源 + IrfanView 生成 PNG/ICO，放入 `apps\icons\`；`build.ps1` 优先使用这些文件 |
@@ -261,6 +329,14 @@ robocopy.exe <旧data目录> <新PAF>\Data\<d> /E /R:0 /W:0 /NFL /NDL /NJH /NJS 
 | Termark CDN 域名写错 | `f.typeaudit.com` 失败 | 正确为 `f.next-terminal.com`，备用 `ff.next-terminal.com` |
 | latest.yml 指向 installer exe | 不是便携 zip | 版本从 yml 读，便携包 URL 按官网模板拼 |
 | `Other\*.* -> no files found` 警告 | 早期 staging 的 `Other` 为空 | 非致命；脚本后来显式创建 `Other`，构建成功 |
+| WinBox 版本正则误匹配 | 用 `WinBox\s*v?([0-9.]+)` 抓到的是 `.`（页面里标题与版本号之间隔着 HTML 标签） | 让 `VersionRegex` 与 `DownloadUrlRegex` 都锚定同一条下载链接：`winbox/([0-9.]+)/WinBox_Windows\.zip` |
+| `Invoke-WebRequest` 进度条刷屏 | 抓 HTML 时大量“正在读取 Web 响应”污染日志 | `Invoke-WebText` 内临时设 `$ProgressPreference='SilentlyContinue'`，用完恢复 |
+| PowerShell 5.1 反引号续行转义 | JSON 正则里的 `\"` 需写成 `\\\"` 才能正确落盘 | 写 `DownloadUrlRegex` 时用 `[^\"]`，注意 JSON 与 PowerShell 双层转义 |
+| WinBox 主 EXE 找不到 | 配了 `WinBox64.v*.exe`，但官方 zip 里是 `WinBox.exe`（带版本号的 `WinBox64.v4.5.exe` 是用户本地自己改的名） | 以**官方 zip 内实际文件名**为准设 `MainExePattern`；先用 7-Zip `l` 看包内结构 |
+| 版本化 EXE 名导致升级后 launcher 失效 | MobaXterm `MobaXterm_Personal_26.4.exe` 升级后文件名变 | 用 `MainExePattern` 通配定位 + `LauncherExe` 重命名为稳定名 |
+| 数据写在 APPDATA 而非软件目录 | WinBox 会话在 `%APPDATA%\MikroTik\WinBox`，软件目录无 data | 用 `ExternalDataDirectories` + DirectoriesMove 重定向到 PAF `Data\` |
+| MobaXterm 下载 URL 含随机段 | `download.mobatek.net/<随机数字>/...zip` 无法用 `{version}` 模板拼 | `DownloadUrlRegex` 从页面整条抓取 |
+| 单文件数据未生成 FilesMove 源 | `DataFiles` 只在 launcher 写了 FilesMove，但 `Data\` 里没有初始文件 | 打包时把 App 里的默认文件复制一份到 `Data\` 作为种子 |
 
 ## 7. 已验证状态
 
@@ -270,16 +346,22 @@ robocopy.exe <旧data目录> <新PAF>\Data\<d> /E /R:0 /W:0 /NFL /NDL /NJH /NJS 
 |---|---|
 | Netcatty 构建 | `output\NetcattyPortable_1.2.3.paf.exe`，SHA256 `a509bf47...845d` |
 | Termark 构建 | `output\TermarkPortable_1.10.0.paf.exe`，SHA256 `f420f251...a9bda` |
-| 应用图标 | 两个 PAF 已用真实图标重建；提取校验与 `apps\icons\` 源文件一致 |
-| PAF 结构 | 7-Zip 能识别为 NSIS 包，内部包含 launcher、appinfo、App\、Other\ |
-| 版本检查 | `check.ps1`：1.2.3 / 1.10.0 均为最新 |
-| Git | 工作区干净；全部提交作者统一为 `ik0r <2631733+ik0r@users.noreply.github.com>` |
+| WinBox 构建 | `output\WinBoxPortable_4.5.paf.exe`，SHA256 `c98c23f4...67fd`，15.2 MB；APPDATA 重定向 + exe 归一化均验证 |
+| WindTerm 构建 | `output\WindTermPortable_2.7.0.paf.exe`，SHA256 `7b404f14...dc98`，19.4 MB；排除超长命令库后编译通过 |
+| MobaXterm 构建 | `output\MobaXtermPortable_26.7.paf.exe`，SHA256 `73b7a33c...625f`，23.8 MB；从本地 26.4 自动升到上游 26.7 |
+| 应用图标 | 五个 PAF 均用真实图标；`import_icons.ps1` 生成的 winbox/windterm/mobaxterm 图标已目视确认 |
+| PAF 结构 | 7-Zip 能识别为 NSIS 包，含 launcher、appinfo、App\、Other\；各包 launcher 的 DirectoriesMove/FilesMove 已核对 |
+| 版本检查 | `check.ps1`：五个应用（1.2.3 / 1.10.0 / 4.5 / 2.7.0 / 26.7）均为最新 |
+| Git | 提交作者统一为 `ik0r <2631733+ik0r@users.noreply.github.com>` |
 
 尚未验证：
 
-- 实际双击启动两个 Electron 应用并观察菜单图标/分类；
+- 实际双击启动应用、观察菜单图标/分类；
 - 图形安装向导的点击流程；
-- 一次真实“安装新版本并确认 Data 保留”的升级循环。
+- 一次真实“安装新版本并确认 Data 保留”的升级循环；
+- WinBox APPDATA 重定向在真实运行时的搬入/搬回（配置已按 PAL 标准写法生成，需实际启动验证）。
+
+**本次迁移验证到的能力**：MobaXterm 从本地 26.4 自动检测到上游 26.7 并打包出 26.7，证明 `UrlHtml` 版本源 + `DownloadUrlRegex` 的自动更新链路可用。
 
 ## 8. 新增软件检查清单
 
@@ -287,16 +369,16 @@ robocopy.exe <旧data目录> <新PAF>\Data\<d> /E /R:0 /W:0 /NFL /NDL /NJH /NJS 
 
 - [ ] `Id` 全局唯一，通常以 `Portable` 结尾。
 - [ ] `AppDirName` 与压缩包内的应用目录一致，或 `ArchiveRoot` 能自动定位到 `MainExe`。
-- [ ] `MainExe` 文件名大小写正确。
-- [ ] `DataDirectories` 只列真正需要持久化的目录。
-- [ ] 顶层隐藏标记文件不应放进 `DataFiles`。
-- [ ] `VersionSource` 类型与 URL 模板正确，先跑 `check.ps1`。
+- [ ] 先用 7-Zip `l <archive>` 看包内结构，确认 `MainExe` 的真实文件名；若文件名带版本号，设 `MainExePattern` + `LauncherExe`。
+- [ ] `DataDirectories` 只列软件目录内需要持久化的目录；若数据写在 APPDATA，改用 `ExternalDataDirectories`。
+- [ ] 根目录的单个配置/会话文件放进 `DataFiles`；顶层隐藏标记文件不要放。
+- [ ] `VersionSource` 类型与 URL 模板正确，先跑 `check.ps1`。UrlHtml 用 `-DryRun` 确认版本与下载链接都解析对。
 - [ ] 先跑 `-DryRun` 看版本和 URL，再正式构建。
-- [ ] 构建成功后检查 `appinfo.ini`、`Launcher\<AppId>.ini`、`installer.ini`。
+- [ ] 图标放进 `apps\icons\<name>\`（可跑 `import_icons.ps1 -Name <name> -Exe <exe>` 自动生成）。
+- [ ] 构建成功后检查 `appinfo.ini`、`Launcher\<AppId>.ini`、`installer.ini`，重点看 `[DirectoriesMove]` 和 `ProgramExecutable`。
 - [ ] 安装后更新 JSON 的 `InstalledVersion`。
-- [ ] 若要换图标，替换 `App\AppInfo\appicon*.png/ico` 后重建。
 
-当前 `winbox` 只是后续候选，尚未写配置文件。
+当前已配置：netcatty、termark、winbox、windterm、mobaxterm。
 
 ## 9. 命名约定
 
@@ -333,4 +415,12 @@ PortableApps 菜单读取 `App\AppInfo\appicon.ico` 与 `appicon_16/32/75/128.pn
 
 6. `build.ps1` 按配置名优先复制 `apps\icons\<name>\appicon*`，不存在时才回退到官方模板。
 
-注意：当前脚本不会自动为新软件提取图标；新软件可按上述方法人工准备图标文件。
+注意：早期 Netcatty/Termark 是手工提取的。后来把这套流程固化成 `scripts\import_icons.ps1`，新软件可直接自动生成：
+
+```powershell
+.\scripts\import_icons.ps1 -Name <name> -Exe <path-to-exe>
+```
+
+脚本自动完成：7-Zip 提取 `.rsrc\ICON\*`（兼容 `1033` 语言子目录缺失的情况）→ 识别 PNG 帧与单图 ICO(DIB) 帧两种布局 → 选最大正方形帧 → IrfanView 生成 16/32/75/128 PNG → 汇总所有尺寸组装多尺寸 `appicon.ico` → 写入 `apps\icons\<name>\`。已用它为 winbox（9 个尺寸）、windterm、mobaxterm 生成图标。
+
+仍有一个前提：需要 IrfanView Portable 存在于 `S:\PortableApps\PortableApps\IrfanViewPortable\App\IrfanView64\i_view64.exe`。若换机器，改脚本里的路径。

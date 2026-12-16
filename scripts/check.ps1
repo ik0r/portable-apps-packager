@@ -21,12 +21,17 @@ function Get-Latest {
         return @{ Version = (Get-SemVer $r.tag_name); Date = $r.published_at }
     }
     if ($vs.Type -eq 'UrlYaml') {
-        $resp = Invoke-WebRequest -Uri $vs.VersionUrl -TimeoutSec 60 -UseBasicParsing
-        $text = if ($resp.Content -is [byte[]]) { [System.Text.Encoding]::UTF8.GetString($resp.Content) } else { [string]$resp.Content }
+        $text = Invoke-WebText -Uri $vs.VersionUrl
         $m = [regex]::Match($text, $vs.VersionRegex)
         if (-not $m.Success) { throw "Version regex did not match for $($Config.Id)" }
         $d = [regex]::Match($text, "releaseDate:\s*'([^']+)'")
         return @{ Version = (Get-SemVer $m.Groups[1].Value); Date = if ($d.Success) { $d.Groups[1].Value } else { '' } }
+    }
+    if ($vs.Type -eq 'UrlHtml') {
+        $text = Invoke-WebText -Uri $vs.VersionUrl
+        $m = [regex]::Match($text, $vs.VersionRegex)
+        if (-not $m.Success) { throw "Version regex did not match for $($Config.Id)" }
+        return @{ Version = (Get-SemVer $m.Groups[1].Value); Date = '' }
     }
     return @{ Version = '?'; Date = '' }
 }

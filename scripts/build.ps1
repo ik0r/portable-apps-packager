@@ -43,8 +43,7 @@ function Resolve-LatestVersion {
     if ($vs.Type -eq 'UrlYaml') {
         $url = $vs.VersionUrl
         Write-Log "Fetching version from $url"
-        $resp = Invoke-WebRequest -Uri $url -TimeoutSec 60 -UseBasicParsing
-        $text = if ($resp.Content -is [byte[]]) { [System.Text.Encoding]::UTF8.GetString($resp.Content) } else { [string]$resp.Content }
+        $text = Invoke-WebText -Uri $url
         $m = [regex]::Match($text, $vs.VersionRegex)
         if (-not $m.Success) { throw "Cannot match version regex in $url" }
         $version = Get-SemVer $m.Groups[1].Value
@@ -54,7 +53,39 @@ function Resolve-LatestVersion {
         if ($hm.Success) { $hash = $hm.Groups[1].Value }
         return @{ Version = $version; Url = $dl; AssetName = [System.IO.Path]::GetFileName($dl); ReleaseDate = $null; Hash = $hash; Fallback = ($vs.FallbackUrlTemplate -replace '\{version\}', $version) }
     }
+    if ($vs.Type -eq 'UrlHtml') {
+        # Generic HTML page: regex-extract the version, then build the download URL
+        # either from a template with {version} or by a second regex on the same page.
+        $url = $vs.VersionUrl
+        Write-Log "Fetching version from $url"
+        $text = Invoke-WebText -Uri $url
+        $m = [regex]::Match($text, $vs.VersionRegex)
+        if (-not $m.Success) { throw "Cannot match version regex in $url" }
+        $version = Get-SemVer $m.Groups[1].Value
+        if ($vs.DownloadUrlRegex) {
+            $dm = [regex]::Match($text, $vs.DownloadUrlRegex)
+            if (-not $dm.Success) { throw "Cannot match download URL regex in $url" }
+            $dl = $dm.Groups[1].Value
+            # allow {version} placeholder inside a captured URL
+            $dl = $dl -replace '\{version\}', $version
+        } elseif ($vs.DownloadUrlTemplate) {
+            $dl = $vs.DownloadUrlTemplate -replace '\{version\}', $version
+        } else {
+            throw "UrlHtml for $($Config.Id) needs DownloadUrlRegex or DownloadUrlTemplate"
+        }
+        if ($dl -match '^/') { $dl = ([uri]$url).GetLeftPart([uri]::Partial) + $dl }
+        return @{ Version = $version; Url = $dl; AssetName = [System.IO.Path]::GetFileName($dl); ReleaseDate = $null; Hash = $null; Fallback = $null }
+    }
     throw "Unknown VersionSource.Type: $($vs.Type)"
+}
+
+# Locate the main exe inside a directory. Supports a wildcard pattern
+# (MainExePattern) for apps whose exe filename embeds the version number.
+function Find-MainExe {
+    param([string]$Dir, [object]$Config)
+    $pattern = if ($Config.MainExePattern) { $Config.MainExePattern } else { $Config.MainExe }
+    $hit = Get-ChildItem -LiteralPath $Dir -Filter $pattern -File -ErrorAction SilentlyContinue | Select-Object -First 1
+    return $hit
 }
 
 function Get-ArchiveRoot {
@@ -64,17 +95,17 @@ function Get-ArchiveRoot {
         if (Test-Path $p) { return $p }
     }
     # If exe is directly in extract dir, that's the root
-    if (Test-Path (Join-Path $ExtractDir $MainExe)) { return $ExtractDir }
+    if (Find-MainExe -Dir $ExtractDir -Config $Config) { return $ExtractDir }
     # Otherwise look for a single subdirectory containing the exe
-    $candidates = Get-ChildItem -Path $ExtractDir -Directory | Where-Object {
-        Test-Path (Join-Path $_.FullName $MainExe)
-    }
+    $candidates = @(Get-ChildItem -Path $ExtractDir -Directory | Where-Object {
+        Find-MainExe -Dir $_.FullName -Config $Config
+    })
     if ($candidates.Count -eq 1) { return $candidates[0].FullName }
     if ($candidates.Count -gt 1) {
         Write-Log "Multiple candidate roots found, choosing first: $($candidates[0].FullName)" 'WARN'
         return $candidates[0].FullName
     }
-    throw "Could not locate $MainExe inside extracted archive at $ExtractDir"
+    throw "Could not locate main exe ($MainExe) inside extracted archive at $ExtractDir"
 }
 
 function New-AppInfoIni {
@@ -128,6 +159,13 @@ function New-LauncherIni {
     foreach ($d in $Config.DataDirectories) {
         # Key = folder name inside PAF Data\; value = where the app expects it while running.
         [void]$sb.AppendLine("$d=%PAL:AppDir%\$appdir\$d")
+    }
+    # External data dirs live outside the app folder while running (e.g. %APPDATA%).
+    # Left side is the folder name in PAF Data\, right side is the runtime target.
+    if ($Config.ExternalDataDirectories) {
+        foreach ($e in $Config.ExternalDataDirectories) {
+            [void]$sb.AppendLine("$($e.Name)=$($e.Target)")
+        }
     }
     if ($Config.DataFiles -and $Config.DataFiles.Count -gt 0) {
         [void]$sb.AppendLine()
@@ -325,6 +363,11 @@ foreach ($cfgFile in $configs) {
     # and when building from an installed copy we must not bundle personal data.
     $xdDirs = @()
     foreach ($d in $Config.DataDirectories) { $xdDirs += "/XD"; $xdDirs += (Join-Path $appRoot $d) }
+    # Config-specific path exclusions (relative to appRoot). Used for deeply nested
+    # read-only resource dirs whose full paths exceed what NSIS's File command can open.
+    if ($Config.ExcludePaths) {
+        foreach ($p in $Config.ExcludePaths) { $xdDirs += "/XD"; $xdDirs += (Join-Path $appRoot $p) }
+    }
     # Exclude native build artifacts (obj/, *.tlog) that create over-long paths
     # and break NSIS. They are not needed at runtime.
     $xdDirs += @('/XD', 'obj', '/XF', '*.tlog', '*.nativecodeanalysis.xml', '*.lastbuildstate')
@@ -335,10 +378,46 @@ foreach ($cfgFile in $configs) {
     Get-ChildItem -Path $appRoot -Force -File | Where-Object { $_.Name.StartsWith('.') } | ForEach-Object {
         Copy-Item -Path $_.FullName -Destination (Join-Path $targetAppDir $_.Name) -Force
     }
+    # Some apps (MobaXterm, WinBox) embed the version in their exe filename. Normalize
+    # it to a stable name so the launcher's ProgramExecutable never changes across updates.
+    if ($Config.LauncherExe) {
+        $found = Find-MainExe -Dir $targetAppDir -Config $Config
+        if (-not $found) { throw "LauncherExe requested but no exe matched '$($Config.MainExePattern)' in $targetAppDir" }
+        $stable = Join-Path $targetAppDir $Config.LauncherExe
+        if ($found.Name -ne $Config.LauncherExe) {
+            Rename-Item -LiteralPath $found.FullName -NewName $Config.LauncherExe -Force
+            Write-Log "Renamed main exe '$($found.Name)' -> '$($Config.LauncherExe)'"
+        }
+        # launcher should point to the stable name
+        $Config.MainExe = $Config.LauncherExe
+    }
     # Ensure empty data directory stubs exist in PAF Data\ (the launcher's DirectoriesMove needs the key names).
     foreach ($d in $Config.DataDirectories) {
         $dataStub = Join-Path $pafDir "Data\$d"
         if (-not (Test-Path $dataStub)) { New-Item -ItemType Directory -Path $dataStub -Force | Out-Null }
+    }
+    # External data dirs (e.g. %APPDATA%) also need a Data\ stub to move in/out.
+    if ($Config.ExternalDataDirectories) {
+        foreach ($e in $Config.ExternalDataDirectories) {
+            $dataStub = Join-Path $pafDir "Data\$($e.Name)"
+            if (-not (Test-Path $dataStub)) { New-Item -ItemType Directory -Path $dataStub -Force | Out-Null }
+        }
+    }
+    # DataFiles need an initial copy in Data\ as the FilesMove source. Copy the
+    # shipped default from App\ (if present) so first run has sensible defaults.
+    if ($Config.DataFiles -and $Config.DataFiles.Count -gt 0) {
+        foreach ($f in $Config.DataFiles) {
+            $srcFile = Join-Path $targetAppDir $f
+            $dstFile = Join-Path $pafDir "Data\$f"
+            $dstParent = Split-Path $dstFile -Parent
+            if ($dstParent -and -not (Test-Path $dstParent)) { New-Item -ItemType Directory -Path $dstParent -Force | Out-Null }
+            if (Test-Path $srcFile) {
+                Copy-Item $srcFile $dstFile -Force
+                Write-Log "Seeded Data\ file from App: $f"
+            } else {
+                Write-Log "DataFiles entry '$f' not found in App\; FilesMove source will be missing" 'WARN'
+            }
+        }
     }
 
     # write metadata
