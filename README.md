@@ -8,8 +8,8 @@
 
 | 应用 | 版本 | 安装包 | SHA256 |
 |---|---:|---|---|
-| Netcatty Portable | 1.2.3 | `output\NetcattyPortable_1.2.3.paf.exe` | `e66b266f86e03ddd32b0996d7cc2582db1812dc93b0ac08f5a7eccd81ba8974e` |
-| Termark Portable | 1.10.0 | `output\TermarkPortable_1.10.0.paf.exe` | `83a3db67aea615188baa83257b5d37e33847afa408ca96e3813a21efa9b1e8a7` |
+| Netcatty Portable | 1.2.3 | `output\NetcattyPortable_1.2.3.paf.exe` | `a509bf47f99260dadf00240dd0bdec66cf4523aadf02765c29b584fbf627845d` |
+| Termark Portable | 1.10.0 | `output\TermarkPortable_1.10.0.paf.exe` | `f420f2519861b0b47360d974ac4203595c8819378ce8e2e8f0832880e19a9bda` |
 
 两个应用已安装到：
 

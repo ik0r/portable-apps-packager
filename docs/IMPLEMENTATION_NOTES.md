@@ -221,8 +221,9 @@ S:\PortableApps\PortableApps\PortableApps.com\PortableAppsPlatform.exe
 
 | 项目 | 结果 |
 |---|---|
-| Netcatty 构建 | `output\NetcattyPortable_1.2.3.paf.exe`，完整联网下载路径，SHA256 `e66b266f...8974e` |
-| Termark 构建 | 最终脚本重建，`output\TermarkPortable_1.10.0.paf.exe`，SHA256 `83a3db67...a1e8a7` |
+| Netcatty 构建 | `output\NetcattyPortable_1.2.3.paf.exe`，SHA256 `a509bf47...845d` |
+| Termark 构建 | `output\TermarkPortable_1.10.0.paf.exe`，SHA256 `f420f251...a9bda` |
+| 应用图标 | 两个 PAF 已用真实图标重建；提取校验与 `apps\icons\` 源文件一致 |
 | PAF 结构 | 7-Zip 能识别为 NSIS 包，内部包含 launcher、appinfo、App\、Other\ |
 | 安装位置 | `S:\PortableApps\PortableApps\NetcattyPortable`、`...\TermarkPortable` |
 | 数据迁移 | Netcatty 148 个文件、Termark 80 个文件迁移到各自 `Data\data` |
