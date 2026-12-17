@@ -28,7 +28,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 .\scripts\build.ps1 -App netcatty -DryRun        # 预览，不打包
 .\scripts\build.ps1 -App netcatty                # 构建指定应用
 .\scripts\build.ps1 -App netcatty -Force         # 强制重建同版本
-.\scripts\build.ps1 -App netcatty -UseInstalled  # 用本机 ThirdPartyApps 现有版本打包
+.\scripts\build.ps1 -App netcatty -InstalledSource "D:\path\to\extracted\app"  # 用本地已解压拷贝打包（不下载，路径自定）
 .\scripts\build.ps1 -App <name> -NoUpdateCheck   # 版本源不可自动查询时
 .\scripts\build.ps1 -App all                     # 构建全部
 ```

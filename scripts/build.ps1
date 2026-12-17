@@ -8,8 +8,10 @@
   App config filename (without .json) in apps\, or 'all'.
 .PARAMETER Force
   Rebuild even if output for this version already exists.
-.PARAMETER UseInstalled
-  Build from the copy of the app already in ThirdPartyApps (no download).
+.PARAMETER InstalledSource
+  Path to a local copy of the app to build from instead of downloading. Reuses
+  the same exe-finding logic as an extracted archive (exe at the root, in a
+  single subdirectory, or at Config.ArchiveRoot). No fixed local directory.
 .PARAMETER NoUpdateCheck
   Use InstalledVersion from config instead of querying upstream for the latest.
 .PARAMETER DryRun
@@ -18,7 +20,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$App,
     [switch]$Force,
-    [switch]$UseInstalled,
+    [string]$InstalledSource,
     [switch]$NoUpdateCheck,
     [switch]$DryRun
 )
@@ -348,15 +350,12 @@ foreach ($appDir in $appDirs) {
     New-Item -ItemType Directory -Path (Join-Path $pafDir 'Other') -Force | Out-Null
 
     # obtain app files
-    if ($UseInstalled) {
-        $src = "S:\PortableApps\ThirdPartyApps\$($Config.AppDirName)-$($Config.InstalledVersion)-win-x64"
-        if (-not (Test-Path $src)) {
-            # Try to locate by exe name
-            $src = (Get-ChildItem 'S:\PortableApps\ThirdPartyApps' -Directory | Where-Object { Test-Path (Join-Path $_.FullName $Config.MainExe) } | Select-Object -First 1).FullName
+    if ($InstalledSource) {
+        if (-not (Test-Path -LiteralPath $InstalledSource -PathType Container)) {
+            throw "InstalledSource not found: $InstalledSource"
         }
-        if (-not $src) { throw "Could not locate installed copy for $id" }
-        Write-Log "Using installed copy: $src"
-        $appRoot = $src
+        $appRoot = Get-ArchiveRoot -ExtractDir $InstalledSource -Config $Config -MainExe $Config.MainExe
+        Write-Log "Using local copy: $appRoot"
     } else {
         $archiveName = Split-Path $url -Leaf
         $dl = Join-Path $tools.DownloadsDir $archiveName
