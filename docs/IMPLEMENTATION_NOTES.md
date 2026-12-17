@@ -41,7 +41,7 @@
 - NSIS `OutFile "..\..\..."` 实际输出到 PAF 目录的**父级 staging 目录**，脚本随后移动到 `output\`。
 - 日志写到仓库 `logs\`，不能写在 `Other\Source\`，否则 NSIS 会尝试打包自身日志。
 
-工具链版本与校验值见 README 的“工具链”一节；换机器重跑 `bootstrap.ps1` 即可。
+工具链版本与 SHA256 以 `bootstrap.ps1`（`$specs`）、`common.ps1`（`Ensure-SevenZip`）、`import_icons.ps1`（IrfanView 常量）内的值为准，不在文档重复；换机器重跑 `bootstrap.ps1` 即可。
 
 ## 3. 版本源处理
 
@@ -182,8 +182,8 @@ PortableApps 菜单读取 `App\AppInfo\appicon.ico` 与 `appicon_16/32/75/128.pn
 
 两个外部依赖都由脚本按需拉取，**不依赖本机安装的任何目录或盘符**；缓存放在 `downloads\`、解压产物放在 `src\tools\`，两者都不入库，换机器重跑即自动重建。
 
-- **IrfanView 4.76**：首次运行从官网下载 `iview476_x64.zip`（SHA256 `37f10e9c...f8e4733a9eb`）到 `downloads\`，校验后用 PowerShell 内置 `Expand-Archive` 解压到 `src\tools\irfanview\`，用其中的 `i_view64.exe`。官方下载页有"再点一次开始下载"的中间页，脚本用 cookie jar + 两次 curl 请求处理。
-- **7-Zip 26.06**：`Ensure-SevenZip`（`common.ps1`，build/bootstrap/图标脚本共用）确保 `src\tools\7zip\7z.exe`。完整版 console 是必需的——`extra` 包里的 `7za.exe` 缺少 NSIS、PE 两个格式解码器，bootstrap 解 `.paf.exe` 和图标脚本提 `.rsrc` 都会失败；完整版只随官方 x64 安装包 `7z2606-x64.exe`（实为 7z 自解压档）分发，所以先用独立引导器 `7zr.exe` 把 `7z.exe`+`7z.dll` 从安装包里解出来。两个文件都按需从 GitHub release 下载到 `downloads\` 并校验 SHA256（`7zr.exe` `e80db2da...175891bc`、安装包 `9b697f65...40f42ec`），再用 `7zr x` 解压。
+- **IrfanView**：版本、URL 与 SHA256 定义在 `import_icons.ps1` 顶部常量，首次运行从官网下载 ZIP 到 `downloads\`，校验后用 PowerShell 内置 `Expand-Archive` 解压到 `src\tools\irfanview\`，用其中的 `i_view64.exe`。官方下载页有"再点一次开始下载"的中间页，脚本用 cookie jar + 两次 curl 请求处理。
+- **7-Zip**：`Ensure-SevenZip`（`common.ps1`，build/bootstrap/图标脚本共用）确保 `src\tools\7zip\7z.exe`，版本/URL/哈希均在该函数内。完整版 console 是必需的——`extra` 包里的 `7za.exe` 缺少 NSIS、PE 两个格式解码器，bootstrap 解 `.paf.exe` 和图标脚本提 `.rsrc` 都会失败；完整版只随官方 x64 安装包（实为 7z 自解压档）分发，所以先用独立引导器 `7zr.exe` 把 `7z.exe`+`7z.dll` 从安装包里解出来，再用 `7zr x` 解压。
 
 缓存规则相同：`downloads\` 里已有文件且哈希正确就跳过下载（哈希不符则删掉重下），解压产物已存在则连解压都跳过。所有路径由仓库根目录推导，无需改配置。
 
@@ -213,7 +213,22 @@ hook 是可选 PowerShell 脚本，声明 `param([hashtable]$Context)`；`$Conte
 
 ## 9. 验证状态
 
-安装包清单与完整 SHA256 见 README“当前状态”。已核对：7-Zip 可识别各包为 NSIS 安装包，含 launcher、appinfo、`App\`、`Other\`；各 launcher 的 `[DirectoriesMove]` / `[FilesMove]` 正确；`check.ps1` 全部应用均为最新（Termark 报上游 1.10.1 有更新，属既有情况）；Deskflow 默认 conf 经 `App\DefaultData\DeskflowSettings\` 入包，用户实测卸载旧版、清 `Data\` 后重装启动正常。Bitwarden 已核对：`check.ps1` 经 `TagPrefix: desktop-v` 正确解析桌面版 2026.11.1（而非 `/latest` 的 web 版 2026.11.4）；`SingleFileExe` 把 258 MB portable EXE 原样放进 `App\Bitwarden\Bitwarden.exe`，launcher `[DirectoriesMove] bitwarden-appdata` 映射正确，包内无个人数据，`build.ps1` 全流程编译出 `.paf.exe`（4 分 22 秒）。Core Temp 已核对：`check.ps1` 经 `VersionRegex: "Core Temp ([0-9.]+):"` 解析出 1.21；`CacheDownloadByVersion` 使缓存文件命名为 `1.21-CoreTemp64.zip`（固定 URL 原地更新场景）；launcher `[FilesMove] CoreTemp.ini` 与 installer `[FilesToPreserve]` 映射正确，launcher 还写入 `RunAsAdmin=force` 让直接点击也触发 UAC 提权；App 内只有官方 5 个文件、`BundledFiles` 从官网下载的 `Languages\zh-CN.lng` 且无个人 ini，`build.ps1` 编译出 982890 字节的 `.paf.exe`。HFS 3 已核对：`check.ps1` 从 GitHub tag `v3.4.3` 解析出 3.4.3 并匹配 `hfs-windows-x64-3.4.3.zip`；launcher 写入 `--port 8080 --cwd .` 与 `WorkingDirectory=%PAL:AppDir%\HFS3\data`，`[DirectoriesMove] HFSData` 正确映射；6 个上游插件种子进入 `App\DefaultData\HFSData\plugins`，App 内无本机 `config.yaml`/日志，`build.ps1` 编译出 31866370 字节的 `.paf.exe`。HFS 2 已核对：官方 `rejetto/hfs2` v2.4-rc07 的 `hfs.exe`（5061120 字节，SHA256 `42d14f9e...`）与英文 `hfs.lng`（46956 字节，另存为 `hfs.en.lng`，SHA256 `045f8531...`）从 GitHub Release 下载后 git 跟踪在 `apps\hfs2\files\`，与用户本地 `ThirdPartyApps\hfs\` 内文件哈希完全一致（本次未复制本地文件）；官方只有英文界面，中文界面用 NaitLee 为 RC7 制作的社区翻译（论坛附件 attach=10199，经 Internet Archive 获取），按官方 RC7 的 733 个「分节+键」逐项合并（713 行含中文，无新增/缺失键），最终 `hfs.lng` SHA256 `bd2f5810...`；`Manual` 源 + `LocalSourceDir` 让构建完全离线；包内 `App\HFS2\` 含 exe、默认 `hfs.ini`、中文 `hfs.lng` 与英文 `hfs.en.lng`，launcher `[FilesMove] hfs.ini` 与 installer `[FilesToPreserve]` 对应，`build.ps1` 编译出 1903689 字节的 `.paf.exe`。
+安装包清单与完整 SHA256 见 README“当前状态”（构建后用 `check.ps1 -RefreshHashes` 自动回填）。通用核对：7-Zip 识别各包为 NSIS 安装包，含 launcher、appinfo、`App\`、`Other\`；各 launcher 的 `[DirectoriesMove]` / `[FilesMove]` 正确；`check.ps1` 全部应用解析正常（Termark 报上游 1.10.1 有更新，属既有情况）。
+
+逐应用核对要点：
+
+| 应用 | 版本源 / 构建链路 | 数据映射与关键校验 |
+|---|---|---|
+| Deskflow | GitHub `deskflow-{v}-win-x64-portable.zip` | 默认 conf 经 `App\DefaultData\DeskflowSettings\` 入包；`{Name,Target}` 避开保留键 `settings`；用户实测卸载旧版、清 `Data\` 后重装启动正常 |
+| Bitwarden | GitHub `TagPrefix=desktop-v`（避开 `/latest` 的 web 版）+ `SingleFileExe` | 258 MB single EXE 原样放进 `App\Bitwarden\Bitwarden.exe`；`[DirectoriesMove] bitwarden-appdata`；包内无个人数据；全流程约 4 分 22 秒 |
+| Core Temp | UrlHtml `VersionRegex` + 固定 URL + `CacheDownloadByVersion` + `BundledFiles` | 缓存名 `1.21-CoreTemp64.zip`；`[FilesMove] CoreTemp.ini` / installer 保留；`RunAsAdmin=force`；App 内仅官方 5 文件 + 官网下载 `Languages\zh-CN.lng`，无个人 ini |
+| HFS 3 | GitHub `hfs-windows-x64-{v}.zip` | `--port 8080 --cwd .` + `WorkingDirectory=%PAL:AppDir%\HFS3\data`；`[DirectoriesMove] HFSData`；6 个上游插件种子进 `App\DefaultData\HFSData\plugins`；App 内无本机 config/日志 |
+| HFS 2 | Manual + `LocalSourceDir`（上游冻结，完全离线） | 官方 `hfs.exe`/`hfs.lng` git 跟踪在 `files\`（与用户本地哈希一致，未复制）；中文 `hfs.lng` 为 NaitLee RC7 社区翻译（733 键与官方一致，713 行含中文，Internet Archive 获取），英文原版存 `hfs.en.lng`；`[FilesMove] hfs.ini` |
+| MobaXterm | UrlHtml + `DownloadUrlRegex`（随机段 URL） | `MainExePattern` + `LauncherExe` 归一化带版本号的 exe |
+| WinBox | UrlHtml（版本与下载链接同一正则锚定） | 两个 `ExternalDataDirectories`（APPDATA/LOCALAPPDATA）映射 + Data 占位 |
+| Netcatty / WindTerm | GitHub；WindTerm 用 `ExcludePaths` 绕过超长路径 | `DataDirectories`（`data` / `.wind`）映射 |
+
+以上包均由 `build.ps1` 实际编译产出；哈希此前手工记录易漂移，现由 `check.ps1 -RefreshHashes` 统一维护。
 
 尚未验证：
 

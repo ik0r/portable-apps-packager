@@ -38,7 +38,7 @@
   "_notes": [
     "This app is HFS 3 (3.4.3), the Node-based rewrite. The classic native Windows HFS 2.x is packaged separately as apps\\hfs2 so users can choose the familiar 2.x UI. HFS 2.x is unmaintained with known CVEs; see that app's notes.",
     "Version is read from the GitHub tag v3.4.3; Get-SemVer extracts 3.4.3 and AssetPattern selects hfs-windows-x64-3.4.3.zip.",
-    "HFS 3 stores config.yaml, logs and installed plugins in its current working directory (by default the folder containing hfs.exe). WorkingDirectory points to App\\HFS\\data, which the launcher maps to PAF Data\\HFSData, so settings survive upgrades and never sit in App\\ after exit.",
+    "HFS 3 stores config.yaml, logs and installed plugins in its current working directory (by default the folder containing hfs.exe). WorkingDirectory points to App\\HFS3\\data, which the launcher maps to PAF Data\\HFSData, so settings survive upgrades and never sit in App\\ after exit.",
     "SeedDataFiles copies the six bundled upstream plugin files into App\\DefaultData\\HFSData\\plugins so the first launch has the same plugins available in the data directory. Later launches use the user's Data\\HFSData copy and never overwrite it.",
     "HFS defaults to port 80, which needs elevation on Windows. --port 8080 avoids RunAsAdmin entirely; users can change the listening port from HFS's admin panel if needed.",
     "The zip contains a ~101 MB single hfs.exe (Node runtime bundled) plus plugins; the resulting .paf.exe compresses to about 31.9 MB.",

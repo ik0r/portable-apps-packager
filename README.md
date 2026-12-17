@@ -8,12 +8,12 @@
 |---|---:|---|---|
 | Bitwarden Portable | 2026.11.1 | `output\BitwardenPortable_2026.11.1.paf.exe` | `4d5f27eecfdc4acc66400c686e60d6e49e2606addeab20b68abbbfcb0dd8bb17` |
 | Core Temp Portable | 1.21 | `output\CoreTempPortable_1.21.paf.exe` | `bb9679a3933e2465f76e8b09f7b68de2781b0a041075418abe6ef9421320c970` |
-| Deskflow Portable | 1.27.0 | `output\DeskflowPortable_1.27.0.paf.exe` | `472850927fc4c9e9e2db7fe35e4f089cc0cb975a7baf78f9de02af4d6a4cea92` |
+| Deskflow Portable | 1.27.0 | `output\DeskflowPortable_1.27.0.paf.exe` | `71a63e9b59ac951aa83c6a16ae9cfc245f8058bd724ed8f5dcd607a0d890c3f5` |
 | HFS 2 Portable | 2.4-rc07 | `output\HFS2Portable_2.4-rc07.paf.exe` | `bc678f7fcb993ab085ae618432b57e2cad205400e7944cb3cab6b6c90d5160df` |
 | HFS 3 Portable | 3.4.3 | `output\HFS3Portable_3.4.3.paf.exe` | `75cd90a3fe671abaf5d39e646bea81a766492603e2b9bf2ffd523e9d424be401` |
 | Netcatty Portable | 1.2.3 | `output\NetcattyPortable_1.2.3.paf.exe` | `a509bf47f99260dadf00240dd0bdec66cf4523aadf02765c29b584fbf627845d` |
 | Termark Portable | 1.10.0 | `output\TermarkPortable_1.10.0.paf.exe` | `f420f2519861b0b47360d974ac4203595c8819378ce8e2e8f0832880e19a9bda` |
-| WinBox Portable | 4.5 | `output\WinBoxPortable_4.5.paf.exe` | `37b402ee530b7577cb7f7119679c9732269ed6682b3a172be8a4094b939fc302` |
+| WinBox Portable | 4.5 | `output\WinBoxPortable_4.5.paf.exe` | `1518fb468d532263e9eecd37f99cbb04e76e5b673dd910e9385bb278419f9cc3` |
 | WindTerm Portable | 2.7.0 | `output\WindTermPortable_2.7.0.paf.exe` | `7b404f14bc512248fab50f0489c7e996f345a95daacbc9d19a7234bab085dc98` |
 | MobaXterm Portable | 26.7 | `output\MobaXtermPortable_26.7.paf.exe` | `73b7a33c45aa8e27ab0d4768065d82b4aca7b5b619e53b8f757fe39f333b625f` |
 
@@ -96,7 +96,7 @@ hook 可选，声明 `param([hashtable]$Context)`；`$Context` 含 `Name`、`Con
 
 ## 工具链
 
-`bootstrap.ps1` 固定并校验：Application Template 3.9.2（`8aaf17a3...`）、Installer 3.9.26（`819cf1ed...`）、Launcher 2.2.9（`7bc93e47...`）。`src\tools\`、`src\tool-packages\`、`downloads\` 不入库，换机器后重跑 bootstrap 即可；bootstrap 第一步会通过 `Ensure-SevenZip` 按需下载 7-Zip 26.06（含 `downloads\7zr.exe` 引导器），build/图标脚本也共用该自举函数，全仓库无需预装 7-Zip。打包直接调用内置 `makensis.exe`，不依赖官方 GUI generator。
+`bootstrap.ps1` 固定并校验官方 Application Template / Installer / Launcher（版本与 SHA256 以脚本内的 `$specs` 为准，不在文档重复，避免升级时漂移）。`src\tools\`、`src\tool-packages\`、`downloads\` 不入库，换机器后重跑 bootstrap 即可；bootstrap 第一步会通过 `Ensure-SevenZip` 按需下载完整版 7-Zip（含 `downloads\7zr.exe` 引导器，版本/哈希见 `common.ps1` 的 `Ensure-SevenZip`），build/图标脚本共用该自举函数，全仓库无需预装 7-Zip。打包直接调用内置 `makensis.exe`，不依赖官方 GUI generator。
 
 ## 新增软件
 
