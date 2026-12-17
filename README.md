@@ -8,8 +8,8 @@
 |---|---:|---|---|
 | Bitwarden Portable | 2026.11.1 | `output\BitwardenPortable_2026.11.1.paf.exe` | `4d5f27eecfdc4acc66400c686e60d6e49e2606addeab20b68abbbfcb0dd8bb17` |
 | Core Temp Portable | 1.21 | `output\CoreTempPortable_1.21.paf.exe` | `bb9679a3933e2465f76e8b09f7b68de2781b0a041075418abe6ef9421320c970` |
-| Deskflow Portable | 1.27.0 | `output\DeskflowPortable_1.27.0.paf.exe` | `109c9b58032c50ade0d994cb2fbad1d865dbf7c472c45e8f6cac32102584015d` |
-| HFS 2 Portable | 2.4-rc07 | `output\HFS2Portable_2.4-rc07.paf.exe` | `725c6b251de0eb81e9b79e3f934b907e49636fa1c2e2761a23eba956cfdad146` |
+| Deskflow Portable | 1.27.0 | `output\DeskflowPortable_1.27.0.paf.exe` | `472850927fc4c9e9e2db7fe35e4f089cc0cb975a7baf78f9de02af4d6a4cea92` |
+| HFS 2 Portable | 2.4-rc07 | `output\HFS2Portable_2.4-rc07.paf.exe` | `bc678f7fcb993ab085ae618432b57e2cad205400e7944cb3cab6b6c90d5160df` |
 | HFS 3 Portable | 3.4.3 | `output\HFS3Portable_3.4.3.paf.exe` | `75cd90a3fe671abaf5d39e646bea81a766492603e2b9bf2ffd523e9d424be401` |
 | Netcatty Portable | 1.2.3 | `output\NetcattyPortable_1.2.3.paf.exe` | `a509bf47f99260dadf00240dd0bdec66cf4523aadf02765c29b584fbf627845d` |
 | Termark Portable | 1.10.0 | `output\TermarkPortable_1.10.0.paf.exe` | `f420f2519861b0b47360d974ac4203595c8819378ce8e2e8f0832880e19a9bda` |

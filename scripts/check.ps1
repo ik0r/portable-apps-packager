@@ -3,8 +3,11 @@
   Check all configured apps for newer upstream versions.
 .PARAMETER App
   Optional: check a single app config name (without .json).
+.PARAMETER RefreshHashes
+  Offline: recompute SHA256 of every output\*.paf.exe and write them back into
+  the README status table. Run after a build so the recorded hashes never drift.
 #>
-param([string]$App)
+param([string]$App, [switch]$RefreshHashes)
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'common.ps1')
@@ -16,6 +19,37 @@ $script:LogFile = Join-Path $tools.LogsDir ('check-' + (Get-Date -Format 'yyyyMM
 function Compare-Version {
     param([string]$A, [string]$B)
     try { return ([version]$A) -gt ([version]$B) } catch { return $false }
+}
+
+# Recompute the SHA256 of every built package and write it into the README
+# status table, matching rows by the backticked output\...paf.exe filename.
+# The hash is the only mutable cell; the rest of the table is left untouched.
+function Update-ReadmeHashes {
+    param([object]$Tools)
+    $readme = Join-Path $Tools.Root 'README.md'
+    if (-not (Test-Path -LiteralPath $readme)) { throw "README not found: $readme" }
+    $text = [System.IO.File]::ReadAllText($readme, (New-Object System.Text.UTF8Encoding($false)))
+    $products = @(Get-ChildItem -LiteralPath $Tools.OutputDir -Filter '*.paf.exe' -File)
+    $updated = 0
+    foreach ($p in $products) {
+        $hash = Get-FileHashSHA256 $p.FullName
+        # Row shape: | Name | version | `output\<file>.paf.exe` | `<64 hex>` |
+        $pattern = '(?m)^(\|[^|]*\|\s*[^|]*\|\s*`' + [regex]::Escape("output\$($p.Name)") + '`\s*\|\s*`)([0-9a-fA-F]{64})(`)'
+        $m = [regex]::Match($text, $pattern)
+        if (-not $m.Success) { Write-Log "README row not found for $($p.Name), skipping" 'WARN'; continue }
+        if ($m.Groups[2].Value -eq $hash) { continue }
+        $replacement = $m.Groups[1].Value + $hash + $m.Groups[3].Value
+        $text = $text.Substring(0, $m.Index) + $replacement + $text.Substring($m.Index + $m.Length)
+        $updated++
+        Write-Log "$($p.Name): $($m.Groups[2].Value) -> $hash"
+    }
+    Write-Utf8NoBom $readme $text
+    Write-Log "README hashes refreshed: $updated updated, $($products.Count) packages found" 'OK'
+}
+
+if ($RefreshHashes) {
+    Update-ReadmeHashes -Tools $tools
+    return
 }
 
 $appDirs = Get-AppDirs -Name $App
