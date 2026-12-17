@@ -6,6 +6,7 @@
 
 | 应用 | 版本 | 安装包 | SHA256 |
 |---|---:|---|---|
+| AirPlay Portable | 20130401 | `output\AirPlayPortable_20130401.paf.exe` | `2c6560a0744dd1d00ed6db89ca663fbd36681364cee5b0340c9b01445ce312fe` |
 | Bandizip 6 Portable | 6.29 | `output\Bandizip6Portable_6.29.paf.exe` | `c8e09d53cbcf2bb0ad70cc53ee4b4b4554701e78d846bc7a01a7c1a8be13bc9a` |
 | Bitwarden Portable | 2026.11.1 | `output\BitwardenPortable_2026.11.1.paf.exe` | `4d5f27eecfdc4acc66400c686e60d6e49e2606addeab20b68abbbfcb0dd8bb17` |
 | Core Temp Portable | 1.21 | `output\CoreTempPortable_1.21.paf.exe` | `bb9679a3933e2465f76e8b09f7b68de2781b0a041075418abe6ef9421320c970` |
@@ -82,7 +83,7 @@ PortableApps 菜单读取 `App\AppInfo\appicon.ico` 和 `appicon_16/32/75/128.pn
 portable-apps-packager/
   apps/
     _template/           config.json + icons/ hooks/ resources/
-    bandizip6/  bitwarden/  coretemp/  deskflow/  hfs2/  hfs3/  hash/  hashmyfiles/  honeyview/  mobaxterm/  netcatty/  termark/  winbox/  windterm/
+    airplay/  bandizip6/  bitwarden/  coretemp/  deskflow/  hfs2/  hfs3/  hash/  hashmyfiles/  honeyview/  mobaxterm/  netcatty/  termark/  winbox/  windterm/
       config.json        版本源、exe 名、数据映射等配置
       icons/             真实图标 appicon.ico / PNG（可选，缺失回退模板）
       files/             上游已冻结时 git 跟踪的原始程序文件或 ZIP（可选）

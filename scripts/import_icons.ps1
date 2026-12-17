@@ -92,7 +92,10 @@ if (Test-Path $raw) { [System.IO.Directory]::Delete($raw, $true) }
 New-Item -ItemType Directory -Path $raw -Force | Out-Null
 
 & $seven x -y "-o$raw" $Exe '.rsrc\*' | Out-Null
-if ($LASTEXITCODE -gt 1) { throw "7-Zip icon extraction failed (exit $LASTEXITCODE)" }
+$extractExit = $LASTEXITCODE
+# Do not throw yet: a few old executables contain malformed/unsupported
+# resources (AIRPLAY has a bad RCDATA block) that make 7-Zip exit 2 even
+# though every usable ICON frame was extracted. Decide after frames are read.
 
 $iconDir = Get-ChildItem -LiteralPath $raw -Recurse -Directory | Where-Object { $_.Name -ieq 'ICON' } | Select-Object -First 1
 if (-not $iconDir) { throw "No ICON resource directory found in $Exe" }
@@ -115,6 +118,10 @@ foreach ($f in (Get-ChildItem -LiteralPath $iconDir.FullName -File)) {
         [Array]::Copy($b, [int]$off, $payload, 0, [int]$size)
     }
     $frames += [pscustomobject]@{ Path = $f.FullName; Width = $w; Height = $h; Png = $isPng; Payload = $payload }
+}
+if ($extractExit -gt 1) {
+    if ($frames.Count -eq 0) { throw "7-Zip icon extraction failed (exit $extractExit)" }
+    Write-Log "[$Name] 7-Zip reported $extractExit resource errors; continuing with $($frames.Count) usable icon frame(s)" 'WARN'
 }
 Write-Log "[$Name] Found icon frames: $(($frames | ForEach-Object { "$($_.Width)x$($_.Height)" }) -join ', ')"
 
