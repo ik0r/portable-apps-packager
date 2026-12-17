@@ -10,6 +10,7 @@
 | Bitwarden Portable | 2026.11.1 | `output\BitwardenPortable_2026.11.1.paf.exe` | `4d5f27eecfdc4acc66400c686e60d6e49e2606addeab20b68abbbfcb0dd8bb17` |
 | Core Temp Portable | 1.21 | `output\CoreTempPortable_1.21.paf.exe` | `bb9679a3933e2465f76e8b09f7b68de2781b0a041075418abe6ef9421320c970` |
 | Deskflow Portable | 1.27.0 | `output\DeskflowPortable_1.27.0.paf.exe` | `71a63e9b59ac951aa83c6a16ae9cfc245f8058bd724ed8f5dcd607a0d890c3f5` |
+| Hash Portable | 1.04 | `output\HashPortable_1.04.paf.exe` | `fec779dde01689e6c32f6d003b8ff2bd3aab890f3e3d368321a3f4293ae7d611` |
 | HFS 2 Portable | 2.4-rc07 | `output\HFS2Portable_2.4-rc07.paf.exe` | `bc678f7fcb993ab085ae618432b57e2cad205400e7944cb3cab6b6c90d5160df` |
 | HFS 3 Portable | 3.4.3 | `output\HFS3Portable_3.4.3.paf.exe` | `75cd90a3fe671abaf5d39e646bea81a766492603e2b9bf2ffd523e9d424be401` |
 | Honeyview Portable | 5.53 | `output\HoneyviewPortable_5.53.paf.exe` | `5d71f3a667ca79d1c384069b1d8837f5f969f1fbf133d98a4885ee509f95e805` |
@@ -80,7 +81,7 @@ PortableApps 菜单读取 `App\AppInfo\appicon.ico` 和 `appicon_16/32/75/128.pn
 portable-apps-packager/
   apps/
     _template/           config.json + icons/ hooks/ resources/
-    bandizip6/  bitwarden/  coretemp/  deskflow/  hfs2/  hfs3/  honeyview/  mobaxterm/  netcatty/  termark/  winbox/  windterm/
+    bandizip6/  bitwarden/  coretemp/  deskflow/  hfs2/  hfs3/  hash/  honeyview/  mobaxterm/  netcatty/  termark/  winbox/  windterm/
       config.json        版本源、exe 名、数据映射等配置
       icons/             真实图标 appicon.ico / PNG（可选，缺失回退模板）
       files/             上游已冻结时 git 跟踪的原始程序文件或 ZIP（可选）

@@ -166,7 +166,7 @@ ${EndIf}
 - [ ] 配置写在工作目录的程序用 `WorkingDirectory` 指向已映射的数据目录，必要时用 `CommandLineArguments` 传 `--cwd .` 或非特权端口。
 - [ ] 构建后检查 `appinfo.ini`、`Launcher\<AppId>.ini`、`installer.ini`，重点看 `[DirectoriesMove]` 与 `ProgramExecutable`；安装后更新 `InstalledVersion`。
 
-当前已配置：bandizip6、bitwarden、coretemp、deskflow、hfs2、hfs3、mobaxterm、netcatty、termark、winbox、windterm。
+当前已配置：bandizip6、bitwarden、coretemp、deskflow、hfs2、hfs3、hash、mobaxterm、netcatty、termark、winbox、windterm。
 
 ## 7. 应用图标生成
 
@@ -176,7 +176,9 @@ PortableApps 菜单读取 `App\AppInfo\appicon.ico` 与 `appicon_16/32/75/128.pn
 .\scripts\import_icons.ps1 -Name <name> -Exe <path-to-exe>
 ```
 
-脚本自动完成：7-Zip 提取 `.rsrc\ICON\*`（兼容无 `1033` 语言目录）→ 识别 PNG 帧与单图 ICO(DIB) 帧 → 选最大正方形帧 → IrfanView 生成 16/32/75/128 PNG → 组装多尺寸 `appicon.ico`。已用它为 winbox（9 个尺寸）、windterm、mobaxterm、deskflow、bitwarden 生成图标。
+脚本自动完成：7-Zip 提取 `.rsrc\ICON\*`（兼容无 `1033` 语言目录）→ 识别 PNG 帧与单图 ICO(DIB) 帧 → 选最大正方形帧 → IrfanView 生成 16/32/75/128 PNG → 组装多尺寸 `appicon.ico`。已用它为 winbox（9 个尺寸）、windterm、mobaxterm、deskflow、bitwarden、bandizip6、hash 生成图标。
+
+**单帧且非 PNG 的边界情况**：若源 EXE 只有一个 ICO/DIB 帧且其尺寸恰好等于某个目标尺寸（如 Hash 1.04 只有单个 32x32 ICO 帧），脚本不能把原始帧字节直接复制成 `appicon_32.png`（那样文件头是 ICO 而非 PNG）。已修正为仅当源帧本身是 PNG 时才原样复制，其余一律经 IrfanView 转换，保证四个 PNG 都是真 PNG。
 
 **单文件便携 EXE 的图标**：像 Bitwarden 的 `bit-Bitwarden-Portable-*.exe` 是 NSIS 壳（7-Zip 需 `-tnsis` 才看得到内层），外壳没有可用 ICON 资源目录。做法是先用 `7z x -tnsis` 取出内层 `$PLUGINSDIR\app-64.7z`，再从该 7z 里提取真正的 `Bitwarden.exe`，把它喂给 `import_icons.ps1` 即可正常出图（4 个尺寸）。
 
@@ -220,6 +222,7 @@ hook 是可选 PowerShell 脚本，声明 `param([hashtable]$Context)`；`$Conte
 | 应用 | 版本源 / 构建链路 | 数据映射与关键校验 |
 |---|---|---|
 | Bandizip 6 | Manual + `LocalSourceArchive`（上游冻结，最后无广告版 6.29） | 官方 v6.29 ZIP（5.25 MiB，SHA256 `fb3f9db5...`，与 Scoop 记录一致）git 跟踪在 `files\`，CDN 直链可下、`dl.php?old-portable` 已失效；`resources\config.ini` 覆盖 ZIP 原版、清空 `[UPDATER]` URL 与 `URL_AD` 关闭自动更新/广告，`show_update_always=0`（便携版不改注册表）；`Bandizip.ini`（用户设置，Scoop persist 同名文件）走 `[FilesMove]`（首次缺失 WARN 无害）；46 个语言含 `langs\SimpChinese.ini`；双架构 EXE（64 位主程序）；图标取自官方 `Bandizip64.exe` 资源 |
+| Hash | Manual + `LocalSourceArchive`（上游冻结，最后版 1.04 / 2006-10-14） | 官方 `hash.zip` 仅 15584 字节、内含单个 `Hash.exe`（32 位），SHA256 `33a09e66...1e9110` git 跟踪在 `files\`；纯绿色无 ini/注册表写入，数据映射全空、构建无 WARN；License 对齐同作者官方 winMd5Sum PAF（免费可分发）；`Category=Utilities`；图标取自 `Hash.exe` 唯一 32x32 帧（触发并修复了 import_icons 单帧非 PNG 的边界 bug） |
 | Deskflow | GitHub `deskflow-{v}-win-x64-portable.zip` | 默认 conf 经 `App\DefaultData\DeskflowSettings\` 入包；`{Name,Target}` 避开保留键 `settings`；用户实测卸载旧版、清 `Data\` 后重装启动正常 |
 | Bitwarden | GitHub `TagPrefix=desktop-v`（避开 `/latest` 的 web 版）+ `SingleFileExe` | 258 MB single EXE 原样放进 `App\Bitwarden\Bitwarden.exe`；`[DirectoriesMove] bitwarden-appdata`；包内无个人数据；全流程约 4 分 22 秒 |
 | Core Temp | UrlHtml `VersionRegex` + 固定 URL + `CacheDownloadByVersion` + `BundledFiles` | 缓存名 `1.21-CoreTemp64.zip`；`[FilesMove] CoreTemp.ini` / installer 保留；`RunAsAdmin=force`；App 内仅官方 5 文件 + 官网下载 `Languages\zh-CN.lng`，无个人 ini |
@@ -234,6 +237,7 @@ hook 是可选 PowerShell 脚本，声明 `param([hashtable]$Context)`；`$Conte
 
 尚未验证：
 
+- Hash 的 `.paf.exe` 安装后实机启动：MD5/SHA1/CRC32 计算正确、多文件/拖拽/命令行输入正常、结果可复制到剪贴板或保存文本、SendTo 集成可用。
 - Bandizip 6 的 `.paf.exe` 安装后实机启动：直接点击无更新/广告弹窗（确认 `resources\config.ini` 的 `[UPDATER]` 清空生效）、首次启动语言选择框可选简体中文、解压/压缩正常、退出后 `Bandizip.ini` 从 `App\Bandizip6\` 搬回 `Data\`。
 - 图形安装向导的逐页点击流程、菜单图标/分类的实机显示；
 - 一次真实“覆盖安装新版本并确认 `Data\` 保留”的升级循环；
