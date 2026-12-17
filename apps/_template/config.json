@@ -5,6 +5,7 @@
   "Publisher": "Publisher Name",
   "Homepage": "https://example.com",
   "Category": "Utilities",
+  "_CategoryNote": "Must be an exact PortableApps.com value: Accessibility, Development, Education, Games, Graphics & Pictures, Internet, Music & Video, Office, Security or Utilities. Wrong values silently land the app in the platform's 'Other' category.",
   "Description": "Short description without the app name",
   "Language": "Multilingual",
   "License": { "Shareable": true, "OpenSource": false, "Freeware": true, "CommercialUse": true },
