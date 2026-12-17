@@ -11,6 +11,7 @@
 | Core Temp Portable | 1.21 | `output\CoreTempPortable_1.21.paf.exe` | `bb9679a3933e2465f76e8b09f7b68de2781b0a041075418abe6ef9421320c970` |
 | Deskflow Portable | 1.27.0 | `output\DeskflowPortable_1.27.0.paf.exe` | `71a63e9b59ac951aa83c6a16ae9cfc245f8058bd724ed8f5dcd607a0d890c3f5` |
 | Hash Portable | 1.04 | `output\HashPortable_1.04.paf.exe` | `fec779dde01689e6c32f6d003b8ff2bd3aab890f3e3d368321a3f4293ae7d611` |
+| HashMyFiles Portable | 2.52 | `output\HashMyFilesPortable_2.52.paf.exe` | `ff4d9ec91b4b9b6ddc16f0f0b1067050ed1304aeb373ce16e5821f0622f80dea` |
 | HFS 2 Portable | 2.4-rc07 | `output\HFS2Portable_2.4-rc07.paf.exe` | `bc678f7fcb993ab085ae618432b57e2cad205400e7944cb3cab6b6c90d5160df` |
 | HFS 3 Portable | 3.4.3 | `output\HFS3Portable_3.4.3.paf.exe` | `75cd90a3fe671abaf5d39e646bea81a766492603e2b9bf2ffd523e9d424be401` |
 | Honeyview Portable | 5.53 | `output\HoneyviewPortable_5.53.paf.exe` | `5d71f3a667ca79d1c384069b1d8837f5f969f1fbf133d98a4885ee509f95e805` |
@@ -55,7 +56,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 |---|---|---|
 | `DataDirectories` | 软件目录内需持久化的目录 | Netcatty/Termark 的 `data`、WindTerm 的 `.wind`、Deskflow 的 `settings`、Bitwarden 的 `bitwarden-appdata` |
 | `ExternalDataDirectories` | 写在 APPDATA 等系统目录的数据 | WinBox 的 `%APPDATA%\MikroTik\WinBox` |
-| `DataFiles` | 应用根目录的单个配置/会话文件 | MobaXterm 的 `MobaXterm.ini`、`MobaXterm backup.zip`；Core Temp 的 `CoreTemp.ini`；Bandizip 6 的 `Bandizip.ini` |
+| `DataFiles` | 应用根目录的单个配置/会话文件 | MobaXterm 的 `MobaXterm.ini`、`MobaXterm backup.zip`；Core Temp 的 `CoreTemp.ini`；Bandizip 6 的 `Bandizip.ini`；HashMyFiles 的 `HashMyFiles.cfg` |
 | `SeedDataFiles` | 需在 `Data\` 里预置的初始文件 | Deskflow 的 `settings\Deskflow.conf` |
 | `BundledFiles` | 构建时从官网下载的附加文件，复制进 `App\<AppDir>\` | Core Temp 官网的 `Languages\zh-CN.lng` |
 | `RunAsAdmin` | Launcher 请求管理员权限：`force`（拒绝则不启动）、`try`（拒绝则降级）、`compile-force` | Core Temp 的 `force`（驱动需要提权） |
@@ -63,7 +64,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 
 `App\DefaultData\` 是 PortableApps Launcher 的初始数据目录：随 `App\` 打包，首次运行（Launcher 自己的 `Data\settings` 不存在）时按原结构复制到 `Data\`，之后不再复制，避免覆盖用户数据。凡是希望 `Data\` 一开始就存在文件的场景，都把初始内容放进 `App\DefaultData\<Data键>\`，不要放进 `PAF\Data\`（标准 Installer 不打包 `Data\`）。`SeedDataFiles` 只是脚本侧自动生成这份 DefaultData 的便捷字段，也可用 `resources\` 手工放置。判断条件是 `Data\settings` 是否存在，覆盖安装到已运行过的旧目录不会重新复制，需全新安装或卸载后清理遗留 `Data\` 重装。
 
-程序自带的固定配置（非用户数据）若需改动——例如关闭自动更新/广告推送——把改好的文件放进 `apps\<name>\resources\`，构建时覆盖进 `App\<AppDir>\`，不写进仓库的程序 ZIP 也不碰注册表。Bandizip 6 即用此清空 `config.ini` 的 `[UPDATER]` URL（软件设置仍留在 `Bandizip.ini`，按 `DataFiles` 持久化）。
+程序自带的固定配置（非用户数据）若需改动——例如关闭自动更新/广告推送——把改好的文件放进 `apps\<name>\resources\`，构建时覆盖进 `App\<AppDir>\`，不写进仓库的程序 ZIP 也不碰注册表。Bandizip 6 即用此清空 `config.ini` 的 `[UPDATER]` URL（软件设置仍留在 `Bandizip.ini`，按 `DataFiles` 持久化）。官方单独提供的语言包也走 `resources\`：如 HashMyFiles 把简中 `HashMyFiles_lng.ini` 放进 `resources\`，构建时覆盖进 `App\HashMyFiles\`，由程序按固定文件名自动加载；语言包是固定程序资源（非用户数据），不放 `DataFiles`。
 
 注意：`settings` 是 Launcher 保留键名，应用数据目录若叫 `settings`，用 `DataDirectories` 的 `{Name, Target}` 改用别的 Data 键名（见实现说明第 4 节）。`Termark\.portable` 这类顶层隐藏标记文件不能放进 `DataFiles`，脚本会显式保留在 `App\<AppDir>\`。路径极深的只读资源目录（如 WindTerm 的 PowerShell 命令库）会让 NSIS `File` 失败，用 `ExcludePaths` 排除。
 
@@ -81,7 +82,7 @@ PortableApps 菜单读取 `App\AppInfo\appicon.ico` 和 `appicon_16/32/75/128.pn
 portable-apps-packager/
   apps/
     _template/           config.json + icons/ hooks/ resources/
-    bandizip6/  bitwarden/  coretemp/  deskflow/  hfs2/  hfs3/  hash/  honeyview/  mobaxterm/  netcatty/  termark/  winbox/  windterm/
+    bandizip6/  bitwarden/  coretemp/  deskflow/  hfs2/  hfs3/  hash/  hashmyfiles/  honeyview/  mobaxterm/  netcatty/  termark/  winbox/  windterm/
       config.json        版本源、exe 名、数据映射等配置
       icons/             真实图标 appicon.ico / PNG（可选，缺失回退模板）
       files/             上游已冻结时 git 跟踪的原始程序文件或 ZIP（可选）
