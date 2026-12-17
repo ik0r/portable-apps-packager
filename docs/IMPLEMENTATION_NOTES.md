@@ -47,7 +47,7 @@
 
 四种 `VersionSource`（字段细节以 `apps\_template\config.json` 为准）：
 
-- **GitHub**：`releases/latest` + `AssetPattern`；`{version}` 会替换为去掉 `v` 前缀的版本号。
+- **GitHub**：`releases/latest` + `AssetPattern`；`{version}` 会替换为去掉 `v` 前缀的版本号。可选 `TagPrefix`：monorepo 多组件发布时（如 `bitwarden/clients` 同时发 `web-v*` / `desktop-v*` / `cli-v*`），`/latest` 会指向任意组件，设 `TagPrefix: "desktop-v"` 后改为拉取 releases 列表、取 tag 以该前缀开头的最新一个。`check.ps1` 与 `build.ps1` 都遵循此字段。
 - **UrlYaml**：读 `latest.yml` 的 `version:`，再按模板拼便携包 URL。`latest.yml` 里的资产多为 installer exe，只取版本字段；备用 CDN 自动 fallback。PowerShell 5.1 下 `Invoke-WebRequest.Content` 可能是 `byte[]`，`check.ps1` 已做 UTF-8 解码兼容。
 - **UrlHtml**：从官网 HTML 正则抓版本和下载地址。URL 含随机段（MobaXterm 的 `download.mobatek.net/<随机数字>/...zip`）时只能用 `DownloadUrlRegex` 整条抓；URL 有规律时用 `DownloadUrlTemplate`。**更稳的做法是让 `VersionRegex` 与 `DownloadUrlRegex` 锚定同一条下载链接**——WinBox 页面标题与版本号之间隔着 HTML 标签，早期正则误抓到单独的 `.`，改为匹配 `winbox/([0-9.]+)/WinBox_Windows\.zip` 后解决。
 - **Manual**：不查网络，配合 `-NoUpdateCheck` 使用配置里的 `InstalledVersion` / `CurrentDownloadUrl`。
@@ -78,6 +78,7 @@
 - 应用根目录的单个文件 → `DataFiles`，生成 `[FilesMove]` / `[FilesToPreserve]`。
 - **数据目录名叫 `settings` 时**：`settings` 是 Launcher 保留键（`Data\settings\<AppId>Settings.ini`），不能用字符串形式，必须写 `DataDirectories: [{ "Name": "DeskflowSettings", "Target": "settings" }]`：`Name` 是 PAF `Data\` 键，`Target` 才是应用内目录名。否则启动即弹 `You can't [DirectoriesMove] settings`。
 - 主 EXE 名带版本号（MobaXterm `MobaXterm_Personal_26.7.exe`）时用 `MainExePattern` 通配定位 + `LauncherExe` 重命名成稳定名；WinBox 官方 exe 固定为 `WinBox.exe`，不需要此机制——**以官方 zip 内实际文件名为准**，本地改名不算。
+- **上游只给单文件便携 EXE**（不可解压成文件树）时设 `SingleFileExe: true`：构建跳过解压，把该 EXE 直接放进 `App\<AppDir>\` 并以 `MainExe` 命名，后续 robocopy/launcher/installer 流程不变。这类 EXE 的数据目录通常写在自身同级（Bitwarden 官方 portable 就是 `.\bitwarden-appdata`），把它配进 `DataDirectories` 即可让 Launcher 在 `App\` 与 `Data\` 间搬移，无需环境变量重定向。图标需从 EXE 内嵌的真实主程序提取（见第 7 节）。
 
 顶层隐藏标记文件（Termark 的 `.portable`、Netcatty 的 `.updaterId`）不要放进 `DataFiles`；脚本显式复制顶层隐藏文件，保留在 `App\<AppDir>\`。WindTerm 的深层命令库目录（完整路径 244 字符）会让 NSIS `File` 失败，用 `ExcludePaths` 排除。
 
@@ -170,7 +171,9 @@ PortableApps 菜单读取 `App\AppInfo\appicon.ico` 与 `appicon_16/32/75/128.pn
 .\scripts\import_icons.ps1 -Name <name> -Exe <path-to-exe>
 ```
 
-脚本自动完成：7-Zip 提取 `.rsrc\ICON\*`（兼容无 `1033` 语言目录）→ 识别 PNG 帧与单图 ICO(DIB) 帧 → 选最大正方形帧 → IrfanView 生成 16/32/75/128 PNG → 组装多尺寸 `appicon.ico`。已用它为 winbox（9 个尺寸）、windterm、mobaxterm、deskflow 生成图标。
+脚本自动完成：7-Zip 提取 `.rsrc\ICON\*`（兼容无 `1033` 语言目录）→ 识别 PNG 帧与单图 ICO(DIB) 帧 → 选最大正方形帧 → IrfanView 生成 16/32/75/128 PNG → 组装多尺寸 `appicon.ico`。已用它为 winbox（9 个尺寸）、windterm、mobaxterm、deskflow、bitwarden 生成图标。
+
+**单文件便携 EXE 的图标**：像 Bitwarden 的 `bit-Bitwarden-Portable-*.exe` 是 NSIS 壳（7-Zip 需 `-tnsis` 才看得到内层），外壳没有可用 ICON 资源目录。做法是先用 `7z x -tnsis` 取出内层 `$PLUGINSDIR\app-64.7z`，再从该 7z 里提取真正的 `Bitwarden.exe`，把它喂给 `import_icons.ps1` 即可正常出图（4 个尺寸）。
 
 两个外部依赖都由脚本按需拉取，**不依赖本机安装的任何目录或盘符**；缓存放在 `downloads\`、解压产物放在 `src\tools\`，两者都不入库，换机器重跑即自动重建。
 
@@ -203,7 +206,7 @@ hook 是可选 PowerShell 脚本，声明 `param([hashtable]$Context)`；`$Conte
 
 ## 9. 验证状态
 
-安装包清单与完整 SHA256 见 README“当前状态”。已核对：7-Zip 可识别各包为 NSIS 安装包，含 launcher、appinfo、`App\`、`Other\`；各 launcher 的 `[DirectoriesMove]` / `[FilesMove]` 正确；`check.ps1` 六个应用均为最新；Deskflow 默认 conf 经 `App\DefaultData\DeskflowSettings\` 入包，用户实测卸载旧版、清 `Data\` 后重装启动正常。
+安装包清单与完整 SHA256 见 README“当前状态”。已核对：7-Zip 可识别各包为 NSIS 安装包，含 launcher、appinfo、`App\`、`Other\`；各 launcher 的 `[DirectoriesMove]` / `[FilesMove]` 正确；`check.ps1` 全部应用均为最新；Deskflow 默认 conf 经 `App\DefaultData\DeskflowSettings\` 入包，用户实测卸载旧版、清 `Data\` 后重装启动正常。Bitwarden 已核对：`check.ps1` 经 `TagPrefix: desktop-v` 正确解析桌面版 2026.11.1（而非 `/latest` 的 web 版 2026.11.4）；`SingleFileExe` 把 258 MB portable EXE 原样放进 `App\Bitwarden\Bitwarden.exe`，launcher `[DirectoriesMove] bitwarden-appdata` 映射正确，包内无个人数据，`build.ps1` 全流程编译出 `.paf.exe`（4 分 22 秒）。
 
 尚未验证：
 
@@ -211,5 +214,6 @@ hook 是可选 PowerShell 脚本，声明 `param([hashtable]$Context)`；`$Conte
 - 一次真实“覆盖安装新版本并确认 `Data\` 保留”的升级循环；
 - WinBox APPDATA 重定向、以及 Deskflow 个人配置/配对记录/TLS 证书在 `Data\DeskflowSettings\` 的真实搬入搬回；
 - 不清 `Data\` 直接覆盖安装时 DefaultData 不会补种（按 4.5 的机制推断，需实机确认）。
+- Bitwarden 的 `.paf.exe` 安装后实机启动：`bitwarden-appdata` 在 `App\Bitwarden\` 与 `Data\` 间搬移、单文件 EXE 正常自解压运行、无个人数据随包分发。
 
 MobaXterm 从本地 26.4 自动检测到上游 26.7 并打包，证明 `UrlHtml` + `DownloadUrlRegex` 链路可用；Deskflow 验证了 `SeedDataFiles` 与 `{Name, Target}` 的闭环（真实报错 → 查 Launcher/安装器源码 → 修复重建 → 重装验证）。

@@ -210,12 +210,22 @@ function Invoke-Download {
 }
 
 function Get-GitHubLatestRelease {
-    param([string]$Owner, [string]$Repo)
+    param([string]$Owner, [string]$Repo, [string]$TagPrefix)
+    $headers = @{ 'User-Agent' = 'portable-apps-packager' }
+    if ($TagPrefix) {
+        # Monorepos (e.g. bitwarden/clients) publish several components under
+        # distinct tag prefixes; /latest may point at a different component.
+        # List releases and pick the newest one whose tag starts with the prefix.
+        $url = "https://api.github.com/repos/$Owner/$Repo/releases?per_page=100"
+        Write-Log "Querying GitHub API: $url (tag prefix '$TagPrefix')"
+        $releases = Invoke-RestMethod -Uri $url -Headers $headers -TimeoutSec 60
+        $release = $releases | Where-Object { $_.tag_name -like "$TagPrefix*" -and -not $_.draft -and -not $_.prerelease } | Select-Object -First 1
+        if (-not $release) { throw "No GitHub release in $Owner/$Repo with tag prefix '$TagPrefix'" }
+        return $release
+    }
     $url = "https://api.github.com/repos/$Owner/$Repo/releases/latest"
     Write-Log "Querying GitHub API: $url"
-    $headers = @{ 'User-Agent' = 'portable-apps-packager' }
-    $release = Invoke-RestMethod -Uri $url -Headers $headers -TimeoutSec 60
-    return $release
+    return Invoke-RestMethod -Uri $url -Headers $headers -TimeoutSec 60
 }
 
 # Fetch a web page as text. PowerShell 5.1 Invoke-WebRequest may return a byte[]

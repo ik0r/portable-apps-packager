@@ -36,7 +36,7 @@ function Resolve-LatestVersion {
     param([object]$Config)
     $vs = $Config.VersionSource
     if ($vs.Type -eq 'GitHub') {
-        $release = Get-GitHubLatestRelease -Owner $vs.Owner -Repo $vs.Repo
+        $release = Get-GitHubLatestRelease -Owner $vs.Owner -Repo $vs.Repo -TagPrefix $vs.TagPrefix
         $version = Get-SemVer $release.tag_name
         $asset = $release.assets | Where-Object { $_.name -like ($vs.AssetPattern -replace '\{version\}', $version) } | Select-Object -First 1
         if (-not $asset) { throw "Asset not found in $($vs.Owner)/$($vs.Repo) release $($release.tag_name) matching $($vs.AssetPattern)" }
@@ -369,9 +369,20 @@ foreach ($appDir in $appDirs) {
         }
         Write-Log "Verifying SHA256: $dl"
         Write-Log ("SHA256 = " + (Get-FileHashSHA256 $dl))
-        $extractDir = Join-Path $stageRoot '_extract'
-        Expand-Archive7z -Archive $dl -Destination $extractDir
-        $appRoot = Get-ArchiveRoot -ExtractDir $extractDir -Config $Config -MainExe $Config.MainExe
+        if ($Config.SingleFileExe) {
+            # Some apps (e.g. Bitwarden Desktop) ship a single self-contained
+            # portable EXE rather than an extractable archive. Stage it in a
+            # plain directory under the stable MainExe name so the rest of the
+            # pipeline (robocopy, launcher, installer) works unchanged.
+            $extractDir = Join-Path $stageRoot '_single'
+            New-Item -ItemType Directory -Path $extractDir -Force | Out-Null
+            Copy-Item -LiteralPath $dl -Destination (Join-Path $extractDir $Config.MainExe) -Force
+            $appRoot = $extractDir
+        } else {
+            $extractDir = Join-Path $stageRoot '_extract'
+            Expand-Archive7z -Archive $dl -Destination $extractDir
+            $appRoot = Get-ArchiveRoot -ExtractDir $extractDir -Config $Config -MainExe $Config.MainExe
+        }
     }
 
     # copy app files into PAF App/<AppDirName> using robocopy (handles long paths/locked caches)

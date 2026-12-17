@@ -1,0 +1,38 @@
+{
+  "Id": "BitwardenPortable",
+  "Name": "Bitwarden Portable",
+  "Publisher": "Bitwarden Inc.",
+  "Homepage": "https://bitwarden.com/",
+  "Category": "Security",
+  "Description": "Free, open-source password manager with encrypted vault sync",
+  "Language": "Multilingual",
+  "License": { "Shareable": true, "OpenSource": true, "Freeware": true, "CommercialUse": true },
+
+  "VersionSource": {
+    "Type": "GitHub",
+    "Owner": "bitwarden",
+    "Repo": "clients",
+    "TagPrefix": "desktop-v",
+    "AssetPattern": "bit-Bitwarden-Portable-{version}.exe"
+  },
+
+  "InstalledVersion": "2026.11.1",
+  "CurrentDownloadUrl": "https://github.com/bitwarden/clients/releases/download/desktop-v2026.11.1/bit-Bitwarden-Portable-2026.11.1.exe",
+
+  "AppDirName": "Bitwarden",
+  "MainExe": "Bitwarden.exe",
+  "SingleFileExe": true,
+  "DataDirectories": ["bitwarden-appdata"],
+  "DataFiles": [],
+  "ArchiveRoot": "auto",
+  "PackageVersionOverride": null,
+
+  "_notes": [
+    "Bitwarden Desktop's official 'portable' build is a single self-contained Electron EXE (bit-Bitwarden-Portable-<version>.exe), NOT an extractable zip. 7-Zip sees it as a plain PE and cannot unpack a file tree. SingleFileExe=true makes build.ps1 stage that EXE directly in App\\Bitwarden\\ under the stable MainExe name (Bitwarden.exe), so the normal robocopy/launcher/installer pipeline works unchanged.",
+    "Desktop releases live under the tag prefix 'desktop-v' in the monorepo bitwarden/clients; /releases/latest points at the WEB release (web-v*). TagPrefix='desktop-v' makes the GitHub version source pick the newest desktop release instead. AssetPattern matches 'bit-Bitwarden-Portable-{version}.exe'.",
+    "The portable edition stores ALL of its userData (vault cache data.json, Local State, Preferences, TLS/server config, etc.) in a folder named 'bitwarden-appdata' NEXT TO the EXE (Bitwarden's official docs: Portable -> .\\bitwarden-appdata; also confirmable from Scoop's persist='bitwarden-appdata'). DataDirectories=['bitwarden-appdata'] makes the launcher DirectoriesMove it between PAF Data\\bitwarden-appdata and App\\Bitwarden\\bitwarden-appdata, so it stays portable. 'bitwarden-appdata' is not a launcher-reserved key, so no {Name,Target} remap is needed.",
+    "Do NOT set BITWARDEN_APPDATA_DIR in the launcher: the app detects the portable layout from the EXE location on its own. Overriding it to an absolute path would break portability. The PAF Data mapping handles relocation.",
+    "The local S:\\PortableApps\\ThirdPartyApps\\Bitwarden\\bitwarden-appdata holds REAL personal data (vault cache, self-hosted server URL, TLS material). It is NEVER bundled: the build downloads a clean EXE from GitHub and excludes bitwarden-appdata from App\\ via DataDirectories.",
+    "Version numbers are CalVer (2026.11.1). ConvertTo-PackageVersion pads to 4 parts -> 2026.11.1.0, which is a valid PAF PackageVersion."
+  ]
+}

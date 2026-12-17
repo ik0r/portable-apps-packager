@@ -2,10 +2,11 @@
 
 把绿色版软件自动打包成 **PortableApps.com Format** 的 `.paf.exe`：查询版本、下载校验、解压、组装 PAF、调用官方 `makensis.exe` 编译。安装由用户自行完成；官方更新器只查自己的中央数据库，第三方 AppId 不会被更新，因此升级走本仓库的 `check.ps1` + `build.ps1` + 手动安装。
 
-## 当前状态（2026-12-16）
+## 当前状态（2026-12-17）
 
 | 应用 | 版本 | 安装包 | SHA256 |
 |---|---:|---|---|
+| Bitwarden Portable | 2026.11.1 | `output\BitwardenPortable_2026.11.1.paf.exe` | `4d5f27eecfdc4acc66400c686e60d6e49e2606addeab20b68abbbfcb0dd8bb17` |
 | Deskflow Portable | 1.27.0 | `output\DeskflowPortable_1.27.0.paf.exe` | `109c9b58032c50ade0d994cb2fbad1d865dbf7c472c45e8f6cac32102584015d` |
 | Netcatty Portable | 1.2.3 | `output\NetcattyPortable_1.2.3.paf.exe` | `a509bf47f99260dadf00240dd0bdec66cf4523aadf02765c29b584fbf627845d` |
 | Termark Portable | 1.10.0 | `output\TermarkPortable_1.10.0.paf.exe` | `f420f2519861b0b47360d974ac4203595c8819378ce8e2e8f0832880e19a9bda` |
@@ -43,7 +44,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 
 | 配置字段 | 用途 | 例子 |
 |---|---|---|
-| `DataDirectories` | 软件目录内需持久化的目录 | Netcatty/Termark 的 `data`、WindTerm 的 `.wind`、Deskflow 的 `settings` |
+| `DataDirectories` | 软件目录内需持久化的目录 | Netcatty/Termark 的 `data`、WindTerm 的 `.wind`、Deskflow 的 `settings`、Bitwarden 的 `bitwarden-appdata` |
 | `ExternalDataDirectories` | 写在 APPDATA 等系统目录的数据 | WinBox 的 `%APPDATA%\MikroTik\WinBox` |
 | `DataFiles` | 应用根目录的单个配置/会话文件 | MobaXterm 的 `MobaXterm.ini`、`MobaXterm backup.zip` |
 | `SeedDataFiles` | 需在 `Data\` 里预置的初始文件 | Deskflow 的 `settings\Deskflow.conf` |
@@ -66,7 +67,7 @@ PortableApps 菜单读取 `App\AppInfo\appicon.ico` 和 `appicon_16/32/75/128.pn
 portable-apps-packager/
   apps/
     _template/           config.json + icons/ hooks/ resources/
-    deskflow/  netcatty/  termark/  winbox/  windterm/  mobaxterm/
+    bitwarden/  deskflow/  netcatty/  termark/  winbox/  windterm/  mobaxterm/
       config.json        版本源、exe 名、数据映射等配置
       icons/             真实图标 appicon.ico / PNG（可选，缺失回退模板）
       resources/         构建时覆盖进 App\<AppDirName>\ 的文件（可选）
@@ -90,8 +91,8 @@ hook 可选，声明 `param([hashtable]$Context)`；`$Context` 含 `Name`、`Con
 ## 新增软件
 
 1. 复制 `apps\_template\` 为 `apps\<name>\`，填 `config.json` 的 `Id`、`Name`、`AppDirName`、`MainExe`。
-2. 选 `VersionSource`：`GitHub`（`Owner`/`Repo`/`AssetPattern`）、`UrlYaml`（`latest.yml` 版本 + 下载模板）、`UrlHtml`（HTML 正则抓版本/链接）、`Manual`（配 `-NoUpdateCheck`）。字段细节看 `apps\_template\config.json`。
-3. 按数据位置配置 `DataDirectories` / `ExternalDataDirectories` / `DataFiles` / `SeedDataFiles`；主 EXE 带版本号时用 `MainExePattern` + `LauncherExe` 归一化（以官方 zip 内文件名为准）。
+2. 选 `VersionSource`：`GitHub`（`Owner`/`Repo`/`AssetPattern`；monorepo 多组件发布时加 `TagPrefix` 按 tag 前缀选组件，如 Bitwarden 桌面版用 `desktop-v`，避免 `/latest` 误指向 web 版）、`UrlYaml`（`latest.yml` 版本 + 下载模板）、`UrlHtml`（HTML 正则抓版本/链接）、`Manual`（配 `-NoUpdateCheck`）。字段细节看 `apps\_template\config.json`。
+3. 按数据位置配置 `DataDirectories` / `ExternalDataDirectories` / `DataFiles` / `SeedDataFiles`；主 EXE 带版本号时用 `MainExePattern` + `LauncherExe` 归一化（以官方 zip 内文件名为准）。若上游只提供**单文件便携 EXE**（不可解压，如 Bitwarden），设 `SingleFileExe: true`，构建时把该 EXE 原样放进 `App\<AppDir>\` 并以 `MainExe` 命名；其数据目录通常写在 EXE 同级，配到 `DataDirectories` 即可持久化。
 4. 运行 `scripts\import_icons.ps1 -Name <name> -Exe <exe>` 生成图标；如需补丁/自定义步骤，放 `resources\` 或 `hooks\`。
 5. 跑 `scripts\check.ps1` 和 `scripts\build.ps1 -App <name>`；用 `-DryRun` 先确认版本与 URL。
 6. 安装成功后把新版本写回 `config.json` 的 `InstalledVersion`，否则 `check.ps1` 仍报旧版本。

@@ -17,7 +17,7 @@ function Get-Latest {
     param([object]$Config)
     $vs = $Config.VersionSource
     if ($vs.Type -eq 'GitHub') {
-        $r = Get-GitHubLatestRelease -Owner $vs.Owner -Repo $vs.Repo
+        $r = Get-GitHubLatestRelease -Owner $vs.Owner -Repo $vs.Repo -TagPrefix $vs.TagPrefix
         return @{ Version = (Get-SemVer $r.tag_name); Date = $r.published_at }
     }
     if ($vs.Type -eq 'UrlYaml') {
