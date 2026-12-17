@@ -110,6 +110,34 @@ function Get-ArchiveRoot {
     throw "Could not locate main exe ($MainExe) inside extracted archive at $ExtractDir"
 }
 
+# Download extra files (e.g. official language packs) and place them into the
+# staged App dir. Unlike resources\, these come from a URL at build time instead
+# of being checked into the repo. Optional Sha256 makes the download immutable;
+# optional CacheByVersion prefixes the cache filename with the app version for
+# fixed URLs whose content is updated in place.
+function Copy-BundledFiles {
+    param([object]$Config, [string]$Version, [string]$TargetAppDir, [object]$Tools)
+    if (-not $Config.BundledFiles) { return }
+    foreach ($bf in $Config.BundledFiles) {
+        $url = [string]$bf.Url
+        $destRel = [string]$bf.Destination
+        if (-not $url -or -not $destRel) { throw "BundledFiles entry needs Url and Destination" }
+        $leaf = Split-Path $url -Leaf
+        $cacheName = if ($bf.CacheByVersion) { "$Version-$leaf" } else { $leaf }
+        $cachePath = Join-Path $Tools.DownloadsDir $cacheName
+        if ($bf.Sha256) {
+            Get-VerifiedDownload -Url $url -Destination $cachePath -Sha256 $bf.Sha256 | Out-Null
+        } else {
+            Invoke-Download -Url $url -Destination $cachePath | Out-Null
+        }
+        $dst = Join-Path $TargetAppDir $destRel
+        $parent = Split-Path $dst -Parent
+        if ($parent -and -not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
+        Copy-Item -LiteralPath $cachePath -Destination $dst -Force
+        Write-Log "Bundled $destRel from $url"
+    }
+}
+
 function New-AppInfoIni {
     param([object]$Config, [string]$Version)
     $pv = if ($Config.PackageVersionOverride) { $Config.PackageVersionOverride } else { ConvertTo-PackageVersion $Version }
@@ -153,6 +181,16 @@ function New-LauncherIni {
     [void]$sb.AppendLine("ProgramExecutable=$appdir\$exe")
     [void]$sb.AppendLine('DirectoryMoveOK=yes')
     [void]$sb.AppendLine('SupportsUNC=yes')
+    if ($Config.RunAsAdmin) {
+        # force = quit if elevation is denied; try = continue with reduced features.
+        # compile-force sets the NSIS manifest instead of self-elevating; only
+        # needed when environment variables break under force.
+        $valid = @('force', 'try', 'compile-force')
+        if ($valid -notcontains $Config.RunAsAdmin) {
+            throw "RunAsAdmin must be one of: $($valid -join ', ')"
+        }
+        [void]$sb.AppendLine("RunAsAdmin=$($Config.RunAsAdmin)")
+    }
     [void]$sb.AppendLine()
     [void]$sb.AppendLine('[Activate]')
     [void]$sb.AppendLine('Registry=false')
@@ -504,6 +542,9 @@ foreach ($appDir in $appDirs) {
             if ($LASTEXITCODE -ge 8) { throw "robocopy resources failed with exit $LASTEXITCODE" }
         }
     }
+    # BundledFiles: fetch official extra files from the network into App\.
+    # Runs after resources\ so a configured URL always wins over a checked-in copy.
+    Copy-BundledFiles -Config $Config -Version $version -TargetAppDir $targetAppDir -Tools $tools
 
     # pre-package hook: app files are staged, metadata not yet written. Can patch
     # files or tweak $Context.Config (a PSCustomObject is a reference type, so edits

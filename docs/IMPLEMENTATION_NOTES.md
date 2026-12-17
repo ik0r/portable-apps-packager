@@ -161,9 +161,11 @@ ${EndIf}
 - [ ] 按数据位置选 `DataDirectories` / `ExternalDataDirectories` / `DataFiles` / `SeedDataFiles`；数据目录叫 `settings` 时用 `{Name, Target}` 改键。
 - [ ] 需预置初始文件时放 `App\DefaultData\<Data键>\`（种子用 `SeedDataFiles` 或 `resources\`），不能放 `PAF\Data\`。
 - [ ] 图标放进 `apps\<name>\icons\`；补丁放 `resources\`，自定义步骤放 `hooks\`。
+- [ ] 官方包外单独提供的语言包/插件用 `BundledFiles` 从 URL 下载，不复制本机文件进仓库。
+- [ ] 需要驱动/服务/HKLM 权限的程序设 `RunAsAdmin: force`；直接点击会弹 UAC，取消则退出，无法静默提权。
 - [ ] 构建后检查 `appinfo.ini`、`Launcher\<AppId>.ini`、`installer.ini`，重点看 `[DirectoriesMove]` 与 `ProgramExecutable`；安装后更新 `InstalledVersion`。
 
-当前已配置：deskflow、netcatty、termark、winbox、windterm、mobaxterm。
+当前已配置：bitwarden、coretemp、deskflow、mobaxterm、netcatty、termark、winbox、windterm。
 
 ## 7. 应用图标生成
 
@@ -206,9 +208,11 @@ hook 是可选 PowerShell 脚本，声明 `param([hashtable]$Context)`；`$Conte
 
 `resources\` 下的文件在 metadata 写入前用 robocopy 原样覆盖进 `App\<AppDirName>\`（`.gitkeep` 自动排除）。适合放默认配置、补丁 DLL、缺失的附加文件；比 hook 简单，优先考虑。
 
+需要随包附带但**不应进仓库**的官方附加文件（如 Core Temp 官网单独提供的语言包），用 `BundledFiles`：`Url` 是下载地址，`Destination` 是 `App\<AppDirName>\` 内相对路径，`Sha256` 可选（校验缓存，不符则重下；上游改文件时更新哈希），`CacheByVersion` 可选（固定 URL 内容原地更新时给缓存名加版本前缀）。构建时下载到 `downloads\` 并复制到目标位置，执行顺序在 `resources\` 之后，因此同名文件以官网下载为准。
+
 ## 9. 验证状态
 
-安装包清单与完整 SHA256 见 README“当前状态”。已核对：7-Zip 可识别各包为 NSIS 安装包，含 launcher、appinfo、`App\`、`Other\`；各 launcher 的 `[DirectoriesMove]` / `[FilesMove]` 正确；`check.ps1` 全部应用均为最新（Termark 报上游 1.10.1 有更新，属既有情况）；Deskflow 默认 conf 经 `App\DefaultData\DeskflowSettings\` 入包，用户实测卸载旧版、清 `Data\` 后重装启动正常。Bitwarden 已核对：`check.ps1` 经 `TagPrefix: desktop-v` 正确解析桌面版 2026.11.1（而非 `/latest` 的 web 版 2026.11.4）；`SingleFileExe` 把 258 MB portable EXE 原样放进 `App\Bitwarden\Bitwarden.exe`，launcher `[DirectoriesMove] bitwarden-appdata` 映射正确，包内无个人数据，`build.ps1` 全流程编译出 `.paf.exe`（4 分 22 秒）。Core Temp 已核对：`check.ps1` 经 `VersionRegex: "Core Temp ([0-9.]+):"` 解析出 1.21；`CacheDownloadByVersion` 使缓存文件命名为 `1.21-CoreTemp64.zip`（固定 URL 原地更新场景）；launcher `[FilesMove] CoreTemp.ini` 与 installer `[FilesToPreserve]` 映射正确，App 内只有官方 5 个文件、无个人 ini，`build.ps1` 编译出约 956 KB 的 `.paf.exe`。
+安装包清单与完整 SHA256 见 README“当前状态”。已核对：7-Zip 可识别各包为 NSIS 安装包，含 launcher、appinfo、`App\`、`Other\`；各 launcher 的 `[DirectoriesMove]` / `[FilesMove]` 正确；`check.ps1` 全部应用均为最新（Termark 报上游 1.10.1 有更新，属既有情况）；Deskflow 默认 conf 经 `App\DefaultData\DeskflowSettings\` 入包，用户实测卸载旧版、清 `Data\` 后重装启动正常。Bitwarden 已核对：`check.ps1` 经 `TagPrefix: desktop-v` 正确解析桌面版 2026.11.1（而非 `/latest` 的 web 版 2026.11.4）；`SingleFileExe` 把 258 MB portable EXE 原样放进 `App\Bitwarden\Bitwarden.exe`，launcher `[DirectoriesMove] bitwarden-appdata` 映射正确，包内无个人数据，`build.ps1` 全流程编译出 `.paf.exe`（4 分 22 秒）。Core Temp 已核对：`check.ps1` 经 `VersionRegex: "Core Temp ([0-9.]+):"` 解析出 1.21；`CacheDownloadByVersion` 使缓存文件命名为 `1.21-CoreTemp64.zip`（固定 URL 原地更新场景）；launcher `[FilesMove] CoreTemp.ini` 与 installer `[FilesToPreserve]` 映射正确，launcher 还写入 `RunAsAdmin=force` 让直接点击也触发 UAC 提权；App 内只有官方 5 个文件、`BundledFiles` 从官网下载的 `Languages\zh-CN.lng` 且无个人 ini，`build.ps1` 编译出 982890 字节的 `.paf.exe`。
 
 尚未验证：
 
@@ -217,6 +221,15 @@ hook 是可选 PowerShell 脚本，声明 `param([hashtable]$Context)`；`$Conte
 - WinBox APPDATA 重定向、以及 Deskflow 个人配置/配对记录/TLS 证书在 `Data\DeskflowSettings\` 的真实搬入搬回；
 - 不清 `Data\` 直接覆盖安装时 DefaultData 不会补种（按 4.5 的机制推断，需实机确认）。
 - Bitwarden 的 `.paf.exe` 安装后实机启动：`bitwarden-appdata` 在 `App\Bitwarden\` 与 `Data\` 间搬移、单文件 EXE 正常自解压运行、无个人数据随包分发。
-- Core Temp 的 `.paf.exe` 安装后实机启动：`CoreTemp.ini` 在 `App\CoreTemp\` 与 `Data\` 间搬移、驱动加载（可能需要提权）正常；以及一次真实升级循环验证固定 URL 源能靠 `CacheDownloadByVersion` 拿到新版文件。
+- Core Temp 的 `.paf.exe` 安装后实机启动：直接点击经 `RunAsAdmin=force` 的 UAC 提示后驱动加载正常、`CoreTemp.ini` 在 `App\CoreTemp\` 与 `Data\` 间搬移、中文语言文件生效；以及一次真实升级循环验证固定 URL 源能靠 `CacheDownloadByVersion` 拿到新版文件。
 
 MobaXterm 从本地 26.4 自动检测到上游 26.7 并打包，证明 `UrlHtml` + `DownloadUrlRegex` 链路可用；Deskflow 验证了 `SeedDataFiles` 与 `{Name, Target}` 的闭环（真实报错 → 查 Launcher/安装器源码 → 修复重建 → 重装验证）。Core Temp 补上了 `UrlHtml` + `DownloadUrlTemplate` + `CacheDownloadByVersion` 这条"固定 URL、内容原地更新"的链路。
+
+## 10. 管理员权限需求评估（2026-12-17）
+
+| 应用 | 结论 | 依据 |
+|---|---|---|
+| Core Temp | `RunAsAdmin=force` | 读取 CPU DTS 需要加载内核驱动；非提权直接点击会失败。 |
+| Deskflow | 不设置 | Windows daemon 是以 SYSTEM 运行的服务，只有 MSI 安装版提供；portable 包没有 daemon，种子 `Deskflow.conf` 会让 GUI 主动禁用 service mode。给 GUI 提权既不能替代该服务，也无法在 UAC/登录界面控制客户端。 |
+| MobaXterm | 不设置 | 官方明确 portable 单 EXE 不需要安装或管理员权限。 |
+| Bitwarden / Netcatty / Termark / WindTerm / WinBox | 不设置 | 均为用户态客户端，数据写在 `App\`、`Data\` 或 `%APPDATA%`，不加载驱动/服务、不写 HKLM。WinBox 的设备发现是普通网络访问，不需提权。 |

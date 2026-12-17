@@ -24,10 +24,10 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 ## 构建阶段做了什么
 
 1. 按 `VersionSource` 确定版本（GitHub / UrlYaml / UrlHtml / Manual）。
-2. 下载到 `downloads\` 并复用缓存，打印 SHA256；同版本换文件需手动删缓存。
+2. 下载主程序包和 `BundledFiles` 到 `downloads\` 并复用缓存，打印 SHA256；同版本换文件需手动删缓存，配置了 `Sha256` 的附加文件会校验哈希。
 3. 用 7-Zip 解压到 `staging\<AppId>_<时间戳>\_extract`，`ArchiveRoot=auto` 时按 `MainExe` 定位程序根目录。
-4. `robocopy` 复制程序文件，排除 `DataDirectories` 和构建中间产物，显式复制顶层隐藏文件；`resources\` 覆盖、`hooks\pre-build.ps1` 可在此时改写版本/URL。
-5. 写 `appinfo.ini`、`Launcher\<AppId>.ini`、`installer.ini`，复制图标与 `help.html`；`hooks\pre-package.ps1` 在 metadata 写入前执行。
+4. `robocopy` 复制程序文件，排除 `DataDirectories` 和构建中间产物，显式复制顶层隐藏文件；`resources\` 覆盖后，`BundledFiles` 从 URL 下载覆盖进 `App\<AppDir>\`；`hooks\pre-build.ps1` 可在此时改写版本/URL。
+5. 写 `appinfo.ini`、`Launcher\<AppId>.ini`（含可选 `RunAsAdmin`）、`installer.ini`，复制图标与 `help.html`；`hooks\pre-package.ps1` 在 metadata 写入前执行。
 6. 调官方 `makensis.exe` 编译 launcher/installer，产出 `output\<AppId>_<版本>.paf.exe`；`hooks\post-package.ps1` 在打包后执行。
 
 ## 检查更新

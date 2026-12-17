@@ -21,8 +21,17 @@
 
   "AppDirName": "CoreTemp",
   "MainExe": "Core Temp.exe",
+  "RunAsAdmin": "force",
   "DataDirectories": [],
   "DataFiles": ["CoreTemp.ini"],
+  "BundledFiles": [
+    {
+      "Url": "https://www.alcpu.com/CoreTemp/languages/zh-CN.lng",
+      "Destination": "Languages\\zh-CN.lng",
+      "Sha256": "41865ffb1b47fa6b6745390f66fd0f4e9c35f7ab3f4cc6df1a14aaeba76da987",
+      "CacheByVersion": true
+    }
+  ],
   "ArchiveRoot": "auto",
   "PackageVersionOverride": null,
 
@@ -30,7 +39,8 @@
     "Official 'standalone' download is a fixed URL (CoreTemp64.zip) that the publisher overwrites in place on each release; there is no version in the URL or filename. CacheDownloadByVersion=true prefixes the cached download with the version so an upstream upgrade refetches instead of reusing a stale cached zip.",
     "Version is read from the page text 'Core Temp 1.21:' via VersionRegex; Get-SemVer extracts the numeric part.",
     "The standalone zip has no subfolder and no ini: Core Temp.exe sits at the root and CoreTemp.ini is generated at runtime next to the exe. DataFiles moves that single file between App\\CoreTemp and Data\\ on launch/exit (same pattern as MobaXterm.ini). No SeedDataFiles needed.",
-    "Core Temp loads a kernel driver to read CPU DTS sensors; the standalone build is green and writes no install-time state. It may require elevation to attach the driver at runtime - this is a runtime behavior, not a packaging concern.",
+    "The official zip has no Languages folder; BundledFiles downloads zh-CN.lng from the Language packs section of the official Core Temp page at build time and places it at App\\CoreTemp\\Languages\\zh-CN.lng. No language file is checked into the repo. The runtime CoreTemp.ini is user data and is deliberately not packaged.",
+    "Core Temp loads a kernel driver to read CPU DTS sensors; without elevation a direct click can fail while the PortableApps menu's 'Run as administrator' works. RunAsAdmin=force makes the launcher self-elevate (UAC prompt) on every direct launch; cancelling the prompt aborts startup.",
     "The 64-bit standalone (CoreTemp64.zip) is used; the 32-bit CoreTemp32.zip is ignored."
   ]
 }
