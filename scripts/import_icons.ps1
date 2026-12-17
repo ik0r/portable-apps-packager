@@ -126,7 +126,11 @@ $src = $largest.Path
 # Generate the PNG sizes PortableApps expects
 foreach ($sz in @(16, 32, 75, 128)) {
     $dst = Join-Path $out "appicon_$sz.png"
-    if ($sz -eq $largest.Width) {
+    # Only copy the raw frame byte-for-byte when it is already a real PNG. ICO/DIB
+    # frames (.rsrc\ICON\*.ico) are not PNGs even at a matching size; copying one
+    # would leave a .png file with an ICO header (seen with Hash 1.04's lone 32x32
+    # frame). Always let IrfanView convert non-PNG frames.
+    if ($sz -eq $largest.Width -and $largest.Png) {
         Copy-Item $largest.Path $dst -Force
     } else {
         & $iv $src "/resize=($sz,$sz)" "/convert=$dst" /silent | Out-Null
