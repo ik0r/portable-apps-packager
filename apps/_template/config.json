@@ -34,6 +34,8 @@
 
   "InstalledVersion": "1.0.0",
   "CurrentDownloadUrl": "",
+  "_CacheDownloadByVersionNote": "Optional: set true when the download URL and filename carry no version and the publisher overwrites the same file in place on each release (e.g. CoreTemp64.zip). Cached downloads are then named '<version>-<filename>' so an upgrade refetches instead of reusing stale bytes. Leave false for URLs that already embed the version.",
+  "CacheDownloadByVersion": false,
 
   "AppDirName": "MyApp",
   "MainExe": "MyApp.exe",

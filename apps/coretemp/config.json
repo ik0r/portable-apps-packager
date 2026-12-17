@@ -1,0 +1,36 @@
+{
+  "Id": "CoreTempPortable",
+  "Name": "Core Temp Portable",
+  "Publisher": "Arthur Liberman",
+  "Homepage": "https://www.alcpu.com/CoreTemp/",
+  "Category": "Utilities",
+  "Description": "Lightweight CPU temperature and sensor monitor",
+  "Language": "Multilingual",
+  "License": { "Shareable": true, "OpenSource": false, "Freeware": true, "CommercialUse": true },
+
+  "VersionSource": {
+    "Type": "UrlHtml",
+    "VersionUrl": "https://www.alcpu.com/CoreTemp/",
+    "VersionRegex": "Core Temp ([0-9.]+):",
+    "DownloadUrlTemplate": "https://www.alcpu.com/CoreTemp/CoreTemp64.zip"
+  },
+
+  "InstalledVersion": "1.21",
+  "CurrentDownloadUrl": "https://www.alcpu.com/CoreTemp/CoreTemp64.zip",
+  "CacheDownloadByVersion": true,
+
+  "AppDirName": "CoreTemp",
+  "MainExe": "Core Temp.exe",
+  "DataDirectories": [],
+  "DataFiles": ["CoreTemp.ini"],
+  "ArchiveRoot": "auto",
+  "PackageVersionOverride": null,
+
+  "_notes": [
+    "Official 'standalone' download is a fixed URL (CoreTemp64.zip) that the publisher overwrites in place on each release; there is no version in the URL or filename. CacheDownloadByVersion=true prefixes the cached download with the version so an upstream upgrade refetches instead of reusing a stale cached zip.",
+    "Version is read from the page text 'Core Temp 1.21:' via VersionRegex; Get-SemVer extracts the numeric part.",
+    "The standalone zip has no subfolder and no ini: Core Temp.exe sits at the root and CoreTemp.ini is generated at runtime next to the exe. DataFiles moves that single file between App\\CoreTemp and Data\\ on launch/exit (same pattern as MobaXterm.ini). No SeedDataFiles needed.",
+    "Core Temp loads a kernel driver to read CPU DTS sensors; the standalone build is green and writes no install-time state. It may require elevation to attach the driver at runtime - this is a runtime behavior, not a packaging concern.",
+    "The 64-bit standalone (CoreTemp64.zip) is used; the 32-bit CoreTemp32.zip is ignored."
+  ]
+}

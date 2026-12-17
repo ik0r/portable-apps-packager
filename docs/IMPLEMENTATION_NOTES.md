@@ -54,6 +54,8 @@
 
 `check.ps1` 对 UrlHtml 只做版本提取与比较，不解析下载地址。每次构建新版后必须把版本写回 `config.json` 的 `InstalledVersion`，否则 check 仍报旧版本。
 
+**固定 URL、内容原地更新的下载源**：有些发布方的下载 URL 和文件名都不带版本，每版直接覆盖同一个文件（Core Temp 的 `https://www.alcpu.com/CoreTemp/CoreTemp64.zip`）。`Invoke-Download` 按文件名缓存且应用下载不做哈希校验，直接沿用会让升级一直拿到旧缓存。设 `CacheDownloadByVersion: true` 后，缓存文件名加版本前缀（`1.21-CoreTemp64.zip`），版本一变即重新下载；对现有应用（URL 本身含版本）无影响。这类源的版本只能从页面正文抓（Core Temp 用 `VersionRegex: "Core Temp ([0-9.]+):"`），下载链接用 `DownloadUrlTemplate` 写死固定 URL。
+
 ## 4. data 目录关联机制
 
 ### 4.1 问题与联动
@@ -75,7 +77,7 @@
 
 - 软件目录内的数据目录 → `DataDirectories`。
 - APPDATA / LOCALAPPDATA 的数据 → `ExternalDataDirectories`，仍靠 `[DirectoriesMove]` 重定向；`Target` 处若已有本机数据，PAL 会自动备份并在退出时恢复。WinBox 官方没有 portable 模式，只能靠这层重定向，若某程序用系统 API 直接取 APPDATA 且重定向失效，则不适合 PAF 化。
-- 应用根目录的单个文件 → `DataFiles`，生成 `[FilesMove]` / `[FilesToPreserve]`。
+- 应用根目录的单个文件 → `DataFiles`，生成 `[FilesMove]` / `[FilesToPreserve]`。Core Temp 的 `CoreTemp.ini` 是典型：官方 zip 里**没有** ini，首次运行才在 exe 同级生成；构建时 App 里自然找不到该文件，脚本会报无害的 `DataFiles entry ... not found in App\` WARN 并跳过复制，Launcher 的 `[FilesMove]` 仍会让程序退出时把 ini 落到 `Data\`，下次启动再搬回——和 MobaXterm.ini 同一机制。
 - **数据目录名叫 `settings` 时**：`settings` 是 Launcher 保留键（`Data\settings\<AppId>Settings.ini`），不能用字符串形式，必须写 `DataDirectories: [{ "Name": "DeskflowSettings", "Target": "settings" }]`：`Name` 是 PAF `Data\` 键，`Target` 才是应用内目录名。否则启动即弹 `You can't [DirectoriesMove] settings`。
 - 主 EXE 名带版本号（MobaXterm `MobaXterm_Personal_26.7.exe`）时用 `MainExePattern` 通配定位 + `LauncherExe` 重命名成稳定名；WinBox 官方 exe 固定为 `WinBox.exe`，不需要此机制——**以官方 zip 内实际文件名为准**，本地改名不算。
 - **上游只给单文件便携 EXE**（不可解压成文件树）时设 `SingleFileExe: true`：构建跳过解压，把该 EXE 直接放进 `App\<AppDir>\` 并以 `MainExe` 命名，后续 robocopy/launcher/installer 流程不变。这类 EXE 的数据目录通常写在自身同级（Bitwarden 官方 portable 就是 `.\bitwarden-appdata`），把它配进 `DataDirectories` 即可让 Launcher 在 `App\` 与 `Data\` 间搬移，无需环境变量重定向。图标需从 EXE 内嵌的真实主程序提取（见第 7 节）。
@@ -206,7 +208,7 @@ hook 是可选 PowerShell 脚本，声明 `param([hashtable]$Context)`；`$Conte
 
 ## 9. 验证状态
 
-安装包清单与完整 SHA256 见 README“当前状态”。已核对：7-Zip 可识别各包为 NSIS 安装包，含 launcher、appinfo、`App\`、`Other\`；各 launcher 的 `[DirectoriesMove]` / `[FilesMove]` 正确；`check.ps1` 全部应用均为最新；Deskflow 默认 conf 经 `App\DefaultData\DeskflowSettings\` 入包，用户实测卸载旧版、清 `Data\` 后重装启动正常。Bitwarden 已核对：`check.ps1` 经 `TagPrefix: desktop-v` 正确解析桌面版 2026.11.1（而非 `/latest` 的 web 版 2026.11.4）；`SingleFileExe` 把 258 MB portable EXE 原样放进 `App\Bitwarden\Bitwarden.exe`，launcher `[DirectoriesMove] bitwarden-appdata` 映射正确，包内无个人数据，`build.ps1` 全流程编译出 `.paf.exe`（4 分 22 秒）。
+安装包清单与完整 SHA256 见 README“当前状态”。已核对：7-Zip 可识别各包为 NSIS 安装包，含 launcher、appinfo、`App\`、`Other\`；各 launcher 的 `[DirectoriesMove]` / `[FilesMove]` 正确；`check.ps1` 全部应用均为最新（Termark 报上游 1.10.1 有更新，属既有情况）；Deskflow 默认 conf 经 `App\DefaultData\DeskflowSettings\` 入包，用户实测卸载旧版、清 `Data\` 后重装启动正常。Bitwarden 已核对：`check.ps1` 经 `TagPrefix: desktop-v` 正确解析桌面版 2026.11.1（而非 `/latest` 的 web 版 2026.11.4）；`SingleFileExe` 把 258 MB portable EXE 原样放进 `App\Bitwarden\Bitwarden.exe`，launcher `[DirectoriesMove] bitwarden-appdata` 映射正确，包内无个人数据，`build.ps1` 全流程编译出 `.paf.exe`（4 分 22 秒）。Core Temp 已核对：`check.ps1` 经 `VersionRegex: "Core Temp ([0-9.]+):"` 解析出 1.21；`CacheDownloadByVersion` 使缓存文件命名为 `1.21-CoreTemp64.zip`（固定 URL 原地更新场景）；launcher `[FilesMove] CoreTemp.ini` 与 installer `[FilesToPreserve]` 映射正确，App 内只有官方 5 个文件、无个人 ini，`build.ps1` 编译出约 956 KB 的 `.paf.exe`。
 
 尚未验证：
 
@@ -215,5 +217,6 @@ hook 是可选 PowerShell 脚本，声明 `param([hashtable]$Context)`；`$Conte
 - WinBox APPDATA 重定向、以及 Deskflow 个人配置/配对记录/TLS 证书在 `Data\DeskflowSettings\` 的真实搬入搬回；
 - 不清 `Data\` 直接覆盖安装时 DefaultData 不会补种（按 4.5 的机制推断，需实机确认）。
 - Bitwarden 的 `.paf.exe` 安装后实机启动：`bitwarden-appdata` 在 `App\Bitwarden\` 与 `Data\` 间搬移、单文件 EXE 正常自解压运行、无个人数据随包分发。
+- Core Temp 的 `.paf.exe` 安装后实机启动：`CoreTemp.ini` 在 `App\CoreTemp\` 与 `Data\` 间搬移、驱动加载（可能需要提权）正常；以及一次真实升级循环验证固定 URL 源能靠 `CacheDownloadByVersion` 拿到新版文件。
 
-MobaXterm 从本地 26.4 自动检测到上游 26.7 并打包，证明 `UrlHtml` + `DownloadUrlRegex` 链路可用；Deskflow 验证了 `SeedDataFiles` 与 `{Name, Target}` 的闭环（真实报错 → 查 Launcher/安装器源码 → 修复重建 → 重装验证）。
+MobaXterm 从本地 26.4 自动检测到上游 26.7 并打包，证明 `UrlHtml` + `DownloadUrlRegex` 链路可用；Deskflow 验证了 `SeedDataFiles` 与 `{Name, Target}` 的闭环（真实报错 → 查 Launcher/安装器源码 → 修复重建 → 重装验证）。Core Temp 补上了 `UrlHtml` + `DownloadUrlTemplate` + `CacheDownloadByVersion` 这条"固定 URL、内容原地更新"的链路。

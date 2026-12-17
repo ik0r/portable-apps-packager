@@ -358,6 +358,12 @@ foreach ($appDir in $appDirs) {
         Write-Log "Using local copy: $appRoot"
     } else {
         $archiveName = Split-Path $url -Leaf
+        # Some publishers serve a fixed URL whose content changes in place on
+        # upgrade (e.g. Core Temp's CoreTemp64.zip). Cache such downloads under
+        # a version-qualified name so a new version never reuses stale bytes.
+        if ($Config.CacheDownloadByVersion) {
+            $archiveName = "$version-$archiveName"
+        }
         $dl = Join-Path $tools.DownloadsDir $archiveName
         try {
             Invoke-Download -Url $url -Destination $dl | Out-Null
