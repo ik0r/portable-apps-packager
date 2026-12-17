@@ -35,6 +35,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 .\scripts\build.ps1 -App netcatty -InstalledSource "D:\path\to\extracted\app"  # 用本地已解压拷贝打包（不下载，路径自定）
 .\scripts\build.ps1 -App <name> -NoUpdateCheck   # 版本源不可自动查询时
 .\scripts\build.ps1 -App all                     # 构建全部
+.\scripts\check.ps1 -RefreshHashes               # 构建后把新哈希回填到上表（离线）
+.\scripts\clean.ps1                              # 预览可清理的 staging 目录（dry-run）
+.\scripts\clean.ps1 -Keep 2 -Apply               # 确认后真正清理，每应用保留最新 2 个
 ```
 
 也可用 `build.bat check`、`build.bat <name> [-Force]`、`build.bat all`。

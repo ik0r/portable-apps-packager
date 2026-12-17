@@ -38,6 +38,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 
 输出 `App / Installed / Latest / Update / Released`，并写入 `logs\check-latest.json`。`check.ps1` 读的是 `config.json` 的 `InstalledVersion`——安装新版后必须把这个字段写回，否则仍报旧版本。`Manual` 源的 Latest 等于 Installed，永远显示 `no`。
 
+构建会改变时间戳，导致同一版本的 `.paf.exe` 哈希每次都不同。每次构建后跑一次 `.\scripts\check.ps1 -RefreshHashes`，自动把 `output\` 里所有包的 SHA256 回填到 README 状态表（纯离线，按 `output\...paf.exe` 文件名匹配行），不要再手抄哈希。
+
 ## 常见问题
 
 | 现象 | 原因 / 处理 |
@@ -52,6 +54,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 | NSIS 报超长路径 / 打不开 `.nativecodeanalysis.xml` | 已排除 `obj\`、`*.tlog`、`*.nativecodeanalysis.xml`、`*.lastbuildstate`；新软件如有类似文件继续补 `ExcludePaths` / `/XF` |
 | 找不到主 EXE / 升级后 launcher 失效 | 以官方 zip 内实际文件名为准设 `MainExePattern`；文件名带版本号的（MobaXterm）再设 `LauncherExe` 归一化 |
 | launcher 启动失败 | 检查 `Launcher\<AppId>.ini` 的 `ProgramExecutable`，相对 `App\`、单反斜杠，如 `Netcatty\Netcatty.exe` |
-| `staging\` 越来越多 / 上游同版本文件变化 | staging 因环境限制不做递归删除，确认成功后手动清理；同版本换文件则删 `downloads\` 对应 zip 后重建 |
+| `staging\` 越来越多 | 跑 `.\scripts\clean.ps1` 看 dry-run 报告（每个应用保留最新 2 个），确认后加 `-Apply` 删除；可用 `-App <id>` 限定。脚本只认 `<AppId>_<时间戳>` 构建目录，不碰其它内容 |
+| 上游同版本文件变化 | 删 `downloads\` 对应 zip 后重建 |
 
 更深的实现细节和决策记录见[实现说明与踩坑记录](IMPLEMENTATION_NOTES.md)。
