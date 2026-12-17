@@ -33,61 +33,6 @@ $tools = Get-ToolPaths
 New-Item -ItemType Directory -Path $tools.LogsDir -Force | Out-Null
 $script:LogFile = Join-Path $tools.LogsDir ('build-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
 
-function Resolve-LatestVersion {
-    param([object]$Config)
-    $vs = $Config.VersionSource
-    if ($vs.Type -eq 'GitHub') {
-        $release = Get-GitHubLatestRelease -Owner $vs.Owner -Repo $vs.Repo -TagPrefix $vs.TagPrefix
-        $version = Get-SemVer $release.tag_name
-        $asset = $release.assets | Where-Object { $_.name -like ($vs.AssetPattern -replace '\{version\}', $version) } | Select-Object -First 1
-        if (-not $asset) { throw "Asset not found in $($vs.Owner)/$($vs.Repo) release $($release.tag_name) matching $($vs.AssetPattern)" }
-        return @{ Version = $version; Url = $asset.browser_download_url; AssetName = $asset.name; ReleaseDate = $release.published_at; Hash = $null }
-    }
-    if ($vs.Type -eq 'UrlYaml') {
-        $url = $vs.VersionUrl
-        Write-Log "Fetching version from $url"
-        $text = Invoke-WebText -Uri $url
-        $m = [regex]::Match($text, $vs.VersionRegex)
-        if (-not $m.Success) { throw "Cannot match version regex in $url" }
-        $version = Get-SemVer $m.Groups[1].Value
-        $dl = $vs.DownloadUrlTemplate -replace '\{version\}', $version
-        $hash = $null
-        $hm = [regex]::Match($text, 'sha512:\s*([A-Za-z0-9+/=]+)')
-        if ($hm.Success) { $hash = $hm.Groups[1].Value }
-        return @{ Version = $version; Url = $dl; AssetName = [System.IO.Path]::GetFileName($dl); ReleaseDate = $null; Hash = $hash; Fallback = ($vs.FallbackUrlTemplate -replace '\{version\}', $version) }
-    }
-    if ($vs.Type -eq 'UrlHtml') {
-        # Generic HTML page: regex-extract the version, then build the download URL
-        # either from a template with {version} or by a second regex on the same page.
-        $url = $vs.VersionUrl
-        Write-Log "Fetching version from $url"
-        $text = Invoke-WebText -Uri $url
-        $m = [regex]::Match($text, $vs.VersionRegex)
-        if (-not $m.Success) { throw "Cannot match version regex in $url" }
-        $version = Get-SemVer $m.Groups[1].Value
-        if ($vs.DownloadUrlRegex) {
-            $dm = [regex]::Match($text, $vs.DownloadUrlRegex)
-            if (-not $dm.Success) { throw "Cannot match download URL regex in $url" }
-            $dl = $dm.Groups[1].Value
-            # allow {version} placeholder inside a captured URL
-            $dl = $dl -replace '\{version\}', $version
-        } elseif ($vs.DownloadUrlTemplate) {
-            $dl = $vs.DownloadUrlTemplate -replace '\{version\}', $version
-        } else {
-            throw "UrlHtml for $($Config.Id) needs DownloadUrlRegex or DownloadUrlTemplate"
-        }
-        if ($dl -match '^/') { $dl = ([uri]$url).GetLeftPart([uri]::Partial) + $dl }
-        return @{ Version = $version; Url = $dl; AssetName = [System.IO.Path]::GetFileName($dl); ReleaseDate = $null; Hash = $null; Fallback = $null }
-    }
-    if ($vs.Type -eq 'Manual') {
-        # Upstream is frozen: the version is authoritative in config and the
-        # binary lives in the repo (LocalSourceDir), so no network lookup.
-        if (-not $Config.InstalledVersion) { throw "Manual VersionSource needs InstalledVersion" }
-        return @{ Version = $Config.InstalledVersion; Url = $Config.CurrentDownloadUrl; AssetName = $null; ReleaseDate = $null; Hash = $null; Fallback = $null }
-    }
-    throw "Unknown VersionSource.Type: $($vs.Type)"
-}
-
 # Locate the main exe inside a directory. Supports a wildcard pattern
 # (MainExePattern) for apps whose exe filename embeds the version number.
 function Find-MainExe {
@@ -132,11 +77,7 @@ function Copy-BundledFiles {
         $leaf = Split-Path $url -Leaf
         $cacheName = if ($bf.CacheByVersion) { "$Version-$leaf" } else { $leaf }
         $cachePath = Join-Path $Tools.DownloadsDir $cacheName
-        if ($bf.Sha256) {
-            Get-VerifiedDownload -Url $url -Destination $cachePath -Sha256 $bf.Sha256 | Out-Null
-        } else {
-            Invoke-Download -Url $url -Destination $cachePath | Out-Null
-        }
+        Invoke-Download -Url $url -Destination $cachePath -Sha256 $bf.Sha256 | Out-Null
         $dst = Join-Path $TargetAppDir $destRel
         $parent = Split-Path $dst -Parent
         if ($parent -and -not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
@@ -210,14 +151,11 @@ function New-LauncherIni {
     [void]$sb.AppendLine()
     [void]$sb.AppendLine('[DirectoriesMove]')
     foreach ($d in $Config.DataDirectories) {
-        # Each entry is either a plain string (Data key == app dir name) or an object
-        # {Name, Target} when the two must differ. The latter is required when the app's
-        # own data folder is named "settings" -- a reserved Data key in the launcher
+        # Name = folder key inside PAF Data\; Target = where the app expects it at runtime.
+        # Read-AppConfig normalizes shorthand strings to {Name, Target}. A distinct Name is
+        # needed when the app folder is "settings" -- a reserved key in the launcher
         # (DirectoriesMove.nsh pops "You can't [DirectoriesMove] settings" on that key).
-        # Key = folder name inside PAF Data\; value = where the app expects it while running.
-        $dataKey = if ($d -is [string]) { $d } else { $d.Name }
-        $appTarget = if ($d -is [string]) { $d } else { $d.Target }
-        [void]$sb.AppendLine("$dataKey=%PAL:AppDir%\$appdir\$appTarget")
+        [void]$sb.AppendLine("$($d.Name)=%PAL:AppDir%\$appdir\$($d.Target)")
     }
     # External data dirs live outside the app folder while running (e.g. %APPDATA%).
     # Left side is the folder name in PAF Data\, right side is the runtime target.
@@ -243,9 +181,8 @@ function New-InstallerIni {
     [void]$sb.AppendLine('[DirectoriesToPreserve]')
     $i = 1
     foreach ($d in $Config.DataDirectories) {
-        # Preserve path is the app-side runtime folder (Target for {Name,Target} entries).
-        $appTarget = if ($d -is [string]) { $d } else { $d.Target }
-        [void]$sb.AppendLine("PreserveDirectory$i=App\$appdir\$appTarget")
+        # Preserve path is the app-side runtime folder (Target).
+        [void]$sb.AppendLine("PreserveDirectory$i=App\$appdir\$($d.Target)")
         $i++
     }
     if ($Config.DataFiles -and $Config.DataFiles.Count -gt 0) {
@@ -363,7 +300,7 @@ foreach ($appDir in $appDirs) {
         $info = @{ Fallback = $null }
         Write-Log "Using configured version $version (no update check)"
     } else {
-        $info = Resolve-LatestVersion -Config $Config
+        $info = Resolve-VersionSource -Config $Config
         $version = $info.Version
         $url = $info.Url
         Write-Log "Latest version: $version  URL: $url"
@@ -459,9 +396,8 @@ foreach ($appDir in $appDirs) {
     # and when building from an installed copy we must not bundle personal data.
     $xdDirs = @()
     foreach ($d in $Config.DataDirectories) {
-        # Exclude the app-side folder (Target for {Name,Target} entries) from App\.
-        $appTarget = if ($d -is [string]) { $d } else { $d.Target }
-        $xdDirs += "/XD"; $xdDirs += (Join-Path $appRoot $appTarget)
+        # Exclude the app-side folder (Target) from App\.
+        $xdDirs += "/XD"; $xdDirs += (Join-Path $appRoot $d.Target)
     }
     # Config-specific path exclusions (relative to appRoot). Used for deeply nested
     # read-only resource dirs whose full paths exceed what NSIS's File command can open.
@@ -494,8 +430,7 @@ foreach ($appDir in $appDirs) {
     # Ensure empty data directory stubs exist in PAF Data\ (the launcher's DirectoriesMove needs the key names).
     # For {Name,Target} entries the stub uses Name (the Data key), not the app-side Target.
     foreach ($d in $Config.DataDirectories) {
-        $dataKey = if ($d -is [string]) { $d } else { $d.Name }
-        $dataStub = Join-Path $pafDir "Data\$dataKey"
+        $dataStub = Join-Path $pafDir "Data\$($d.Name)"
         if (-not (Test-Path $dataStub)) { New-Item -ItemType Directory -Path $dataStub -Force | Out-Null }
     }
     # SeedDataFiles: copy selected default files from the upstream app root into
@@ -510,11 +445,11 @@ foreach ($appDir in $appDirs) {
     # App\DefaultData\ (which mirrors the Data\ layout).
     if ($Config.SeedDataFiles) {
         foreach ($sd in $Config.SeedDataFiles) {
-            # Plain string: source path relative to appRoot, and the same path under DefaultData\.
-            # {From, To}: From is relative to appRoot; To is relative to App\DefaultData\ (use when
+            # From is relative to appRoot; To is relative to App\DefaultData\ (use when
             # the Data key differs from the app folder, e.g. the reserved "settings" name).
-            $srcRel = if ($sd -is [string]) { $sd } else { $sd.From }
-            $dstRel = if ($sd -is [string]) { $sd } else { $sd.To }
+            # Read-AppConfig normalizes shorthand strings to {From, To}.
+            $srcRel = $sd.From
+            $dstRel = $sd.To
             $srcFile = Join-Path $appRoot $srcRel
             $dstFile = Join-Path $pafDir "App\DefaultData\$dstRel"
             $dstParent = Split-Path $dstFile -Parent

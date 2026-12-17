@@ -40,11 +40,89 @@ function Get-AppDirs {
 }
 
 # Read apps\<name>\config.json into a PSCustomObject.
+# Normalizes the polymorphic data-mapping fields here so the rest of the engine
+# only ever sees uniform objects:
+#   DataDirectories: string "x" -> {Name="x"; Target="x"}
+#   SeedDataFiles:   string "x" -> {From="x"; To="x"}
+# This keeps the shorthand syntax in config files without repeating the
+# string-vs-object branch at every consumer.
 function Read-AppConfig {
     param([string]$AppDir)
     $path = Join-Path $AppDir 'config.json'
     if (-not (Test-Path -LiteralPath $path)) { throw "Missing config: $path" }
-    return Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
+    $cfg = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($cfg.DataDirectories) {
+        $cfg.DataDirectories = @($cfg.DataDirectories | ForEach-Object {
+            if ($_ -is [string]) { [pscustomobject]@{ Name = $_; Target = $_ } } else { $_ }
+        })
+    }
+    if ($cfg.SeedDataFiles) {
+        $cfg.SeedDataFiles = @($cfg.SeedDataFiles | ForEach-Object {
+            if ($_ -is [string]) { [pscustomobject]@{ From = $_; To = $_ } } else { $_ }
+        })
+    }
+    return $cfg
+}
+
+# Resolve upstream version + download info for an app config. Single source of
+# truth shared by build.ps1 (needs Url/Asset/Fallback) and check.ps1 (needs only
+# Version/ReleaseDate). -VersionOnly skips asset/download matching so a broken
+# or changed download link cannot break a pure version check.
+function Resolve-VersionSource {
+    param([object]$Config, [switch]$VersionOnly)
+    $vs = $Config.VersionSource
+    if ($vs.Type -eq 'GitHub') {
+        $release = Get-GitHubLatestRelease -Owner $vs.Owner -Repo $vs.Repo -TagPrefix $vs.TagPrefix
+        $version = Get-SemVer $release.tag_name
+        $result = @{ Version = $version; ReleaseDate = $release.published_at; Url = $null; AssetName = $null; Fallback = $null }
+        if ($VersionOnly) { return $result }
+        $asset = $release.assets | Where-Object { $_.name -like ($vs.AssetPattern -replace '\{version\}', $version) } | Select-Object -First 1
+        if (-not $asset) { throw "Asset not found in $($vs.Owner)/$($vs.Repo) release $($release.tag_name) matching $($vs.AssetPattern)" }
+        $result.Url = $asset.browser_download_url
+        $result.AssetName = $asset.name
+        return $result
+    }
+    if ($vs.Type -eq 'UrlYaml' -or $vs.Type -eq 'UrlHtml') {
+        Write-Log "Fetching version from $($vs.VersionUrl)"
+        $text = Invoke-WebText -Uri $vs.VersionUrl
+        $m = [regex]::Match($text, $vs.VersionRegex)
+        if (-not $m.Success) { throw "Cannot match version regex in $($vs.VersionUrl)" }
+        $version = Get-SemVer $m.Groups[1].Value
+        $releaseDate = ''
+        if ($vs.Type -eq 'UrlYaml') {
+            $d = [regex]::Match($text, "releaseDate:\s*'([^']+)'")
+            if ($d.Success) { $releaseDate = $d.Groups[1].Value }
+        }
+        $result = @{ Version = $version; ReleaseDate = $releaseDate; Url = $null; AssetName = $null; Fallback = $null }
+        if ($VersionOnly) { return $result }
+        if ($vs.Type -eq 'UrlYaml') {
+            $dl = $vs.DownloadUrlTemplate -replace '\{version\}', $version
+            $result.Url = $dl
+            $result.AssetName = [System.IO.Path]::GetFileName($dl)
+            if ($vs.FallbackUrlTemplate) { $result.Fallback = $vs.FallbackUrlTemplate -replace '\{version\}', $version }
+        } else {
+            if ($vs.DownloadUrlRegex) {
+                $dm = [regex]::Match($text, $vs.DownloadUrlRegex)
+                if (-not $dm.Success) { throw "Cannot match download URL regex in $($vs.VersionUrl)" }
+                $dl = $dm.Groups[1].Value -replace '\{version\}', $version
+            } elseif ($vs.DownloadUrlTemplate) {
+                $dl = $vs.DownloadUrlTemplate -replace '\{version\}', $version
+            } else {
+                throw "UrlHtml for $($Config.Id) needs DownloadUrlRegex or DownloadUrlTemplate"
+            }
+            if ($dl -match '^/') { $dl = ([uri]$vs.VersionUrl).GetLeftPart([uri]::Partial) + $dl }
+            $result.Url = $dl
+            $result.AssetName = [System.IO.Path]::GetFileName($dl)
+        }
+        return $result
+    }
+    if ($vs.Type -eq 'Manual') {
+        # Upstream is frozen: the version is authoritative in config and the
+        # binary lives in the repo (LocalSourceDir), so no network lookup.
+        if (-not $Config.InstalledVersion) { throw "Manual VersionSource needs InstalledVersion" }
+        return @{ Version = $Config.InstalledVersion; ReleaseDate = ''; Url = $Config.CurrentDownloadUrl; AssetName = $null; Fallback = $null }
+    }
+    throw "Unknown VersionSource.Type: $($vs.Type)"
 }
 
 # Run an optional per-app hook: apps\<name>\hooks\<HookName>.ps1.
@@ -122,32 +200,6 @@ function Get-ToolPaths {
     }
 }
 
-# Download a tool package to Destination and verify its SHA256. A cached file
-# with a matching hash is reused; a mismatched cache is deleted and re-fetched.
-function Get-VerifiedDownload {
-    param([string]$Url, [string]$Destination, [string]$Sha256, [int]$TimeoutSec = 300)
-    if (Test-Path -LiteralPath $Destination) {
-        $h = Get-FileHashSHA256 $Destination
-        if ($h -eq $Sha256) { Write-Log "Using cached download: $Destination"; return $Destination }
-        Write-Log "Cached file hash mismatch, re-downloading: $Destination" 'WARN'
-        Remove-Item $Destination -Force
-    }
-    New-Item -ItemType Directory -Path (Split-Path $Destination -Parent) -Force | Out-Null
-    $tmp = "$Destination.part"
-    try {
-        Write-Log "Downloading: $Url"
-        curl.exe -fL --retry 3 --retry-delay 2 --max-time $TimeoutSec -o $tmp $Url
-        if ($LASTEXITCODE -ne 0) { throw "curl failed with exit $LASTEXITCODE" }
-        $h = (Get-FileHash -Path $tmp -Algorithm SHA256).Hash.ToLowerInvariant()
-        if ($h -ne $Sha256) { throw "SHA256 mismatch: got $h expected $Sha256 ($Url)" }
-        Move-Item $tmp $Destination -Force
-    } catch {
-        if (Test-Path $tmp) { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
-        throw
-    }
-    return $Destination
-}
-
 # Ensure full 7-Zip is available at $tools.SevenZip (src\tools\7zip\7z.exe).
 # The full console build is needed because 7za.exe from the "extra" package
 # lacks the NSIS and PE codecs used by bootstrap.ps1 and import_icons.ps1.
@@ -168,8 +220,8 @@ function Ensure-SevenZip {
 
     $boot = Join-Path $tools.DownloadsDir '7zr.exe'
     $pkg  = Join-Path $tools.DownloadsDir '7z2606-x64.exe'
-    Get-VerifiedDownload -Url $bootUrl -Destination $boot -Sha256 $bootSha | Out-Null
-    Get-VerifiedDownload -Url $pkgUrl  -Destination $pkg  -Sha256 $pkgSha  | Out-Null
+    Invoke-Download -Url $bootUrl -Destination $boot -Sha256 $bootSha -TimeoutSec 300 | Out-Null
+    Invoke-Download -Url $pkgUrl  -Destination $pkg  -Sha256 $pkgSha  -TimeoutSec 300 | Out-Null
 
     $dir = Split-Path -Parent $seven
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
@@ -189,11 +241,24 @@ function Expand-Archive7z {
     if ($LASTEXITCODE -ne 0) { throw "7-Zip failed to extract $Archive (exit $LASTEXITCODE)" }
 }
 
+# Download to Destination, reusing a valid cache. When -Sha256 is supplied the
+# cache is validated and a mismatch is deleted and re-fetched, and the freshly
+# downloaded bytes are verified before they are accepted. Without a hash the
+# cache is trusted as-is (app downloads, which upstream may update in place).
 function Invoke-Download {
-    param([string]$Url, [string]$Destination, [int]$TimeoutSec = 900)
-    if (Test-Path $Destination) {
-        Write-Log "Using cached download: $Destination"
-        return $Destination
+    param([string]$Url, [string]$Destination, [string]$Sha256, [int]$TimeoutSec = 900)
+    if (Test-Path -LiteralPath $Destination) {
+        if ($Sha256) {
+            if ((Get-FileHashSHA256 $Destination) -eq $Sha256) {
+                Write-Log "Using cached download: $Destination"
+                return $Destination
+            }
+            Write-Log "Cached file hash mismatch, re-downloading: $Destination" 'WARN'
+            Remove-Item $Destination -Force
+        } else {
+            Write-Log "Using cached download: $Destination"
+            return $Destination
+        }
     }
     New-Item -ItemType Directory -Path (Split-Path $Destination -Parent) -Force | Out-Null
     Write-Log "Downloading: $Url"
@@ -201,6 +266,10 @@ function Invoke-Download {
     try {
         curl.exe -fL --retry 3 --retry-delay 2 --max-time $TimeoutSec -o $tmp $Url
         if ($LASTEXITCODE -ne 0) { throw "curl failed with exit $LASTEXITCODE" }
+        if ($Sha256) {
+            $h = Get-FileHashSHA256 $tmp
+            if ($h -ne $Sha256) { throw "SHA256 mismatch: got $h expected $Sha256 ($Url)" }
+        }
         Move-Item $tmp $Destination -Force
     } catch {
         if (Test-Path $tmp) { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
