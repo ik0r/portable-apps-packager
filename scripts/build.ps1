@@ -284,196 +284,178 @@ function Build-Installer {
     return $dest
 }
 
-# ---- main ----
-$appDirs = Get-AppDirs -Name $App
+# ---- build stages -----------------------------------------------------------
+# Each stage operates on a shared $ctx hashtable. Config (PSCustomObject) and ctx
+# are reference types, so hook edits propagate to later stages exactly as before.
 
-foreach ($appDir in $appDirs) {
-    $appName = $appDir.Name
-    Write-Log "===== Building $appName ====="
-    $Config = Read-AppConfig -AppDir $appDir.FullName
-    $id = $Config.Id
-    $ctx = @{ Name = $appName; Config = $Config; AppDir = $appDir.FullName; Tools = $tools }
+# Resolve version/url, build the context, run the pre-build hook (which may
+# override version/url/fallback). Returns $null via $ctx.Skip when output exists.
+function Initialize-BuildContext {
+    param([object]$AppDir, [object]$Tools, [switch]$NoUpdateCheck, [switch]$Force, [switch]$DryRun)
+    $appName = $AppDir.Name
+    $Config = Read-AppConfig -AppDir $AppDir.FullName
+    $ctx = @{ Name = $appName; Config = $Config; AppDir = $AppDir.FullName; Tools = $Tools; Skip = $false }
 
     if ($NoUpdateCheck) {
-        $version = $Config.InstalledVersion
-        $url = $Config.CurrentDownloadUrl
-        $info = @{ Fallback = $null }
-        Write-Log "Using configured version $version (no update check)"
+        $ctx.Version = $Config.InstalledVersion
+        $ctx.Url = $Config.CurrentDownloadUrl
+        $ctx.Fallback = $null
+        Write-Log "Using configured version $($ctx.Version) (no update check)"
     } else {
         $info = Resolve-VersionSource -Config $Config
-        $version = $info.Version
-        $url = $info.Url
-        Write-Log "Latest version: $version  URL: $url"
+        $ctx.Version = $info.Version
+        $ctx.Url = $info.Url
+        $ctx.Fallback = $info.Fallback
+        Write-Log "Latest version: $($ctx.Version)  URL: $($ctx.Url)"
         Write-Log "Installed version: $($Config.InstalledVersion)"
     }
-    $ctx.Version = $version
-    $ctx.Url = $url
-    $ctx.Fallback = $info.Fallback
-    # pre-build hook runs before any download/staging; may override Version/Url/Fallback.
-    Invoke-AppHook -AppDir $appDir.FullName -HookName 'pre-build' -Context $ctx
-    $version = $ctx.Version
-    $url = $ctx.Url
-    $info = @{ Fallback = $ctx.Fallback }
+    Invoke-AppHook -AppDir $AppDir.FullName -HookName 'pre-build' -Context $ctx
 
-    $filename = "${id}_$version.paf.exe"
-    $outPath = Join-Path $tools.OutputDir $filename
+    $filename = "$($Config.Id)_$($ctx.Version).paf.exe"
+    $outPath = Join-Path $Tools.OutputDir $filename
     if ((Test-Path $outPath) -and -not $Force) {
         Write-Log "Output already exists, skipping (use -Force to rebuild): $outPath" 'WARN'
-        continue
+        $ctx.Skip = $true; return $ctx
     }
     if ($DryRun) {
-        Write-Log "[DryRun] Would build $filename from $url"
-        continue
+        Write-Log "[DryRun] Would build $filename from $($ctx.Url)"
+        $ctx.Skip = $true; return $ctx
     }
+    return $ctx
+}
 
-    # staging (unique per build to avoid destructive deletes; old stages can be cleaned manually)
+# Create a unique staging tree (no destructive deletes of earlier builds).
+function New-PafStaging {
+    param([object]$Context)
+    $id = $Context.Config.Id
     $buildTag = Get-Date -Format 'yyyyMMdd-HHmmss'
-    $stageRoot = Join-Path $tools.StagingDir "${id}_$buildTag"
+    $stageRoot = Join-Path $Context.Tools.StagingDir "${id}_$buildTag"
     $pafDir = Join-Path $stageRoot $id
-    $ctx.StageRoot = $stageRoot
-    $ctx.PafDir = $pafDir
-    New-Item -ItemType Directory -Path $pafDir -Force | Out-Null
-    New-Item -ItemType Directory -Path (Join-Path $pafDir 'App\AppInfo\Launcher') -Force | Out-Null
-    New-Item -ItemType Directory -Path (Join-Path $pafDir 'Data') -Force | Out-Null
-    New-Item -ItemType Directory -Path (Join-Path $pafDir 'Other') -Force | Out-Null
+    $Context.StageRoot = $stageRoot
+    $Context.PafDir = $pafDir
+    foreach ($sub in @('', 'App\AppInfo\Launcher', 'Data', 'Other')) {
+        New-Item -ItemType Directory -Path (Join-Path $pafDir $sub) -Force | Out-Null
+    }
+}
 
-    # obtain app files
+# Obtain the app source tree: explicit local copy, git-tracked frozen source,
+# downloaded archive, or a single-file portable EXE. Returns the source root.
+function Get-AppSourceRoot {
+    param([object]$Context, [string]$InstalledSource)
+    $Config = $Context.Config
     if ($InstalledSource) {
         if (-not (Test-Path -LiteralPath $InstalledSource -PathType Container)) {
             throw "InstalledSource not found: $InstalledSource"
         }
         $appRoot = Get-ArchiveRoot -ExtractDir $InstalledSource -Config $Config -MainExe $Config.MainExe
         Write-Log "Using local copy: $appRoot"
-    } elseif ($Config.LocalSourceDir) {
-        # Frozen upstream: files are checked into apps\<name>\<LocalSourceDir>\.
-        # No download, no extraction, no dependence on a live upstream URL.
-        $appRoot = Join-Path $appDir.FullName $Config.LocalSourceDir
+        return $appRoot
+    }
+    if ($Config.LocalSourceDir) {
+        $appRoot = Join-Path $Context.AppDir $Config.LocalSourceDir
         if (-not (Test-Path -LiteralPath $appRoot -PathType Container)) {
             throw "LocalSourceDir not found: $appRoot"
         }
         Write-Log "Using git-tracked source files: $appRoot"
-    } else {
-        $archiveName = Split-Path $url -Leaf
-        # Some publishers serve a fixed URL whose content changes in place on
-        # upgrade (e.g. Core Temp's CoreTemp64.zip). Cache such downloads under
-        # a version-qualified name so a new version never reuses stale bytes.
-        if ($Config.CacheDownloadByVersion) {
-            $archiveName = "$version-$archiveName"
-        }
-        $dl = Join-Path $tools.DownloadsDir $archiveName
-        try {
-            Invoke-Download -Url $url -Destination $dl | Out-Null
-        } catch {
-            if ($info.Fallback) {
-                Write-Log "Primary download failed, trying fallback: $($info.Fallback)" 'WARN'
-                Invoke-Download -Url $info.Fallback -Destination $dl | Out-Null
-            } else { throw }
-        }
-        Write-Log "Verifying SHA256: $dl"
-        Write-Log ("SHA256 = " + (Get-FileHashSHA256 $dl))
-        if ($Config.SingleFileExe) {
-            # Some apps (e.g. Bitwarden Desktop) ship a single self-contained
-            # portable EXE rather than an extractable archive. Stage it in a
-            # plain directory under the stable MainExe name so the rest of the
-            # pipeline (robocopy, launcher, installer) works unchanged.
-            $extractDir = Join-Path $stageRoot '_single'
-            New-Item -ItemType Directory -Path $extractDir -Force | Out-Null
-            Copy-Item -LiteralPath $dl -Destination (Join-Path $extractDir $Config.MainExe) -Force
-            $appRoot = $extractDir
-        } else {
-            $extractDir = Join-Path $stageRoot '_extract'
-            Expand-Archive7z -Archive $dl -Destination $extractDir
-            $appRoot = Get-ArchiveRoot -ExtractDir $extractDir -Config $Config -MainExe $Config.MainExe
-        }
+        return $appRoot
     }
+    $archiveName = Split-Path $Context.Url -Leaf
+    # Fixed URLs whose content is overwritten in place need a version-qualified
+    # cache name so an upgrade never reuses stale bytes (e.g. CoreTemp64.zip).
+    if ($Config.CacheDownloadByVersion) { $archiveName = "$($Context.Version)-$archiveName" }
+    $dl = Join-Path $Context.Tools.DownloadsDir $archiveName
+    try {
+        Invoke-Download -Url $Context.Url -Destination $dl | Out-Null
+    } catch {
+        if ($Context.Fallback) {
+            Write-Log "Primary download failed, trying fallback: $($Context.Fallback)" 'WARN'
+            Invoke-Download -Url $Context.Fallback -Destination $dl | Out-Null
+        } else { throw }
+    }
+    Write-Log "Verifying SHA256: $dl"
+    Write-Log ("SHA256 = " + (Get-FileHashSHA256 $dl))
+    if ($Config.SingleFileExe) {
+        $extractDir = Join-Path $Context.StageRoot '_single'
+        New-Item -ItemType Directory -Path $extractDir -Force | Out-Null
+        Copy-Item -LiteralPath $dl -Destination (Join-Path $extractDir $Config.MainExe) -Force
+        return $extractDir
+    }
+    $extractDir = Join-Path $Context.StageRoot '_extract'
+    Expand-Archive7z -Archive $dl -Destination $extractDir
+    return (Get-ArchiveRoot -ExtractDir $extractDir -Config $Config -MainExe $Config.MainExe)
+}
 
-    # copy app files into PAF App/<AppDirName> using robocopy (handles long paths/locked caches)
-    $targetAppDir = Join-Path $pafDir "App\$($Config.AppDirName)"
+# Copy app files into PAF App\<AppDirName>, excluding runtime data dirs and
+# known over-long build artifacts. Normalizes a versioned exe to a stable name.
+function Copy-AppFilesIntoPaf {
+    param([object]$Context, [string]$AppRoot)
+    $Config = $Context.Config
+    $targetAppDir = Join-Path $Context.PafDir "App\$($Config.AppDirName)"
     New-Item -ItemType Directory -Path $targetAppDir -Force | Out-Null
     Write-Log "Copying app files to $targetAppDir"
-    $rcArgs = @($appRoot, $targetAppDir, '/E', '/R:0', '/W:0', '/NFL', '/NDL', '/NJH', '/NJS', '/NP')
-    # Exclude runtime data directories - they belong in PAF Data, not in App,
-    # and when building from an installed copy we must not bundle personal data.
+    $rcArgs = @($AppRoot, $targetAppDir, '/E', '/R:0', '/W:0', '/NFL', '/NDL', '/NJH', '/NJS', '/NP')
     $xdDirs = @()
     foreach ($d in $Config.DataDirectories) {
-        # Exclude the app-side folder (Target) from App\.
-        $xdDirs += "/XD"; $xdDirs += (Join-Path $appRoot $d.Target)
+        # Runtime data dirs belong in PAF Data, never in App (no personal data).
+        $xdDirs += "/XD"; $xdDirs += (Join-Path $AppRoot $d.Target)
     }
-    # Config-specific path exclusions (relative to appRoot). Used for deeply nested
-    # read-only resource dirs whose full paths exceed what NSIS's File command can open.
     if ($Config.ExcludePaths) {
-        foreach ($p in $Config.ExcludePaths) { $xdDirs += "/XD"; $xdDirs += (Join-Path $appRoot $p) }
+        foreach ($p in $Config.ExcludePaths) { $xdDirs += "/XD"; $xdDirs += (Join-Path $AppRoot $p) }
     }
-    # Exclude native build artifacts (obj/, *.tlog) that create over-long paths
-    # and break NSIS. They are not needed at runtime.
     $xdDirs += @('/XD', 'obj', '/XF', '*.tlog', '*.nativecodeanalysis.xml', '*.lastbuildstate')
     $rcArgs += $xdDirs
     & robocopy.exe @rcArgs | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "robocopy failed with exit $LASTEXITCODE" }
-    # Explicitly copy top-level hidden marker files (e.g. Termark's .portable) that robocopy may skip.
-    Get-ChildItem -Path $appRoot -Force -File | Where-Object { $_.Name.StartsWith('.') } | ForEach-Object {
+    # Top-level hidden markers (e.g. Termark's .portable) that robocopy may skip.
+    Get-ChildItem -Path $AppRoot -Force -File | Where-Object { $_.Name.StartsWith('.') } | ForEach-Object {
         Copy-Item -Path $_.FullName -Destination (Join-Path $targetAppDir $_.Name) -Force
     }
-    # Some apps (MobaXterm, WinBox) embed the version in their exe filename. Normalize
-    # it to a stable name so the launcher's ProgramExecutable never changes across updates.
     if ($Config.LauncherExe) {
         $found = Find-MainExe -Dir $targetAppDir -Config $Config
         if (-not $found) { throw "LauncherExe requested but no exe matched '$($Config.MainExePattern)' in $targetAppDir" }
-        $stable = Join-Path $targetAppDir $Config.LauncherExe
         if ($found.Name -ne $Config.LauncherExe) {
             Rename-Item -LiteralPath $found.FullName -NewName $Config.LauncherExe -Force
             Write-Log "Renamed main exe '$($found.Name)' -> '$($Config.LauncherExe)'"
         }
-        # launcher should point to the stable name
         $Config.MainExe = $Config.LauncherExe
     }
-    # Ensure empty data directory stubs exist in PAF Data\ (the launcher's DirectoriesMove needs the key names).
-    # For {Name,Target} entries the stub uses Name (the Data key), not the app-side Target.
+    return $targetAppDir
+}
+
+# Create Data\ stubs and seed default data. The standard installer never packs
+# Data\, so first-run defaults must live in App\DefaultData\ (SeedDataFiles) or
+# be copied from App\ (DataFiles) -- see IMPLEMENTATION_NOTES 4.5.
+function Initialize-PafData {
+    param([object]$Context, [string]$AppRoot, [string]$TargetAppDir)
+    $Config = $Context.Config
+    $pafDir = $Context.PafDir
     foreach ($d in $Config.DataDirectories) {
-        $dataStub = Join-Path $pafDir "Data\$($d.Name)"
-        if (-not (Test-Path $dataStub)) { New-Item -ItemType Directory -Path $dataStub -Force | Out-Null }
+        $stub = Join-Path $pafDir "Data\$($d.Name)"
+        if (-not (Test-Path $stub)) { New-Item -ItemType Directory -Path $stub -Force | Out-Null }
     }
-    # SeedDataFiles: copy selected default files from the upstream app root into
-    # PAF App\DefaultData\. The launcher (Segments\Settings.nsh) copies
-    # App\DefaultData\*.* into Data\ on the first run, when Data\settings does not
-    # exist yet. This is the ONLY place default data reaches the installed package:
-    # the standard PortableApps.com Installer (non-plugin build) packs App\*, Other\*
-    # and the root exe/html, but NEVER Data\ (File /r ..\..\Data only exists in the
-    # plugin-installer branch), so writing seeds to Data\ at build time is a no-op.
-    # Use for apps that need a marker/default config present in Data\ on first run
-    # (e.g. Deskflow's settings\Deskflow.conf). Paths are relative to appRoot and to
-    # App\DefaultData\ (which mirrors the Data\ layout).
     if ($Config.SeedDataFiles) {
         foreach ($sd in $Config.SeedDataFiles) {
-            # From is relative to appRoot; To is relative to App\DefaultData\ (use when
-            # the Data key differs from the app folder, e.g. the reserved "settings" name).
-            # Read-AppConfig normalizes shorthand strings to {From, To}.
-            $srcRel = $sd.From
-            $dstRel = $sd.To
-            $srcFile = Join-Path $appRoot $srcRel
-            $dstFile = Join-Path $pafDir "App\DefaultData\$dstRel"
+            $srcFile = Join-Path $AppRoot $sd.From
+            $dstFile = Join-Path $pafDir "App\DefaultData\$($sd.To)"
             $dstParent = Split-Path $dstFile -Parent
             if ($dstParent -and -not (Test-Path $dstParent)) { New-Item -ItemType Directory -Path $dstParent -Force | Out-Null }
             if (Test-Path -LiteralPath $srcFile) {
                 Copy-Item -LiteralPath $srcFile -Destination $dstFile -Force
-                Write-Log "Seeded App\DefaultData\$dstRel from upstream: $srcRel"
+                Write-Log "Seeded App\DefaultData\$($sd.To) from upstream: $($sd.From)"
             } else {
-                Write-Log "SeedDataFiles entry '$srcRel' not found in upstream app root" 'WARN'
+                Write-Log "SeedDataFiles entry '$($sd.From)' not found in upstream app root" 'WARN'
             }
         }
     }
-    # External data dirs (e.g. %APPDATA%) also need a Data\ stub to move in/out.
     if ($Config.ExternalDataDirectories) {
         foreach ($e in $Config.ExternalDataDirectories) {
-            $dataStub = Join-Path $pafDir "Data\$($e.Name)"
-            if (-not (Test-Path $dataStub)) { New-Item -ItemType Directory -Path $dataStub -Force | Out-Null }
+            $stub = Join-Path $pafDir "Data\$($e.Name)"
+            if (-not (Test-Path $stub)) { New-Item -ItemType Directory -Path $stub -Force | Out-Null }
         }
     }
-    # DataFiles need an initial copy in Data\ as the FilesMove source. Copy the
-    # shipped default from App\ (if present) so first run has sensible defaults.
     if ($Config.DataFiles -and $Config.DataFiles.Count -gt 0) {
         foreach ($f in $Config.DataFiles) {
-            $srcFile = Join-Path $targetAppDir $f
+            $srcFile = Join-Path $TargetAppDir $f
             $dstFile = Join-Path $pafDir "Data\$f"
             $dstParent = Split-Path $dstFile -Parent
             if ($dstParent -and -not (Test-Path $dstParent)) { New-Item -ItemType Directory -Path $dstParent -Force | Out-Null }
@@ -485,58 +467,71 @@ foreach ($appDir in $appDirs) {
             }
         }
     }
+}
 
-    # Per-app bundled resources (apps\<name>\resources\) are copied verbatim into
-    # the PAF App dir after the upstream files. Useful for patches/config overrides.
-    $resDir = Join-Path $appDir.FullName 'resources'
+# Layer app-specific resources\ then network BundledFiles into App\.
+function Add-AppResources {
+    param([object]$Context, [string]$TargetAppDir)
+    $resDir = Join-Path $Context.AppDir 'resources'
     if (Test-Path -LiteralPath $resDir) {
-        # Exclude .gitkeep placeholders (directory markers for git).
         $resFiles = @(Get-ChildItem -LiteralPath $resDir -Recurse -File | Where-Object { $_.Name -ne '.gitkeep' })
         if ($resFiles.Count -gt 0) {
             Write-Log "Copying $($resFiles.Count) app resource file(s) into App dir"
-            & robocopy.exe $resDir $targetAppDir '/E' '/R:0' '/W:0' '/NFL' '/NDL' '/NJH' '/NJS' '/NP' '/XF' '.gitkeep' | Out-Null
+            & robocopy.exe $resDir $TargetAppDir '/E' '/R:0' '/W:0' '/NFL' '/NDL' '/NJH' '/NJS' '/NP' '/XF' '.gitkeep' | Out-Null
             if ($LASTEXITCODE -ge 8) { throw "robocopy resources failed with exit $LASTEXITCODE" }
         }
     }
-    # BundledFiles: fetch official extra files from the network into App\.
-    # Runs after resources\ so a configured URL always wins over a checked-in copy.
-    Copy-BundledFiles -Config $Config -Version $version -TargetAppDir $targetAppDir -Tools $tools
+    Copy-BundledFiles -Config $Context.Config -Version $Context.Version -TargetAppDir $TargetAppDir -Tools $Context.Tools
+}
 
-    # pre-package hook: app files are staged, metadata not yet written. Can patch
-    # files or tweak $Context.Config (a PSCustomObject is a reference type, so edits
-    # here are visible to the metadata generators below).
-    Invoke-AppHook -AppDir $appDir.FullName -HookName 'pre-package' -Context $ctx
-
-    # write metadata
-    Write-Utf8NoBom (Join-Path $pafDir 'App\AppInfo\appinfo.ini') (New-AppInfoIni -Config $Config -Version $version)
+# Write appinfo/launcher/installer metadata and copy icons + help.html.
+function Write-PafMetadata {
+    param([object]$Context)
+    $Config = $Context.Config
+    $pafDir = $Context.PafDir
+    $id = $Config.Id
+    Write-Utf8NoBom (Join-Path $pafDir 'App\AppInfo\appinfo.ini') (New-AppInfoIni -Config $Config -Version $Context.Version)
     Write-Utf8NoBom (Join-Path $pafDir "App\AppInfo\Launcher\$id.ini") (New-LauncherIni -Config $Config)
     Write-Utf8NoBom (Join-Path $pafDir 'App\AppInfo\installer.ini') (New-InstallerIni -Config $Config)
 
-    # icons: prefer apps\<name>\icons, fall back to the official template
     $dstIcons = Join-Path $pafDir 'App\AppInfo'
-    $customIcons = Join-Path $appDir.FullName 'icons'
+    $customIcons = Join-Path $Context.AppDir 'icons'
     if ((Test-Path -LiteralPath $customIcons) -and (Get-ChildItem -Path $customIcons -Filter 'appicon*' -File)) {
         $iconFiles = Get-ChildItem -Path $customIcons -Filter 'appicon*' -File
         Write-Log "Using custom icons from $customIcons"
     } else {
-        $tplIcons = Join-Path $tools.TemplateDir 'App\AppInfo'
+        $tplIcons = Join-Path $Context.Tools.TemplateDir 'App\AppInfo'
         $iconFiles = Get-ChildItem -Path $tplIcons -Filter 'appicon*' -File
         Write-Log "Custom icons not found; using template icons" 'WARN'
     }
-    foreach ($icon in $iconFiles) {
-        Copy-Item $icon.FullName (Join-Path $dstIcons $icon.Name) -Force
-    }
+    foreach ($icon in $iconFiles) { Copy-Item $icon.FullName (Join-Path $dstIcons $icon.Name) -Force }
+    Copy-Item (Join-Path $Context.Tools.TemplateDir 'help.html') (Join-Path $pafDir 'help.html') -Force
+}
 
-    # help.html required by installer NSI
-    Copy-Item (Join-Path $tools.TemplateDir 'help.html') (Join-Path $pafDir 'help.html') -Force
+# Compile launcher + installer and run the post-package hook.
+function Complete-PafBuild {
+    param([object]$Context)
+    Build-Launcher -PafDir $Context.PafDir -Config $Context.Config -Version $Context.Version
+    $Context.PafFile = Build-Installer -PafDir $Context.PafDir -Config $Context.Config -Version $Context.Version
+    Invoke-AppHook -AppDir $Context.AppDir -HookName 'post-package' -Context $Context
+}
 
-    Build-Launcher -PafDir $pafDir -Config $Config -Version $version
-    $pafFile = Build-Installer -PafDir $pafDir -Config $Config -Version $version
-    $ctx.PafFile = $pafFile
+# ---- main: thin orchestration over the stages above ----
+$appDirs = Get-AppDirs -Name $App
 
-    # post-package hook: final .paf.exe produced; good place for signing, copying
-    # elsewhere, or notifying. Runs once per app after a successful build.
-    Invoke-AppHook -AppDir $appDir.FullName -HookName 'post-package' -Context $ctx
+foreach ($appDir in $appDirs) {
+    Write-Log "===== Building $($appDir.Name) ====="
+    $ctx = Initialize-BuildContext -AppDir $appDir -Tools $tools -NoUpdateCheck:$NoUpdateCheck -Force:$Force -DryRun:$DryRun
+    if ($ctx.Skip) { continue }
 
-    Write-Log "DONE: $id $version" 'OK'
+    New-PafStaging -Context $ctx
+    $appRoot = Get-AppSourceRoot -Context $ctx -InstalledSource $InstalledSource
+    $targetAppDir = Copy-AppFilesIntoPaf -Context $ctx -AppRoot $appRoot
+    Initialize-PafData -Context $ctx -AppRoot $appRoot -TargetAppDir $targetAppDir
+    Add-AppResources -Context $ctx -TargetAppDir $targetAppDir
+    Invoke-AppHook -AppDir $appDir.FullName -HookName 'pre-package' -Context $ctx
+    Write-PafMetadata -Context $ctx
+    Complete-PafBuild -Context $ctx
+
+    Write-Log "DONE: $($ctx.Config.Id) $($ctx.Version)" 'OK'
 }
