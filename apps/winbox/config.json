@@ -27,7 +27,5 @@
     { "Name": "WinBoxAppData", "Target": "%APPDATA%\\MikroTik\\WinBox" },
     { "Name": "WinBoxCache", "Target": "%LOCALAPPDATA%\\MikroTik\\WinBox" }
   ],
-  "DataFiles": [],
-  "ArchiveRoot": "auto",
-  "PackageVersionOverride": null
+  "DataFiles": []
 }

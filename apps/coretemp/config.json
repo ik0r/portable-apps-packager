@@ -32,8 +32,6 @@
       "CacheByVersion": true
     }
   ],
-  "ArchiveRoot": "auto",
-  "PackageVersionOverride": null,
 
   "_notes": [
     "Official 'standalone' download is a fixed URL (CoreTemp64.zip) that the publisher overwrites in place on each release; there is no version in the URL or filename. CacheDownloadByVersion=true prefixes the cached download with the version so an upstream upgrade refetches instead of reusing a stale cached zip.",

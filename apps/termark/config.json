@@ -22,7 +22,5 @@
   "AppDirName": "Termark",
   "MainExe": "Termark.exe",
   "DataDirectories": ["data"],
-  "DataFiles": [],
-  "ArchiveRoot": "auto",
-  "PackageVersionOverride": null
+  "DataFiles": []
 }

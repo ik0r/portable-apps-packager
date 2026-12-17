@@ -23,7 +23,5 @@
   "MainExePattern": "MobaXterm_Personal_*.exe",
   "LauncherExe": "MobaXterm.exe",
   "DataDirectories": [],
-  "DataFiles": ["MobaXterm.ini", "MobaXterm backup.zip"],
-  "ArchiveRoot": "auto",
-  "PackageVersionOverride": null
+  "DataFiles": ["MobaXterm.ini", "MobaXterm backup.zip"]
 }

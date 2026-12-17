@@ -26,7 +26,5 @@
   "ExcludePaths": [
     "terminal\\commands\\powershell\\winserver2022",
     "terminal\\commands\\powershell\\v7.3"
-  ],
-  "ArchiveRoot": "auto",
-  "PackageVersionOverride": null
+  ]
 }

@@ -34,8 +34,6 @@
     { "From": "plugins\\list-uploader\\public\\main.js", "To": "HFSData\\plugins\\list-uploader\\public\\main.js" }
   ],
   "DataFiles": [],
-  "ArchiveRoot": "auto",
-  "PackageVersionOverride": null,
 
   "_notes": [
     "This app is HFS 3 (3.4.3), the Node-based rewrite. The classic native Windows HFS 2.x is packaged separately as apps\\hfs2 so users can choose the familiar 2.x UI. HFS 2.x is unmaintained with known CVEs; see that app's notes.",

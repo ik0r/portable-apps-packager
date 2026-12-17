@@ -21,7 +21,5 @@
   "AppDirName": "Netcatty",
   "MainExe": "Netcatty.exe",
   "DataDirectories": ["data"],
-  "DataFiles": [],
-  "ArchiveRoot": "auto",
-  "PackageVersionOverride": null
+  "DataFiles": []
 }

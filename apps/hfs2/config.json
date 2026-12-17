@@ -24,8 +24,6 @@
   "DataDirectories": [],
   "ExternalDataDirectories": [],
   "SeedDataFiles": [],
-  "ArchiveRoot": "auto",
-  "PackageVersionOverride": null,
 
   "_notes": [
     "HFS 2 is the classic single-EXE Windows program (Delphi), packaged separately from HFS 3 (Node.js web app) in apps\\hfs3 so both UIs remain available.",

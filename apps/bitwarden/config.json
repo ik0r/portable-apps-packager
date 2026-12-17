@@ -24,8 +24,6 @@
   "SingleFileExe": true,
   "DataDirectories": ["bitwarden-appdata"],
   "DataFiles": [],
-  "ArchiveRoot": "auto",
-  "PackageVersionOverride": null,
 
   "_notes": [
     "Bitwarden Desktop's official 'portable' build is a single self-contained Electron EXE (bit-Bitwarden-Portable-<version>.exe), NOT an extractable zip. 7-Zip sees it as a plain PE and cannot unpack a file tree. SingleFileExe=true makes build.ps1 stage that EXE directly in App\\Bitwarden\\ under the stable MainExe name (Bitwarden.exe), so the normal robocopy/launcher/installer pipeline works unchanged.",
