@@ -11,6 +11,7 @@
 | Deskflow Portable | 1.27.0 | `output\DeskflowPortable_1.27.0.paf.exe` | `71a63e9b59ac951aa83c6a16ae9cfc245f8058bd724ed8f5dcd607a0d890c3f5` |
 | HFS 2 Portable | 2.4-rc07 | `output\HFS2Portable_2.4-rc07.paf.exe` | `bc678f7fcb993ab085ae618432b57e2cad205400e7944cb3cab6b6c90d5160df` |
 | HFS 3 Portable | 3.4.3 | `output\HFS3Portable_3.4.3.paf.exe` | `75cd90a3fe671abaf5d39e646bea81a766492603e2b9bf2ffd523e9d424be401` |
+| Honeyview Portable | 5.53 | `output\HoneyviewPortable_5.53.paf.exe` | `87343407d9541cc595c04d631b43239a94d83b741868d663d99d6016ad7774d0` |
 | Netcatty Portable | 1.2.3 | `output\NetcattyPortable_1.2.3.paf.exe` | `a509bf47f99260dadf00240dd0bdec66cf4523aadf02765c29b584fbf627845d` |
 | Termark Portable | 1.10.0 | `output\TermarkPortable_1.10.0.paf.exe` | `f420f2519861b0b47360d974ac4203595c8819378ce8e2e8f0832880e19a9bda` |
 | WinBox Portable | 4.5 | `output\WinBoxPortable_4.5.paf.exe` | `1518fb468d532263e9eecd37f99cbb04e76e5b673dd910e9385bb278419f9cc3` |
@@ -76,10 +77,10 @@ PortableApps 菜单读取 `App\AppInfo\appicon.ico` 和 `appicon_16/32/75/128.pn
 portable-apps-packager/
   apps/
     _template/           config.json + icons/ hooks/ resources/
-    bitwarden/  coretemp/  deskflow/  hfs2/  hfs3/  mobaxterm/  netcatty/  termark/  winbox/  windterm/
+    bitwarden/  coretemp/  deskflow/  hfs2/  hfs3/  honeyview/  mobaxterm/  netcatty/  termark/  winbox/  windterm/
       config.json        版本源、exe 名、数据映射等配置
       icons/             真实图标 appicon.ico / PNG（可选，缺失回退模板）
-      files/             上游已冻结时 git 跟踪的原始程序文件（可选）
+      files/             上游已冻结时 git 跟踪的原始程序文件或 ZIP（可选）
       resources/         构建时覆盖进 App\<AppDirName>\ 的文件（可选）
       hooks/             pre-build / pre-package / post-package.ps1（可选）
   scripts/               build.ps1 / check.ps1 / common.ps1 / bootstrap.ps1 / import_icons.ps1
@@ -102,7 +103,7 @@ hook 可选，声明 `param([hashtable]$Context)`；`$Context` 含 `Name`、`Con
 
 1. 复制 `apps\_template\` 为 `apps\<name>\`，填 `config.json` 的 `Id`、`Name`、`AppDirName`、`MainExe`。
 2. 选 `VersionSource`：`GitHub`（`Owner`/`Repo`/`AssetPattern`；monorepo 多组件发布时加 `TagPrefix` 按 tag 前缀选组件，如 Bitwarden 桌面版用 `desktop-v`，避免 `/latest` 误指向 web 版）、`UrlYaml`（`latest.yml` 版本 + 下载模板）、`UrlHtml`（HTML 正则抓版本/链接）、`Manual`（上游冻结，版本取 `InstalledVersion`，配合 `LocalSourceDir` 从仓库 `files\` 打包，无需 `-NoUpdateCheck`）。字段细节看 `apps\_template\config.json`。
-3. 按数据位置配置 `DataDirectories` / `ExternalDataDirectories` / `DataFiles` / `SeedDataFiles`；主 EXE 带版本号时用 `MainExePattern` + `LauncherExe` 归一化（以官方 zip 内文件名为准）。若上游只提供**单文件便携 EXE**（不可解压，如 Bitwarden），设 `SingleFileExe: true`，构建时把该 EXE 原样放进 `App\<AppDir>\` 并以 `MainExe` 命名；其数据目录通常写在 EXE 同级，配到 `DataDirectories` 即可持久化。若上游下载 **URL 固定、内容随版本原地更新**（如 Core Temp 的 `CoreTemp64.zip`，URL/文件名都不带版本），设 `CacheDownloadByVersion: true`，缓存文件名会加上版本前缀，升级时自动重新下载，避免复用旧文件。若语言包/插件是主程序包外单独提供的，用 `BundledFiles` 配 URL 与 `App\<AppDir>\` 内目标路径，构建时下载并校验，不把本地文件复制进仓库。若上游**已冻结不再更新**（如 HFS 2.4-rc07），反过来用 `VersionSource.Type: Manual` + `LocalSourceDir: "files"`，把官方文件 git 跟踪在 `apps\<name>\files\`，构建时不联网、不依赖上游是否还在线。若程序加载驱动/服务或写 HKLM，设 `RunAsAdmin: force`，让直接点击也通过 Launcher 弹 UAC 提权（拒绝则不启动；Windows 不允许静默绕过 UAC）。若程序把配置写在工作目录，用 `WorkingDirectory` 指向映射后的 `App\<AppDir>\<data目录>`，并用 `CommandLineArguments` 传 `--cwd .`、端口等参数（HFS 用这条链路免管理员启动）。
+3. 按数据位置配置 `DataDirectories` / `ExternalDataDirectories` / `DataFiles` / `SeedDataFiles`；主 EXE 带版本号时用 `MainExePattern` + `LauncherExe` 归一化（以官方 zip 内文件名为准）。若上游只提供**单文件便携 EXE**（不可解压，如 Bitwarden），设 `SingleFileExe: true`，构建时把该 EXE 原样放进 `App\<AppDir>\` 并以 `MainExe` 命名；其数据目录通常写在 EXE 同级，配到 `DataDirectories` 即可持久化。若上游下载 **URL 固定、内容随版本原地更新**（如 Core Temp 的 `CoreTemp64.zip`，URL/文件名都不带版本），设 `CacheDownloadByVersion: true`，缓存文件名会加上版本前缀，升级时自动重新下载，避免复用旧文件。若语言包/插件是主程序包外单独提供的，用 `BundledFiles` 配 URL 与 `App\<AppDir>\` 内目标路径，构建时下载并校验，不把本地文件复制进仓库。若上游**已冻结不再更新**（如 HFS 2.4-rc07、Honeyview 5.53），反过来用 `VersionSource.Type: Manual`，把官方文件 git 跟踪在 `apps\<name>\files\`，构建时不联网、不依赖上游是否还在线。两种取法：`LocalSourceDir: "files"` 直接复制已解压的目录（如 HFS2）；若官方发布的是**体积不大的 zip**（如 Honeyview 5.6 MiB），更推荐 `LocalSourceArchive: "files\x.zip"`，把 zip 原样入库、构建时解压——原始字节可校验哈希、无需在库里再放一份解压树。GitHub 单文件 50 MiB 起警告、100 MiB 硬拒、仓库建议 <1 GB，几 MB 的 zip 直接 git 跟踪即可，不需要 LFS/Release；zip 很大时才考虑 LFS（免费 10 GB 存储/月流量）或 GitHub Release 资产（单资产 <2 GiB）。若程序加载驱动/服务或写 HKLM，设 `RunAsAdmin: force`，让直接点击也通过 Launcher 弹 UAC 提权（拒绝则不启动；Windows 不允许静默绕过 UAC）。若程序把配置写在工作目录，用 `WorkingDirectory` 指向映射后的 `App\<AppDir>\<data目录>`，并用 `CommandLineArguments` 传 `--cwd .`、端口等参数（HFS 用这条链路免管理员启动）。
 4. 运行 `scripts\import_icons.ps1 -Name <name> -Exe <exe>` 生成图标；如需补丁/自定义步骤，放 `resources\` 或 `hooks\`。
 5. 跑 `scripts\check.ps1` 和 `scripts\build.ps1 -App <name>`；用 `-DryRun` 先确认版本与 URL。
 6. 安装成功后把新版本写回 `config.json` 的 `InstalledVersion`，否则 `check.ps1` 仍报旧版本。

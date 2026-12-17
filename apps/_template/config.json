@@ -34,8 +34,9 @@
 
   "InstalledVersion": "1.0.0",
   "CurrentDownloadUrl": "",
-  "_LocalSourceNote": "Optional: for frozen/no-longer-updated apps, set VersionSource.Type=Manual and LocalSourceDir to an in-repo folder (e.g. 'files'). build.ps1 copies that folder directly into App\\<AppDirName>\\ instead of downloading or extracting anything. Leave empty for apps with a live upstream.",
+  "_LocalSourceNote": "Optional: for frozen/no-longer-updated apps set VersionSource.Type=Manual and use ONE of: LocalSourceDir = in-repo folder copied as-is (build.ps1 copies it straight into App\\<AppDirName>\\), or LocalSourceArchive = in-repo ZIP (7z-supported) unpacked at build time then auto-located by MainExe. Prefer LocalSourceArchive when the official ZIP is small enough to git-track: original bytes stay hash-verifiable and no extracted tree is duplicated. Keep empty for apps with a live upstream. Both modes build fully offline.",
   "LocalSourceDir": "",
+  "LocalSourceArchive": "",
   "_CacheDownloadByVersionNote": "Optional: set true when the download URL and filename carry no version and the publisher overwrites the same file in place on each release (e.g. CoreTemp64.zip). Cached downloads are then named '<version>-<filename>' so an upgrade refetches instead of reusing stale bytes. Leave false for URLs that already embed the version.",
   "CacheDownloadByVersion": false,
 

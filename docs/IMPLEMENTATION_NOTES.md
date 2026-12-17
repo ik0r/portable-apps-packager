@@ -50,7 +50,7 @@
 - **GitHub**：`releases/latest` + `AssetPattern`；`{version}` 会替换为去掉 `v` 前缀的版本号。可选 `TagPrefix`：monorepo 多组件发布时（如 `bitwarden/clients` 同时发 `web-v*` / `desktop-v*` / `cli-v*`），`/latest` 会指向任意组件，设 `TagPrefix: "desktop-v"` 后改为拉取 releases 列表、取 tag 以该前缀开头的最新一个。`check.ps1` 与 `build.ps1` 都遵循此字段。
 - **UrlYaml**：读 `latest.yml` 的 `version:`，再按模板拼便携包 URL。`latest.yml` 里的资产多为 installer exe，只取版本字段；备用 CDN 自动 fallback。PowerShell 5.1 下 `Invoke-WebRequest.Content` 可能是 `byte[]`，`check.ps1` 已做 UTF-8 解码兼容。
 - **UrlHtml**：从官网 HTML 正则抓版本和下载地址。URL 含随机段（MobaXterm 的 `download.mobatek.net/<随机数字>/...zip`）时只能用 `DownloadUrlRegex` 整条抓；URL 有规律时用 `DownloadUrlTemplate`。**更稳的做法是让 `VersionRegex` 与 `DownloadUrlRegex` 锚定同一条下载链接**——WinBox 页面标题与版本号之间隔着 HTML 标签，早期正则误抓到单独的 `.`，改为匹配 `winbox/([0-9.]+)/WinBox_Windows\.zip` 后解决。
-- **Manual**：上游已冻结，不查网络，`InstalledVersion` 即最终版本；`check.ps1` 显示 `Latest == Installed`。通常与 `LocalSourceDir` 搭配：把官方原始文件 git 跟踪在 `apps\<name>\files\`，`build.ps1` 直接从该目录组装 PAF，不再下载/解压，也不依赖上游是否仍在线。HFS 2.4-rc07 是唯一用例。
+- **Manual**：上游已冻结，不查网络，`InstalledVersion` 即最终版本；`check.ps1` 显示 `Latest == Installed`。两种离线取源方式，都不依赖上游是否仍在线：① `LocalSourceDir`：把官方**已解压**文件 git 跟踪在 `apps\<name>\files\`，`build.ps1` 直接从该目录组装（HFS 2.4-rc07）；② `LocalSourceArchive`：把官方 **zip 原样** git 跟踪，`build.ps1` 解压到 `staging\...\_local_extract`、打印 SHA256 后按 `MainExe` 定位（Honeyview 5.53）。原样存 zip 的好处是原始字节可校验、库里不会多一份解压树；适合几 MB 的小包。GitHub 限制：单文件 >50 MiB 警告、>100 MiB 拒绝 push、仓库建议 <1 GB；小 zip 直接跟踪即可，超大包才用 Git LFS（免费 10 GB）或 Release 资产（<2 GiB/个）。
 
 `check.ps1` 对 UrlHtml 只做版本提取与比较，不解析下载地址。每次构建新版后必须把版本写回 `config.json` 的 `InstalledVersion`，否则 check 仍报旧版本。
 
@@ -161,7 +161,7 @@ ${EndIf}
 - [ ] 按数据位置选 `DataDirectories` / `ExternalDataDirectories` / `DataFiles` / `SeedDataFiles`；数据目录叫 `settings` 时用 `{Name, Target}` 改键。
 - [ ] 需预置初始文件时放 `App\DefaultData\<Data键>\`（种子用 `SeedDataFiles` 或 `resources\`），不能放 `PAF\Data\`。
 - [ ] 图标放进 `apps\<name>\icons\`；补丁放 `resources\`，自定义步骤放 `hooks\`。
-- [ ] 官方包外单独提供的语言包/插件用 `BundledFiles` 从 URL 下载，不复制本机文件进仓库；上游已冻结的软件反过来用 `LocalSourceDir: "files"` 把官方文件 git 跟踪。
+- [ ] 官方包外单独提供的语言包/插件用 `BundledFiles` 从 URL 下载，不复制本机文件进仓库；上游已冻结的软件反过来用 `LocalSourceDir`（已解压目录）或 `LocalSourceArchive`（几 MB 的小 zip 原样）把官方文件 git 跟踪，构建离线。
 - [ ] 需要驱动/服务/HKLM 权限的程序设 `RunAsAdmin: force`；直接点击会弹 UAC，取消则退出，无法静默提权。
 - [ ] 配置写在工作目录的程序用 `WorkingDirectory` 指向已映射的数据目录，必要时用 `CommandLineArguments` 传 `--cwd .` 或非特权端口。
 - [ ] 构建后检查 `appinfo.ini`、`Launcher\<AppId>.ini`、`installer.ini`，重点看 `[DirectoriesMove]` 与 `ProgramExecutable`；安装后更新 `InstalledVersion`。
@@ -224,6 +224,7 @@ hook 是可选 PowerShell 脚本，声明 `param([hashtable]$Context)`；`$Conte
 | Core Temp | UrlHtml `VersionRegex` + 固定 URL + `CacheDownloadByVersion` + `BundledFiles` | 缓存名 `1.21-CoreTemp64.zip`；`[FilesMove] CoreTemp.ini` / installer 保留；`RunAsAdmin=force`；App 内仅官方 5 文件 + 官网下载 `Languages\zh-CN.lng`，无个人 ini |
 | HFS 3 | GitHub `hfs-windows-x64-{v}.zip` | `--port 8080 --cwd .` + `WorkingDirectory=%PAL:AppDir%\HFS3\data`；`[DirectoriesMove] HFSData`；6 个上游插件种子进 `App\DefaultData\HFSData\plugins`；App 内无本机 config/日志 |
 | HFS 2 | Manual + `LocalSourceDir`（上游冻结，完全离线） | 官方 `hfs.exe`/`hfs.lng` git 跟踪在 `files\`（与用户本地哈希一致，未复制）；中文 `hfs.lng` 为 NaitLee RC7 社区翻译（733 键与官方一致，713 行含中文，Internet Archive 获取），英文原版存 `hfs.en.lng`；`[FilesMove] hfs.ini` |
+| Honeyview | Manual + `LocalSourceArchive`（上游停更，完全离线） | 官方 v5.53 ZIP（5.6 MiB，SHA256 `953a77ea...`）git 跟踪在 `files\`，构建时解压并校验；`config.ini` 不被程序改写、留 `App\`，`setting.ini` 运行时生成走 `[FilesMove]`（首次缺失 WARN 无害）；中文 `langs\Simplified_Chinese.ini` 官方自带，首次启动选择；图标取自 zip 内官方 ico；未复制本地第三方重打包文件 |
 | MobaXterm | UrlHtml + `DownloadUrlRegex`（随机段 URL） | `MainExePattern` + `LauncherExe` 归一化带版本号的 exe |
 | WinBox | UrlHtml（版本与下载链接同一正则锚定） | 两个 `ExternalDataDirectories`（APPDATA/LOCALAPPDATA）映射 + Data 占位 |
 | Netcatty / WindTerm | GitHub；WindTerm 用 `ExcludePaths` 绕过超长路径 | `DataDirectories`（`data` / `.wind`）映射 |
@@ -239,6 +240,7 @@ hook 是可选 PowerShell 脚本，声明 `param([hashtable]$Context)`；`$Conte
 - Bitwarden 的 `.paf.exe` 安装后实机启动：`bitwarden-appdata` 在 `App\Bitwarden\` 与 `Data\` 间搬移、单文件 EXE 正常自解压运行、无个人数据随包分发。
 - Core Temp 的 `.paf.exe` 安装后实机启动：直接点击经 `RunAsAdmin=force` 的 UAC 提示后驱动加载正常、`CoreTemp.ini` 在 `App\CoreTemp\` 与 `Data\` 间搬移、中文语言文件生效；以及一次真实升级循环验证固定 URL 源能靠 `CacheDownloadByVersion` 拿到新版文件。
 - HFS 2 / HFS 3 的 `.paf.exe` 安装后实机启动：HFS 2 用种子 `hfs.ini` 在 8080 端口免提权启动、默认中文 `hfs.lng` 生效且可用 `hfs.en.lng` 回退英文、退出后 `hfs.ini` 从 `App\HFS2\` 搬回 `Data\`；HFS 3 配置/日志/插件写入 `Data\HFSData\` 并在退出后搬回，通过浏览器访问管理页，升级后配置不丢。
+- Honeyview 的 `.paf.exe` 安装后实机启动：首次启动时在语言选择框选简体中文、图片/压缩包浏览正常、退出后 `setting.ini` 从 `App\Honeyview\` 搬回 `Data\` 并在升级后保留。
 
 MobaXterm 从本地 26.4 自动检测到上游 26.7 并打包，证明 `UrlHtml` + `DownloadUrlRegex` 链路可用；Deskflow 验证了 `SeedDataFiles` 与 `{Name, Target}` 的闭环（真实报错 → 查 Launcher/安装器源码 → 修复重建 → 重装验证）。Core Temp 补上了 `UrlHtml` + `DownloadUrlTemplate` + `CacheDownloadByVersion` 这条"固定 URL、内容原地更新"的链路。
 

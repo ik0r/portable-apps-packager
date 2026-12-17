@@ -1,0 +1,35 @@
+{
+  "Id": "HoneyviewPortable",
+  "Name": "Honeyview Portable",
+  "Publisher": "Bandisoft",
+  "Homepage": "https://www.bandisoft.com/honeyview/",
+  "Category": "Graphics & Media",
+  "Description": "Fast image viewer with RAW/archive support and batch conversion",
+  "Language": "Multilingual",
+  "License": { "Shareable": true, "OpenSource": false, "Freeware": true, "CommercialUse": true },
+
+  "VersionSource": {
+    "Type": "Manual",
+    "_note": "Honeyview is discontinued: v5.53 (2024-06-21) is the final release and the official site now recommends BandiView. The original honeyview.com domain has expired; downloads survive on bandisoft.com mirrors but may disappear. The official portable ZIP is git-tracked so builds stay fully offline."
+  },
+  "InstalledVersion": "5.53",
+  "CurrentDownloadUrl": "https://bandisoft.app/honeyview/HONEYVIEW-PORTABLE.ZIP",
+  "LocalSourceArchive": "files\\HONEYVIEW-PORTABLE.ZIP",
+
+  "AppDirName": "Honeyview",
+  "MainExe": "Honeyview32.exe",
+  "CommandLineArguments": null,
+  "WorkingDirectory": null,
+  "DataFiles": ["setting.ini"],
+  "DataDirectories": [],
+  "ExternalDataDirectories": [],
+  "SeedDataFiles": [],
+
+  "_notes": [
+    "Honeyview is a lightweight image viewer from Bandisoft (same company as Bandizip). It is discontinued: the last version is 5.53 dated 2024-06-21, with no further features or security updates; Bandisoft recommends BandiView as the successor. The original honeyview.com domain has expired (parked for sale), so the final official ZIP is checked into files\\ to avoid depending on a possibly vanishing upstream.",
+    "Official portable ZIP downloaded from https://j2-www.bandisoft.com/honeyview/dl.php?portable (redirects to https://bandisoft.app/honeyview/HONEYVIEW-PORTABLE.ZIP), 5841034 bytes, SHA256=953a77eab404711c0503f379237a5bdbc90c2e1718f04ca5c5d2e7eff19eab9e. It is only ~5.6 MiB, far below GitHub's 50 MiB warn / 100 MiB hard-limit for a single file, so plain git tracking is safe (no LFS/Release needed). LocalSourceArchive unpacks it at build time instead of tracking the extracted 17 MB tree.",
+    "The ZIP is a flat tree: Honeyview32.exe at the root plus data\\, dll\\, icons\\, langs\\ subfolders, config.ini and VersionNo.ini. Language files (including langs\\Simplified_Chinese.ini) ship inside the ZIP, so no BundledFiles download is needed; the user picks the UI language on first launch (config.ini has show_select_lang_dlg=1).",
+    "config.ini is a fixed read-only config: after long local use it is byte-identical to the one in the official ZIP, so it is NOT treated as user data and stays in App\\. setting.ini does not ship in the ZIP and is generated at runtime next to the exe (holds browse paths/recent state), so DataFiles moves it between Data\\ and App\\Honeyview\\ to survive upgrades. On a fresh install the Data\\ copy is absent and get a harmless WARN, same as CoreTemp.ini.",
+    "Icons are the official icons\\Honeyview.ico from the ZIP, converted by IrfanView into the 16/32/75/128 PNG sizes PortableApps expects. No files were copied from the user's local ThirdPartyApps folder (that copy is a third-party repack with promo files)."
+  ]
+}

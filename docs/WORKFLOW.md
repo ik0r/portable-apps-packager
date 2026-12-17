@@ -24,8 +24,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 ## 构建阶段做了什么
 
 1. 按 `VersionSource` 确定版本（GitHub / UrlYaml / UrlHtml / Manual）。`Manual` 直接用 `InstalledVersion`，不查网络。
-2. 若配了 `LocalSourceDir`，直接从 `apps\<name>\<LocalSourceDir>\` 取 git 跟踪的官方文件，跳过下载与解压（用于上游冻结的软件）；否则下载主程序包和 `BundledFiles` 到 `downloads\` 并复用缓存，打印 SHA256；同版本换文件需手动删缓存，配置了 `Sha256` 的附加文件会校验哈希。
-3. 需要解压时用 7-Zip 解到 `staging\<AppId>_<时间戳>\_extract`，`ArchiveRoot=auto` 时按 `MainExe` 定位程序根目录。
+2. 上游冻结的软件（`Manual` 源）二选一，均不联网：`LocalSourceDir` 直接从 `apps\<name>\<dir>\` 取 git 跟踪的已解压文件（HFS2）；`LocalSourceArchive` 取 git 跟踪的官方 zip、打印 SHA256 并解压到 `staging\...\_local_extract`（Honeyview，几 MB 的 zip 直接入库即可，不必 LFS）。否则下载主程序包和 `BundledFiles` 到 `downloads\` 并复用缓存，打印 SHA256；同版本换文件需手动删缓存，配置了 `Sha256` 的附加文件会校验哈希。
+3. 需要解压时用 7-Zip 解到 `staging\<AppId>_<时间戳>\_extract`（本地 zip 源用 `_local_extract`），`ArchiveRoot=auto` 时按 `MainExe` 定位程序根目录。
 4. `robocopy` 复制程序文件，排除 `DataDirectories` 和构建中间产物，显式复制顶层隐藏文件；`resources\` 覆盖后，`BundledFiles` 从 URL 下载覆盖进 `App\<AppDir>\`；`hooks\pre-build.ps1` 可在此时改写版本/URL。
 5. 写 `appinfo.ini`、`Launcher\<AppId>.ini`（含可选 `RunAsAdmin`、`CommandLineArguments`、`WorkingDirectory`）、`installer.ini`，复制图标与 `help.html`；`hooks\pre-package.ps1` 在 metadata 写入前执行。
 6. 调官方 `makensis.exe` 编译 launcher/installer，产出 `output\<AppId>_<版本>.paf.exe`；`hooks\post-package.ps1` 在打包后执行。

@@ -351,6 +351,20 @@ function Get-AppSourceRoot {
         Write-Log "Using local copy: $appRoot"
         return $appRoot
     }
+    if ($Config.LocalSourceArchive) {
+        # Frozen upstream whose official ZIP is small enough to git-track: unpack
+        # the in-repo archive at build time (no network). Safer than tracking the
+        # extracted tree because the original bytes/hash stay verifiable.
+        $archive = Join-Path $Context.AppDir $Config.LocalSourceArchive
+        if (-not (Test-Path -LiteralPath $archive -PathType Leaf)) {
+            throw "LocalSourceArchive not found: $archive"
+        }
+        Write-Log "Using git-tracked archive: $archive"
+        Write-Log ("SHA256 = " + (Get-FileHashSHA256 $archive))
+        $extractDir = Join-Path $Context.StageRoot '_local_extract'
+        Expand-Archive7z -Archive $archive -Destination $extractDir
+        return (Get-ArchiveRoot -ExtractDir $extractDir -Config $Config -MainExe $Config.MainExe)
+    }
     if ($Config.LocalSourceDir) {
         $appRoot = Join-Path $Context.AppDir $Config.LocalSourceDir
         if (-not (Test-Path -LiteralPath $appRoot -PathType Container)) {
