@@ -50,7 +50,7 @@
 - **GitHub**：`releases/latest` + `AssetPattern`；`{version}` 会替换为去掉 `v` 前缀的版本号。可选 `TagPrefix`：monorepo 多组件发布时（如 `bitwarden/clients` 同时发 `web-v*` / `desktop-v*` / `cli-v*`），`/latest` 会指向任意组件，设 `TagPrefix: "desktop-v"` 后改为拉取 releases 列表、取 tag 以该前缀开头的最新一个。`check.ps1` 与 `build.ps1` 都遵循此字段。
 - **UrlYaml**：读 `latest.yml` 的 `version:`，再按模板拼便携包 URL。`latest.yml` 里的资产多为 installer exe，只取版本字段；备用 CDN 自动 fallback。PowerShell 5.1 下 `Invoke-WebRequest.Content` 可能是 `byte[]`，`check.ps1` 已做 UTF-8 解码兼容。
 - **UrlHtml**：从官网 HTML 正则抓版本和下载地址。URL 含随机段（MobaXterm 的 `download.mobatek.net/<随机数字>/...zip`）时只能用 `DownloadUrlRegex` 整条抓；URL 有规律时用 `DownloadUrlTemplate`。**更稳的做法是让 `VersionRegex` 与 `DownloadUrlRegex` 锚定同一条下载链接**——WinBox 页面标题与版本号之间隔着 HTML 标签，早期正则误抓到单独的 `.`，改为匹配 `winbox/([0-9.]+)/WinBox_Windows\.zip` 后解决。
-- **Manual**：上游已冻结，不查网络，`InstalledVersion` 即最终版本；`check.ps1` 显示 `Latest == Installed`。两种离线取源方式，都不依赖上游是否仍在线：① `LocalSourceDir`：把官方**已解压**文件 git 跟踪在 `apps\<name>\files\`，`build.ps1` 直接从该目录组装（HFS 2.4-rc07）；② `LocalSourceArchive`：把官方 **zip 原样** git 跟踪，`build.ps1` 解压到 `staging\...\_local_extract`、打印 SHA256 后按 `MainExe` 定位（Honeyview 5.53）。原样存 zip 的好处是原始字节可校验、库里不会多一份解压树；适合几 MB 的小包。GitHub 限制：单文件 >50 MiB 警告、>100 MiB 拒绝 push、仓库建议 <1 GB；小 zip 直接跟踪即可，超大包才用 Git LFS（免费 10 GB）或 Release 资产（<2 GiB/个）。
+- **Manual**：上游已冻结，不查网络，`InstalledVersion` 即最终版本；`check.ps1` 显示 `Latest == Installed`。两种离线取源方式，都不依赖上游是否仍在线：① `LocalSourceDir`：把官方**已解压**文件 git 跟踪在 `apps\<name>\files\`，`build.ps1` 直接从该目录组装（HFS 2.4-rc07）；② `LocalSourceArchive`：把官方 **zip 原样** git 跟踪，`build.ps1` 解压到 `staging\...\_local_extract`、打印 SHA256 后按 `MainExe` 定位（Honeyview 5.53、Bandizip 6.29）。原样存 zip 的好处是原始字节可校验、库里不会多一份解压树；适合几 MB 的小包。GitHub 限制：单文件 >50 MiB 警告、>100 MiB 拒绝 push、仓库建议 <1 GB；小 zip 直接跟踪即可，超大包才用 Git LFS（免费 10 GB）或 Release 资产（<2 GiB/个）。
 
 `check.ps1` 对 UrlHtml 只做版本提取与比较，不解析下载地址。每次构建新版后必须把版本写回 `config.json` 的 `InstalledVersion`，否则 check 仍报旧版本。
 
@@ -166,7 +166,7 @@ ${EndIf}
 - [ ] 配置写在工作目录的程序用 `WorkingDirectory` 指向已映射的数据目录，必要时用 `CommandLineArguments` 传 `--cwd .` 或非特权端口。
 - [ ] 构建后检查 `appinfo.ini`、`Launcher\<AppId>.ini`、`installer.ini`，重点看 `[DirectoriesMove]` 与 `ProgramExecutable`；安装后更新 `InstalledVersion`。
 
-当前已配置：bitwarden、coretemp、deskflow、hfs2、hfs3、mobaxterm、netcatty、termark、winbox、windterm。
+当前已配置：bandizip6、bitwarden、coretemp、deskflow、hfs2、hfs3、mobaxterm、netcatty、termark、winbox、windterm。
 
 ## 7. 应用图标生成
 
@@ -219,6 +219,7 @@ hook 是可选 PowerShell 脚本，声明 `param([hashtable]$Context)`；`$Conte
 
 | 应用 | 版本源 / 构建链路 | 数据映射与关键校验 |
 |---|---|---|
+| Bandizip 6 | Manual + `LocalSourceArchive`（上游冻结，最后无广告版 6.29） | 官方 v6.29 ZIP（5.25 MiB，SHA256 `fb3f9db5...`，与 Scoop 记录一致）git 跟踪在 `files\`，CDN 直链可下、`dl.php?old-portable` 已失效；`resources\config.ini` 覆盖 ZIP 原版、清空 `[UPDATER]` URL 与 `URL_AD` 关闭自动更新/广告，`show_update_always=0`（便携版不改注册表）；`Bandizip.ini`（用户设置，Scoop persist 同名文件）走 `[FilesMove]`（首次缺失 WARN 无害）；46 个语言含 `langs\SimpChinese.ini`；双架构 EXE（64 位主程序）；图标取自官方 `Bandizip64.exe` 资源 |
 | Deskflow | GitHub `deskflow-{v}-win-x64-portable.zip` | 默认 conf 经 `App\DefaultData\DeskflowSettings\` 入包；`{Name,Target}` 避开保留键 `settings`；用户实测卸载旧版、清 `Data\` 后重装启动正常 |
 | Bitwarden | GitHub `TagPrefix=desktop-v`（避开 `/latest` 的 web 版）+ `SingleFileExe` | 258 MB single EXE 原样放进 `App\Bitwarden\Bitwarden.exe`；`[DirectoriesMove] bitwarden-appdata`；包内无个人数据；全流程约 4 分 22 秒 |
 | Core Temp | UrlHtml `VersionRegex` + 固定 URL + `CacheDownloadByVersion` + `BundledFiles` | 缓存名 `1.21-CoreTemp64.zip`；`[FilesMove] CoreTemp.ini` / installer 保留；`RunAsAdmin=force`；App 内仅官方 5 文件 + 官网下载 `Languages\zh-CN.lng`，无个人 ini |
@@ -233,6 +234,7 @@ hook 是可选 PowerShell 脚本，声明 `param([hashtable]$Context)`；`$Conte
 
 尚未验证：
 
+- Bandizip 6 的 `.paf.exe` 安装后实机启动：直接点击无更新/广告弹窗（确认 `resources\config.ini` 的 `[UPDATER]` 清空生效）、首次启动语言选择框可选简体中文、解压/压缩正常、退出后 `Bandizip.ini` 从 `App\Bandizip6\` 搬回 `Data\`。
 - 图形安装向导的逐页点击流程、菜单图标/分类的实机显示；
 - 一次真实“覆盖安装新版本并确认 `Data\` 保留”的升级循环；
 - WinBox APPDATA 重定向、以及 Deskflow 个人配置/配对记录/TLS 证书在 `Data\DeskflowSettings\` 的真实搬入搬回；
