@@ -50,7 +50,7 @@
 - **GitHub**：`releases/latest` + `AssetPattern`；`{version}` 会替换为去掉 `v` 前缀的版本号。可选 `TagPrefix`：monorepo 多组件发布时（如 `bitwarden/clients` 同时发 `web-v*` / `desktop-v*` / `cli-v*`），`/latest` 会指向任意组件，设 `TagPrefix: "desktop-v"` 后改为拉取 releases 列表、取 tag 以该前缀开头的最新一个。`check.ps1` 与 `build.ps1` 都遵循此字段。
 - **UrlYaml**：读 `latest.yml` 的 `version:`，再按模板拼便携包 URL。`latest.yml` 里的资产多为 installer exe，只取版本字段；备用 CDN 自动 fallback。PowerShell 5.1 下 `Invoke-WebRequest.Content` 可能是 `byte[]`，`check.ps1` 已做 UTF-8 解码兼容。
 - **UrlHtml**：从官网 HTML 正则抓版本和下载地址。URL 含随机段（MobaXterm 的 `download.mobatek.net/<随机数字>/...zip`）时只能用 `DownloadUrlRegex` 整条抓；URL 有规律时用 `DownloadUrlTemplate`。**更稳的做法是让 `VersionRegex` 与 `DownloadUrlRegex` 锚定同一条下载链接**——WinBox 页面标题与版本号之间隔着 HTML 标签，早期正则误抓到单独的 `.`，改为匹配 `winbox/([0-9.]+)/WinBox_Windows\.zip` 后解决。
-- **Manual**：不查网络，配合 `-NoUpdateCheck` 使用配置里的 `InstalledVersion` / `CurrentDownloadUrl`。
+- **Manual**：上游已冻结，不查网络，`InstalledVersion` 即最终版本；`check.ps1` 显示 `Latest == Installed`。通常与 `LocalSourceDir` 搭配：把官方原始文件 git 跟踪在 `apps\<name>\files\`，`build.ps1` 直接从该目录组装 PAF，不再下载/解压，也不依赖上游是否仍在线。HFS 2.4-rc07 是唯一用例。
 
 `check.ps1` 对 UrlHtml 只做版本提取与比较，不解析下载地址。每次构建新版后必须把版本写回 `config.json` 的 `InstalledVersion`，否则 check 仍报旧版本。
 
@@ -161,11 +161,12 @@ ${EndIf}
 - [ ] 按数据位置选 `DataDirectories` / `ExternalDataDirectories` / `DataFiles` / `SeedDataFiles`；数据目录叫 `settings` 时用 `{Name, Target}` 改键。
 - [ ] 需预置初始文件时放 `App\DefaultData\<Data键>\`（种子用 `SeedDataFiles` 或 `resources\`），不能放 `PAF\Data\`。
 - [ ] 图标放进 `apps\<name>\icons\`；补丁放 `resources\`，自定义步骤放 `hooks\`。
-- [ ] 官方包外单独提供的语言包/插件用 `BundledFiles` 从 URL 下载，不复制本机文件进仓库。
+- [ ] 官方包外单独提供的语言包/插件用 `BundledFiles` 从 URL 下载，不复制本机文件进仓库；上游已冻结的软件反过来用 `LocalSourceDir: "files"` 把官方文件 git 跟踪。
 - [ ] 需要驱动/服务/HKLM 权限的程序设 `RunAsAdmin: force`；直接点击会弹 UAC，取消则退出，无法静默提权。
+- [ ] 配置写在工作目录的程序用 `WorkingDirectory` 指向已映射的数据目录，必要时用 `CommandLineArguments` 传 `--cwd .` 或非特权端口。
 - [ ] 构建后检查 `appinfo.ini`、`Launcher\<AppId>.ini`、`installer.ini`，重点看 `[DirectoriesMove]` 与 `ProgramExecutable`；安装后更新 `InstalledVersion`。
 
-当前已配置：bitwarden、coretemp、deskflow、mobaxterm、netcatty、termark、winbox、windterm。
+当前已配置：bitwarden、coretemp、deskflow、hfs2、hfs3、mobaxterm、netcatty、termark、winbox、windterm。
 
 ## 7. 应用图标生成
 
@@ -212,7 +213,7 @@ hook 是可选 PowerShell 脚本，声明 `param([hashtable]$Context)`；`$Conte
 
 ## 9. 验证状态
 
-安装包清单与完整 SHA256 见 README“当前状态”。已核对：7-Zip 可识别各包为 NSIS 安装包，含 launcher、appinfo、`App\`、`Other\`；各 launcher 的 `[DirectoriesMove]` / `[FilesMove]` 正确；`check.ps1` 全部应用均为最新（Termark 报上游 1.10.1 有更新，属既有情况）；Deskflow 默认 conf 经 `App\DefaultData\DeskflowSettings\` 入包，用户实测卸载旧版、清 `Data\` 后重装启动正常。Bitwarden 已核对：`check.ps1` 经 `TagPrefix: desktop-v` 正确解析桌面版 2026.11.1（而非 `/latest` 的 web 版 2026.11.4）；`SingleFileExe` 把 258 MB portable EXE 原样放进 `App\Bitwarden\Bitwarden.exe`，launcher `[DirectoriesMove] bitwarden-appdata` 映射正确，包内无个人数据，`build.ps1` 全流程编译出 `.paf.exe`（4 分 22 秒）。Core Temp 已核对：`check.ps1` 经 `VersionRegex: "Core Temp ([0-9.]+):"` 解析出 1.21；`CacheDownloadByVersion` 使缓存文件命名为 `1.21-CoreTemp64.zip`（固定 URL 原地更新场景）；launcher `[FilesMove] CoreTemp.ini` 与 installer `[FilesToPreserve]` 映射正确，launcher 还写入 `RunAsAdmin=force` 让直接点击也触发 UAC 提权；App 内只有官方 5 个文件、`BundledFiles` 从官网下载的 `Languages\zh-CN.lng` 且无个人 ini，`build.ps1` 编译出 982890 字节的 `.paf.exe`。
+安装包清单与完整 SHA256 见 README“当前状态”。已核对：7-Zip 可识别各包为 NSIS 安装包，含 launcher、appinfo、`App\`、`Other\`；各 launcher 的 `[DirectoriesMove]` / `[FilesMove]` 正确；`check.ps1` 全部应用均为最新（Termark 报上游 1.10.1 有更新，属既有情况）；Deskflow 默认 conf 经 `App\DefaultData\DeskflowSettings\` 入包，用户实测卸载旧版、清 `Data\` 后重装启动正常。Bitwarden 已核对：`check.ps1` 经 `TagPrefix: desktop-v` 正确解析桌面版 2026.11.1（而非 `/latest` 的 web 版 2026.11.4）；`SingleFileExe` 把 258 MB portable EXE 原样放进 `App\Bitwarden\Bitwarden.exe`，launcher `[DirectoriesMove] bitwarden-appdata` 映射正确，包内无个人数据，`build.ps1` 全流程编译出 `.paf.exe`（4 分 22 秒）。Core Temp 已核对：`check.ps1` 经 `VersionRegex: "Core Temp ([0-9.]+):"` 解析出 1.21；`CacheDownloadByVersion` 使缓存文件命名为 `1.21-CoreTemp64.zip`（固定 URL 原地更新场景）；launcher `[FilesMove] CoreTemp.ini` 与 installer `[FilesToPreserve]` 映射正确，launcher 还写入 `RunAsAdmin=force` 让直接点击也触发 UAC 提权；App 内只有官方 5 个文件、`BundledFiles` 从官网下载的 `Languages\zh-CN.lng` 且无个人 ini，`build.ps1` 编译出 982890 字节的 `.paf.exe`。HFS 3 已核对：`check.ps1` 从 GitHub tag `v3.4.3` 解析出 3.4.3 并匹配 `hfs-windows-x64-3.4.3.zip`；launcher 写入 `--port 8080 --cwd .` 与 `WorkingDirectory=%PAL:AppDir%\HFS3\data`，`[DirectoriesMove] HFSData` 正确映射；6 个上游插件种子进入 `App\DefaultData\HFSData\plugins`，App 内无本机 `config.yaml`/日志，`build.ps1` 编译出 31866370 字节的 `.paf.exe`。HFS 2 已核对：官方 `rejetto/hfs2` v2.4-rc07 的 `hfs.exe`（5061120 字节，SHA256 `42d14f9e...`）与英文 `hfs.lng`（46956 字节，另存为 `hfs.en.lng`，SHA256 `045f8531...`）从 GitHub Release 下载后 git 跟踪在 `apps\hfs2\files\`，与用户本地 `ThirdPartyApps\hfs\` 内文件哈希完全一致（本次未复制本地文件）；官方只有英文界面，中文界面用 NaitLee 为 RC7 制作的社区翻译（论坛附件 attach=10199，经 Internet Archive 获取），按官方 RC7 的 733 个「分节+键」逐项合并（713 行含中文，无新增/缺失键），最终 `hfs.lng` SHA256 `bd2f5810...`；`Manual` 源 + `LocalSourceDir` 让构建完全离线；包内 `App\HFS2\` 含 exe、默认 `hfs.ini`、中文 `hfs.lng` 与英文 `hfs.en.lng`，launcher `[FilesMove] hfs.ini` 与 installer `[FilesToPreserve]` 对应，`build.ps1` 编译出 1903689 字节的 `.paf.exe`。
 
 尚未验证：
 
@@ -222,6 +223,7 @@ hook 是可选 PowerShell 脚本，声明 `param([hashtable]$Context)`；`$Conte
 - 不清 `Data\` 直接覆盖安装时 DefaultData 不会补种（按 4.5 的机制推断，需实机确认）。
 - Bitwarden 的 `.paf.exe` 安装后实机启动：`bitwarden-appdata` 在 `App\Bitwarden\` 与 `Data\` 间搬移、单文件 EXE 正常自解压运行、无个人数据随包分发。
 - Core Temp 的 `.paf.exe` 安装后实机启动：直接点击经 `RunAsAdmin=force` 的 UAC 提示后驱动加载正常、`CoreTemp.ini` 在 `App\CoreTemp\` 与 `Data\` 间搬移、中文语言文件生效；以及一次真实升级循环验证固定 URL 源能靠 `CacheDownloadByVersion` 拿到新版文件。
+- HFS 2 / HFS 3 的 `.paf.exe` 安装后实机启动：HFS 2 用种子 `hfs.ini` 在 8080 端口免提权启动、默认中文 `hfs.lng` 生效且可用 `hfs.en.lng` 回退英文、退出后 `hfs.ini` 从 `App\HFS2\` 搬回 `Data\`；HFS 3 配置/日志/插件写入 `Data\HFSData\` 并在退出后搬回，通过浏览器访问管理页，升级后配置不丢。
 
 MobaXterm 从本地 26.4 自动检测到上游 26.7 并打包，证明 `UrlHtml` + `DownloadUrlRegex` 链路可用；Deskflow 验证了 `SeedDataFiles` 与 `{Name, Target}` 的闭环（真实报错 → 查 Launcher/安装器源码 → 修复重建 → 重装验证）。Core Temp 补上了 `UrlHtml` + `DownloadUrlTemplate` + `CacheDownloadByVersion` 这条"固定 URL、内容原地更新"的链路。
 
@@ -233,3 +235,18 @@ MobaXterm 从本地 26.4 自动检测到上游 26.7 并打包，证明 `UrlHtml`
 | Deskflow | 不设置 | Windows daemon 是以 SYSTEM 运行的服务，只有 MSI 安装版提供；portable 包没有 daemon，种子 `Deskflow.conf` 会让 GUI 主动禁用 service mode。给 GUI 提权既不能替代该服务，也无法在 UAC/登录界面控制客户端。 |
 | MobaXterm | 不设置 | 官方明确 portable 单 EXE 不需要安装或管理员权限。 |
 | Bitwarden / Netcatty / Termark / WindTerm / WinBox | 不设置 | 均为用户态客户端，数据写在 `App\`、`Data\` 或 `%APPDATA%`，不加载驱动/服务、不写 HKLM。WinBox 的设备发现是普通网络访问，不需提权。 |
+| HFS 2 / HFS 3 | 不设置 | HFS 2 用种子 `hfs.ini` 的 `port=8080`，HFS 3 用启动参数 `--port 8080`；都不监听需提权的 80 端口。 |
+
+## 11. HFS 2 / HFS 3 与同类文件共享工具选型（2026-12-17）
+
+结论：**两个都接入，分成独立应用**。用户反馈 HFS 3 的 Node/网页管理体验不如 HFS 2 的经典原生界面顺手，因此 `apps\hfs2`（v2.4-rc07）保留为日常首选，`apps\hfs3`（3.4.3）作为活跃维护、无 2.x CVE 的备选。官方明确说明 HFS 2.3–2.4 存在未修复的远程代码执行漏洞，**HFS 2 仅限可信内网使用**；对外暴露优先 HFS 3。本地 `hfs-windows-x64-0.55.0` 是旧 beta，不打包。HFS 2 的上游已冻结（最后一个官方 release 是 2020-08-02），官方只提供 `hfs.exe` + `hfs.lng` 两个资产而非 zip，均下载后 git 跟踪在 `apps\hfs2\files\`，构建完全离线。
+
+| 方案 | 优点 | 不接入本仓库的原因 |
+|---|---|---|
+| HFS 2.x / 0.55 beta | 体积极小、经典拖拽分享 | 2.x 按用户偏好接入 `apps\hfs2`，但带未修复 CVE 告警；0.55 是旧 beta，不打包。 |
+| FileBrowser / Copyparty | 功能强、跨平台、权限细 | 偏服务器形态，需要较多参数或配置文件；“选文件即分享”的直观性不如 HFS，且版本源与单 EXE 结构不如 HFS 稳定。 |
+| Caddy / Nginx | 生产级 HTTPS、性能与审计能力强 | 需要写配置，不是给普通用户的临时分享工具；更适合长期服务而非 PortableApps 菜单里的绿色应用。 |
+| Python `http.server` / Node `http-server` | 零安装、命令一行 | 依赖本机运行时，没有图形界面、账户/权限/限速。 |
+| Syncthing / FileZilla Server | 分别适合 P2P 同步和 FTP 管理 | 协议与使用场景不同，访客不能只用浏览器下载。 |
+
+HFS 3 的 `config.yaml`、日志和已安装插件写在当前工作目录。打包时把 `WorkingDirectory` 指向 `App\HFS3\data`，该目录由 `[DirectoriesMove] HFSData` 映射到 `Data\HFSData`；上游 zip 自带的 6 个插件通过 `SeedDataFiles` 预置到 `App\DefaultData\HFSData\plugins\`，首次启动后用户配置全部留在 `Data\`。默认 80 端口需要管理员权限，因此 launcher 固定传 `--port 8080 --cwd .`，不需要 `RunAsAdmin`。HFS 2 则把默认 `hfs.ini`（`active=yes`、`port=8080`）放进 `files\`，通过 `DataFiles` 让 Launcher 在 `Data\` 与 `App\HFS2\` 间搬移，避免首次运行的 shell 集成提示和提权需求。官方 `hfs.lng` 只有英文；包内默认使用 NaitLee 针对 RC7 的社区简体中文翻译（键集合并与官方一致），英文原版保留为 `hfs.en.lng` 供回退。

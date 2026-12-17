@@ -1,0 +1,49 @@
+{
+  "Id": "HFS3Portable",
+  "Name": "HFS 3 Portable",
+  "Publisher": "Massimo Melina",
+  "Homepage": "https://www.rejetto.com/hfs/",
+  "Category": "Internet",
+  "Description": "Share files from your PC over HTTP and manage them from a browser",
+  "Language": "Multilingual",
+  "License": { "Shareable": true, "OpenSource": true, "Freeware": true, "CommercialUse": true },
+
+  "VersionSource": {
+    "Type": "GitHub",
+    "Owner": "rejetto",
+    "Repo": "hfs",
+    "AssetPattern": "hfs-windows-x64-{version}.zip"
+  },
+
+  "InstalledVersion": "3.4.3",
+  "CurrentDownloadUrl": "https://github.com/rejetto/hfs/releases/download/v3.4.3/hfs-windows-x64-3.4.3.zip",
+
+  "AppDirName": "HFS3",
+  "MainExe": "hfs.exe",
+  "CommandLineArguments": "--port 8080 --cwd .",
+  "WorkingDirectory": "%PAL:AppDir%\\HFS3\\data",
+  "DataDirectories": [
+    { "Name": "HFSData", "Target": "data" }
+  ],
+  "SeedDataFiles": [
+    { "From": "plugins\\antibrute\\plugin.js", "To": "HFSData\\plugins\\antibrute\\plugin.js" },
+    { "From": "plugins\\download-counter\\plugin.js", "To": "HFSData\\plugins\\download-counter\\plugin.js" },
+    { "From": "plugins\\download-counter\\public\\main.js", "To": "HFSData\\plugins\\download-counter\\public\\main.js" },
+    { "From": "plugins\\download-counter\\public\\style.css", "To": "HFSData\\plugins\\download-counter\\public\\style.css" },
+    { "From": "plugins\\list-uploader\\plugin.js", "To": "HFSData\\plugins\\list-uploader\\plugin.js" },
+    { "From": "plugins\\list-uploader\\public\\main.js", "To": "HFSData\\plugins\\list-uploader\\public\\main.js" }
+  ],
+  "DataFiles": [],
+  "ArchiveRoot": "auto",
+  "PackageVersionOverride": null,
+
+  "_notes": [
+    "This app is HFS 3 (3.4.3), the Node-based rewrite. The classic native Windows HFS 2.x is packaged separately as apps\\hfs2 so users can choose the familiar 2.x UI. HFS 2.x is unmaintained with known CVEs; see that app's notes.",
+    "Version is read from the GitHub tag v3.4.3; Get-SemVer extracts 3.4.3 and AssetPattern selects hfs-windows-x64-3.4.3.zip.",
+    "HFS 3 stores config.yaml, logs and installed plugins in its current working directory (by default the folder containing hfs.exe). WorkingDirectory points to App\\HFS\\data, which the launcher maps to PAF Data\\HFSData, so settings survive upgrades and never sit in App\\ after exit.",
+    "SeedDataFiles copies the six bundled upstream plugin files into App\\DefaultData\\HFSData\\plugins so the first launch has the same plugins available in the data directory. Later launches use the user's Data\\HFSData copy and never overwrite it.",
+    "HFS defaults to port 80, which needs elevation on Windows. --port 8080 avoids RunAsAdmin entirely; users can change the listening port from HFS's admin panel if needed.",
+    "The zip contains a ~101 MB single hfs.exe (Node runtime bundled) plus plugins; the resulting .paf.exe compresses to about 31.9 MB.",
+    "hfs.exe has no Windows ICON resource (it is a Node single-file executable), so icons are generated from the official hfs.ico in the rejetto/hfs repository instead of from the EXE."
+  ]
+}

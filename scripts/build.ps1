@@ -12,6 +12,7 @@
   Path to a local copy of the app to build from instead of downloading. Reuses
   the same exe-finding logic as an extracted archive (exe at the root, in a
   single subdirectory, or at Config.ArchiveRoot). No fixed local directory.
+  For permanently git-tracked sources use Config.LocalSourceDir instead.
 .PARAMETER NoUpdateCheck
   Use InstalledVersion from config instead of querying upstream for the latest.
 .PARAMETER DryRun
@@ -77,6 +78,12 @@ function Resolve-LatestVersion {
         }
         if ($dl -match '^/') { $dl = ([uri]$url).GetLeftPart([uri]::Partial) + $dl }
         return @{ Version = $version; Url = $dl; AssetName = [System.IO.Path]::GetFileName($dl); ReleaseDate = $null; Hash = $null; Fallback = $null }
+    }
+    if ($vs.Type -eq 'Manual') {
+        # Upstream is frozen: the version is authoritative in config and the
+        # binary lives in the repo (LocalSourceDir), so no network lookup.
+        if (-not $Config.InstalledVersion) { throw "Manual VersionSource needs InstalledVersion" }
+        return @{ Version = $Config.InstalledVersion; Url = $Config.CurrentDownloadUrl; AssetName = $null; ReleaseDate = $null; Hash = $null; Fallback = $null }
     }
     throw "Unknown VersionSource.Type: $($vs.Type)"
 }
@@ -190,6 +197,12 @@ function New-LauncherIni {
             throw "RunAsAdmin must be one of: $($valid -join ', ')"
         }
         [void]$sb.AppendLine("RunAsAdmin=$($Config.RunAsAdmin)")
+    }
+    if ($Config.CommandLineArguments) {
+        [void]$sb.AppendLine("CommandLineArguments=$($Config.CommandLineArguments)")
+    }
+    if ($Config.WorkingDirectory) {
+        [void]$sb.AppendLine("WorkingDirectory=$($Config.WorkingDirectory)")
     }
     [void]$sb.AppendLine()
     [void]$sb.AppendLine('[Activate]')
@@ -394,6 +407,14 @@ foreach ($appDir in $appDirs) {
         }
         $appRoot = Get-ArchiveRoot -ExtractDir $InstalledSource -Config $Config -MainExe $Config.MainExe
         Write-Log "Using local copy: $appRoot"
+    } elseif ($Config.LocalSourceDir) {
+        # Frozen upstream: files are checked into apps\<name>\<LocalSourceDir>\.
+        # No download, no extraction, no dependence on a live upstream URL.
+        $appRoot = Join-Path $appDir.FullName $Config.LocalSourceDir
+        if (-not (Test-Path -LiteralPath $appRoot -PathType Container)) {
+            throw "LocalSourceDir not found: $appRoot"
+        }
+        Write-Log "Using git-tracked source files: $appRoot"
     } else {
         $archiveName = Split-Path $url -Leaf
         # Some publishers serve a fixed URL whose content changes in place on

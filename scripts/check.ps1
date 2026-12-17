@@ -33,6 +33,10 @@ function Get-Latest {
         if (-not $m.Success) { throw "Version regex did not match for $($Config.Id)" }
         return @{ Version = (Get-SemVer $m.Groups[1].Value); Date = '' }
     }
+    if ($vs.Type -eq 'Manual') {
+        # Frozen upstream: InstalledVersion is the final version by definition.
+        return @{ Version = $Config.InstalledVersion; Date = '' }
+    }
     return @{ Version = '?'; Date = '' }
 }
 
