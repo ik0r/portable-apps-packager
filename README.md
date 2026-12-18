@@ -12,7 +12,7 @@
 | Core Temp Portable | 1.21 | `output\CoreTempPortable_1.21.paf.exe` | `bb9679a3933e2465f76e8b09f7b68de2781b0a041075418abe6ef9421320c970` |
 | Deskflow Portable | 1.27.0 | `output\DeskflowPortable_1.27.0.paf.exe` | `71a63e9b59ac951aa83c6a16ae9cfc245f8058bd724ed8f5dcd607a0d890c3f5` |
 | Hash Portable | 1.04 | `output\HashPortable_1.04.paf.exe` | `fec779dde01689e6c32f6d003b8ff2bd3aab890f3e3d368321a3f4293ae7d611` |
-| HashMyFiles Portable | 2.52 | `output\HashMyFilesPortable_2.52.paf.exe` | `bacbcfca9ff419f6e6c71d0caa9d9434c9d0be59758ed11529cf5e3fa400ad72` |
+| HashMyFiles Portable | 2.52 | `output\HashMyFilesPortable_2.52.paf.exe` | `031945d00ba939ad13fbae9ebfdc81301b0901e2f076a7c155f33cdd1abbe572` |
 | HFS 2 Portable | 2.4-rc07 | `output\HFS2Portable_2.4-rc07.paf.exe` | `bc678f7fcb993ab085ae618432b57e2cad205400e7944cb3cab6b6c90d5160df` |
 | HFS 3 Portable | 3.4.3 | `output\HFS3Portable_3.4.3.paf.exe` | `75cd90a3fe671abaf5d39e646bea81a766492603e2b9bf2ffd523e9d424be401` |
 | Honeyview Portable | 5.53 | `output\HoneyviewPortable_5.53.paf.exe` | `5d71f3a667ca79d1c384069b1d8837f5f969f1fbf133d98a4885ee509f95e805` |
@@ -39,12 +39,16 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 .\scripts\build.ps1 -App netcatty -Force         # 强制重建同版本
 .\scripts\build.ps1 -App netcatty -InstalledSource "D:\path\to\extracted\app"  # 用本地已解压拷贝打包（不下载，路径自定）
 .\scripts\build.ps1 -App <name> -NoUpdateCheck   # 版本源不可自动查询时
+.\scripts\build.ps1 -App <name> -Verify          # 构建后自检包结构（失败则退出码 1）
+.\scripts\build.ps1 -App <name> -CleanStage      # 构建成功后删除本次 staging
+.\scripts\verify.ps1 -App netcatty               # 单独验证已有产物的包结构
 .\scripts\build.ps1 -App all                     # 构建全部
 .\scripts\check.ps1 -RefreshHashes               # 从产物重建上表（版本/哈希/排序自动生成，离线）
 .\scripts\check.ps1 -App winbox -MarkInstalled 4.5  # 安装后统一回写 InstalledVersion，避免多处手改
 .\scripts\check.ps1 -FailOnUpdate                # CI/计划任务：有更新或错误时退出码 1
 .\scripts\clean.ps1                              # 预览可清理的 staging 目录（dry-run）
 .\scripts\clean.ps1 -Keep 2 -Apply               # 确认后真正清理，每应用保留最新 2 个
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\run.ps1  # 纯函数回归测试（无需网络/构建）
 ```
 
 也可用 `build.bat check`、`build.bat <name> [-Force]`、`build.bat all`。

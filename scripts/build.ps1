@@ -17,13 +17,21 @@
   Use InstalledVersion from config instead of querying upstream for the latest.
 .PARAMETER DryRun
   Only resolve versions and report, do not build.
+.PARAMETER Verify
+  After a successful build, run scripts\verify.ps1 against the produced
+  installer; a failed self-check fails this build (non-zero exit).
+.PARAMETER CleanStage
+  Remove this build's staging tree on success (failures are kept for inspection).
+  Off by default; clean.ps1 can also be run separately.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$App,
     [switch]$Force,
     [string]$InstalledSource,
     [switch]$NoUpdateCheck,
-    [switch]$DryRun
+    [switch]$DryRun,
+    [switch]$Verify,
+    [switch]$CleanStage
 )
 
 $ErrorActionPreference = 'Stop'
@@ -599,6 +607,16 @@ foreach ($appDir in $appDirs) {
         Invoke-AppHook -AppDir $appDir.FullName -HookName 'pre-package' -Context $ctx
         Write-PafMetadata -Context $ctx
         Complete-PafBuild -Context $ctx
+
+        if ($Verify) {
+            Write-Log "Self-checking produced installer..."
+            & (Join-Path $PSScriptRoot 'verify.ps1') -Package $ctx.PafFile -Quiet
+            if ($LASTEXITCODE -ne 0) { throw "Post-build verification failed for $($ctx.Config.Id)" }
+        }
+        if ($CleanStage -and $ctx.StageRoot -and (Test-Path -LiteralPath $ctx.StageRoot)) {
+            Remove-Item -LiteralPath $ctx.StageRoot -Recurse -Force
+            Write-Log "Removed staging: $($ctx.StageRoot)"
+        }
 
         Write-Log "DONE: $($ctx.Config.Id) $($ctx.Version)" 'OK'
         $results += [pscustomobject]@{ App = $appDir.Name; Result = 'OK'; Version = $ctx.Version; Detail = '' }

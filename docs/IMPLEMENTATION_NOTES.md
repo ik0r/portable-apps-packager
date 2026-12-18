@@ -99,12 +99,9 @@ robocopy.exe <旧data目录> <新PAF>\Data\<d> /E /R:0 /W:0 /NFL /NDL /NJH /NJS 
 
 ### 4.4 构建后验证
 
-检查三样即可确认关联正确：
+用 `scripts\verify.ps1 -App <name>`（或 `build.ps1 -Verify` 构建后自动执行）对产出的 `.paf.exe` 做结构化自检，14 项断言：包非空、launcher exe / `appinfo.ini` / `installer.ini` / `Launcher\<AppId>.ini` 齐全、`ProgramExecutable` 指向的 App 内文件真实存在、appinfo 的 AppId/Category/DisplayVersion 与配置/清单一致、`[DirectoriesMove]`/`[FilesMove]` 不用保留键名（`settings` 等）、`App\<AppDir>\` 内不含运行时数据目录（`data`/`settings`）。判定失败返回退出码 1，可进 CI。
 
-- `App\<AppDir>\<d>` 不存在（已被排除）；
-- `Data\<d>\` 存在（占位目录已建）；
-- `Launcher\<AppId>.ini` 里有正确的 `[DirectoriesMove]` 行；
-- 若配了 `SeedDataFiles`，再确认 `App\DefaultData\<目标相对路径>` 存在。
+手动抽查时确认：`App\<AppDir>\<d>` 不存在（已被 robocopy 排除）、`Launcher\<AppId>.ini` 有正确的 `[DirectoriesMove]` 行、配了 `SeedDataFiles` 则 `App\DefaultData\<目标相对路径>` 存在。注意标准 Installer 不打包 `Data\`，所以包内没有也不该有 `Data\<d>\` 占位——构建脚本已不在 staging 里生成这类无效占位。`-CleanStage` 可在构建成功后删除本次 staging（失败时保留现场供排查）。
 
 ### 4.5 `App\DefaultData\`：PAF 的初始数据目录
 
