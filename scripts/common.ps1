@@ -87,18 +87,31 @@ function Assert-AppConfig {
         $errors += "RunAsAdmin '$($Config.RunAsAdmin)' must be one of: force, try, compile-force"
     }
     $vsTypes = @('GitHub', 'UrlYaml', 'UrlHtml', 'Manual')
-    if ($Config.VersionSource -and $Config.VersionSource.Type -and $vsTypes -notcontains $Config.VersionSource.Type) {
-        $errors += "VersionSource.Type '$($Config.VersionSource.Type)' must be one of: $($vsTypes -join ', ')"
-    }
     $vs = $Config.VersionSource
+    if ($vs -and -not $vs.Type) {
+        $errors += "VersionSource.Type is required"
+    } elseif ($vs -and $vsTypes -notcontains $vs.Type) {
+        $errors += "VersionSource.Type '$($vs.Type)' must be one of: $($vsTypes -join ', ')"
+    }
     if ($vs -and $vs.Type -eq 'Manual' -and -not $Config.InstalledVersion) {
         $errors += "Manual VersionSource requires InstalledVersion"
     }
     if ($vs -and $vs.Type -eq 'GitHub' -and (-not $vs.Owner -or -not $vs.Repo -or -not $vs.AssetPattern)) {
         $errors += "GitHub VersionSource requires Owner, Repo and AssetPattern"
     }
-    if ($vs -and ($vs.Type -eq 'UrlYaml' -or $vs.Type -eq 'UrlHtml') -and (-not $vs.VersionUrl -or -not $vs.VersionRegex)) {
-        $errors += "$($vs.Type) VersionSource requires VersionUrl and VersionRegex"
+    # Catch missing build-time fields here; Resolve-VersionSource would only
+    # discover them later (or, for UrlHtml, fail while matching the download).
+    if ($vs -and $vs.Type -eq 'UrlYaml' -and
+        (-not $vs.VersionUrl -or -not $vs.VersionRegex -or -not $vs.DownloadUrlTemplate)) {
+        $errors += "UrlYaml VersionSource requires VersionUrl, VersionRegex and DownloadUrlTemplate"
+    }
+    if ($vs -and $vs.Type -eq 'UrlHtml') {
+        if (-not $vs.VersionUrl -or -not $vs.VersionRegex) {
+            $errors += "UrlHtml VersionSource requires VersionUrl and VersionRegex"
+        }
+        if (-not $vs.DownloadUrlRegex -and -not $vs.DownloadUrlTemplate) {
+            $errors += "UrlHtml VersionSource requires DownloadUrlRegex or DownloadUrlTemplate"
+        }
     }
     # Fail at config load instead of surfacing a confusing "SHA256 mismatch"
     # deep inside the download step. Empty string means "no pin" (template).
@@ -376,6 +389,52 @@ function Expand-Archive7z {
     if ($LASTEXITCODE -ne 0) { throw "7-Zip failed to extract $Archive (exit $LASTEXITCODE)" }
 }
 
+# Human-readable SHA256 mismatch diagnosis. Kept as a pure function so the
+# recovery steps can be regression-tested without performing a real download.
+# 'manifest-sidecar' is a hash reused from a previous build manifest: even if
+# that manifest recorded a config/GitHub origin, the value is now a historical
+# baseline and must not be presented as an editable config pin.
+function Get-DownloadMismatchMessage {
+    param(
+        [Parameter(Mandatory = $true)]
+        [ValidateSet('auto','config','github-digest','bundled-pin','tool-pin','manifest-sidecar','sidecar')]
+        [string]$Source,
+        [string]$Destination,
+        [string]$SidecarPath,
+        [string]$ManifestPath
+    )
+    $manifestText = if ($ManifestPath) { " '$ManifestPath'" } else { '' }
+    $anchor = switch ($Source) {
+        'config'           { 'config.json ExpectedSha256 pin' }
+        'github-digest'    { 'GitHub release asset digest' }
+        'bundled-pin'      { 'BundledFiles fixed SHA256 pin' }
+        'tool-pin'         { 'hard-coded official tool SHA256' }
+        'manifest-sidecar' { "previous upstream SHA256 recorded in build manifest$manifestText" }
+        default            { 'recorded SHA256 sidecar (first-seen baseline)' }
+    }
+    $recovery = switch ($Source) {
+        'config' {
+            "Confirm whether upstream replaced the package, then update ExpectedSha256 in config.json. Deleting the cache or sidecar will NOT change this pinned expectation."
+        }
+        'github-digest' {
+            "Retry the download; if it keeps failing, check the upstream release/CDN or your proxy, and do not bypass the digest check."
+        }
+        'bundled-pin' {
+            "This bundled file is pinned in config.json. Verify the downloaded file (URL/proxy) and update its SHA256 if upstream intentionally changed it; deleting the cache will NOT bypass this pin."
+        }
+        'tool-pin' {
+            "Downloaded bytes are not the official pinned tool. Check the URL or proxy; do NOT delete the cache to bypass a hard-coded official hash."
+        }
+        'manifest-sidecar' {
+            "This version's build manifest$manifestText recorded the previous upstream hash. Confirm whether upstream intentionally replaced the package, then delete the manifest$manifestText, the cache ('$Destination') and its sidecar ('$SidecarPath') before rebuilding. Alternatively, after verification, add an explicit ExpectedSha256 in config.json."
+        }
+        default {
+            "If upstream replaced the file intentionally, remove BOTH the cache ('$Destination') and its sidecar ('$SidecarPath'), then rebuild to record a new baseline."
+        }
+    }
+    return "Anchor: $anchor. $recovery"
+}
+
 # Download to Destination, reusing a valid cache. When -Sha256 is supplied the
 # cache is validated and a mismatch is deleted and re-fetched, and the freshly
 # downloaded bytes are verified before they are accepted. Without a hash the
@@ -392,8 +451,9 @@ function Invoke-Download {
         [switch]$Sidecar, [int]$TimeoutSec = 900,
         # Describes a supplied -Sha256 so a mismatch error gives recovery steps
         # that actually apply to this anchor (deleting cache cannot fix a pin).
-        [ValidateSet('auto','config','github-digest','bundled-pin','tool-pin')]
-        [string]$ShaSource = 'auto'
+        [ValidateSet('auto','config','github-digest','bundled-pin','tool-pin','manifest-sidecar')]
+        [string]$ShaSource = 'auto',
+        [string]$ManifestPath
     )
     $sidecarPath = "$Destination.sha256"
     $effective = $Sha256
@@ -435,31 +495,8 @@ function Invoke-Download {
         $actual = Get-FileHashSHA256 $tmp
         if ($effective -and $actual -ne $effective) {
             $source = if ($Sha256) { if ($ShaSource -eq 'auto') { 'tool-pin' } else { $ShaSource } } else { 'sidecar' }
-            $anchor = switch ($source) {
-                'config'        { 'config.json ExpectedSha256 pin' }
-                'github-digest' { 'GitHub release asset digest' }
-                'bundled-pin'   { 'BundledFiles fixed SHA256 pin' }
-                'tool-pin'      { 'hard-coded official tool SHA256' }
-                default         { 'recorded SHA256 sidecar (first-seen baseline)' }
-            }
-            $recovery = switch ($source) {
-                'config' {
-                    "Confirm whether upstream replaced the package, then update ExpectedSha256 in config.json. Deleting the cache or sidecar will NOT change this pinned expectation."
-                }
-                'github-digest' {
-                    "The release asset does not match the digest published by GitHub. Check the upstream release; deleting cache '$Destination' and retrying is safe, but do not weaken the digest check."
-                }
-                'bundled-pin' {
-                    "This bundled file is pinned in config.json. Verify the downloaded file (URL/proxy) and update its SHA256 if upstream intentionally changed it; deleting the cache will NOT bypass this pin."
-                }
-                'tool-pin' {
-                    "Downloaded bytes are not the official pinned tool. Check the URL or proxy; do NOT delete the cache to bypass a hard-coded official hash."
-                }
-                default {
-                    "If upstream replaced the file intentionally, remove BOTH the cache ('$Destination') and its sidecar ('$sidecarPath'), then rebuild to record a new baseline."
-                }
-            }
-            throw "SHA256 mismatch: got $actual expected $effective ($Url). Anchor: $anchor. $recovery"
+            $detail = Get-DownloadMismatchMessage -Source $source -Destination $Destination -SidecarPath $sidecarPath -ManifestPath $ManifestPath
+            throw "SHA256 mismatch: got $actual expected $effective ($Url). $detail"
         }
         Move-Item $tmp $Destination -Force
         if ($Sidecar) {

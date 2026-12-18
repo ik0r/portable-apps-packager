@@ -306,7 +306,7 @@ function Initialize-BuildContext {
     param([object]$AppDir, [object]$Tools, [switch]$NoUpdateCheck, [switch]$UseLocalSource, [switch]$Force, [switch]$DryRun)
     $appName = $AppDir.Name
     $Config = Read-AppConfig -AppDir $AppDir.FullName
-    $ctx = @{ Name = $appName; Config = $Config; AppDir = $AppDir.FullName; Tools = $Tools; Skip = $false }
+    $ctx = @{ Name = $appName; Config = $Config; AppDir = $AppDir.FullName; Tools = $Tools; Skip = $false; HashManifestPath = $null }
 
     # A local source build must not query the network for a version it will
     # never download, otherwise an offline build silently fails on a dead link.
@@ -330,8 +330,14 @@ function Initialize-BuildContext {
                     }
                 } else {
                     $ctx.ExpectedSha256 = $mf.upstreamSha256
-                    $validOrigins = @('config', 'github-digest', 'sidecar', 'none')
-                    $ctx.ExpectedShaSource = if ($mf.hashOrigin -and $validOrigins -contains $mf.hashOrigin) { $mf.hashOrigin } else { 'sidecar' }
+                    # Once the hash is read back from a manifest it is a historical
+                    # baseline, regardless of the origin recorded when that manifest
+                    # was built. Reporting it as a config pin tells users to edit a
+                    # field that is empty; report it as a manifest anchor instead.
+                    $ctx.ExpectedShaSource = 'manifest-sidecar'
+                    $ctx.HashManifestPath = $manifestPath
+                    $recordedOrigin = if ($mf.hashOrigin) { $mf.hashOrigin } else { 'unknown' }
+                    Write-Log "Using upstream hash from build manifest (recorded origin: $recordedOrigin)" 'WARN'
                 }
             }
             Write-Log "Using upstream info from build manifest: $manifestPath"
@@ -459,9 +465,18 @@ function Get-AppSourceRoot {
     $dlArgs = @{ Url = $Context.Url; Destination = $dl; Sidecar = $true }
     if ($Context.ExpectedSha256) {
         $dlArgs['Sha256'] = $Context.ExpectedSha256
-        # Only these two sources can be reported accurately; older manifests
-        # may carry legacy origins, so treat them as a generic config pin.
-        $dlArgs['ShaSource'] = if ($Context.ExpectedShaSource -eq 'github-digest') { 'github-digest' } else { 'config' }
+        # Preserve the real anchor type for mismatch guidance. A hash reused from
+        # build manifest is never a config pin, even when that manifest recorded
+        # config/github-digest as its original origin.
+        $dlArgs['ShaSource'] = switch ($Context.ExpectedShaSource) {
+            'github-digest'    { 'github-digest' }
+            'manifest-sidecar' { 'manifest-sidecar' }
+            'config'           { 'config' }
+            default            { 'config' }
+        }
+        if ($Context.ExpectedShaSource -eq 'manifest-sidecar' -and $Context.HashManifestPath) {
+            $dlArgs['ManifestPath'] = $Context.HashManifestPath
+        }
     }
     $usedUrl = $Context.Url
     try {

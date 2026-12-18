@@ -90,6 +90,78 @@ Describe 'Assert-AppConfig field validation' {
             Assert-Equal $threw $true 'missing VersionUrl/VersionRegex must throw'
         } finally { Remove-TestPath $tmp }
     }
+    It 'rejects a VersionSource without Type' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $tmp = $null
+        try {
+            $json = $baseConfig.Replace('"VersionSource": { "Type": "Manual" }', '"VersionSource": {}')
+            $tmp = New-ConfigFixture -Json $json
+            $msg = ''
+            try { Read-AppConfig -AppDir $tmp } catch { $msg = $_.Exception.Message }
+            Assert-Equal ($msg -match 'VersionSource\.Type is required') $true 'missing Type must be rejected at config load'
+        } finally { Remove-TestPath $tmp }
+    }
+    It 'requires a UrlHtml download URL pattern' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $tmp = $null
+        try {
+            $json = $baseConfig.Replace('"VersionSource": { "Type": "Manual" }', '"VersionSource": { "Type": "UrlHtml", "VersionUrl": "https://example.com", "VersionRegex": "([0-9.]+)" }')
+            $tmp = New-ConfigFixture -Json $json
+            $msg = ''
+            try { Read-AppConfig -AppDir $tmp } catch { $msg = $_.Exception.Message }
+            Assert-Equal ($msg -match 'DownloadUrlRegex or DownloadUrlTemplate') $true 'missing UrlHtml download pattern must be rejected at config load'
+        } finally { Remove-TestPath $tmp }
+    }
+    It 'requires a UrlYaml download URL template' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $tmp = $null
+        try {
+            $json = $baseConfig.Replace('"VersionSource": { "Type": "Manual" }', '"VersionSource": { "Type": "UrlYaml", "VersionUrl": "https://example.com", "VersionRegex": "([0-9.]+)" }')
+            $tmp = New-ConfigFixture -Json $json
+            $msg = ''
+            try { Read-AppConfig -AppDir $tmp } catch { $msg = $_.Exception.Message }
+            Assert-Equal ($msg -match 'DownloadUrlTemplate') $true 'missing UrlYaml template must be rejected at config load'
+        } finally { Remove-TestPath $tmp }
+    }
+}
+
+Describe 'Get-DownloadMismatchMessage' {
+    It 'keeps config, tool, bundled and sidecar recovery steps distinct' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $dest = 'C:\cache\app.zip'
+        $side = "$dest.sha256"
+        $config = Get-DownloadMismatchMessage -Source 'config' -Destination $dest -SidecarPath $side
+        Assert-Equal ($config -match 'config\.json ExpectedSha256 pin') $true 'config anchor'
+        Assert-Equal ($config -match 'Deleting the cache or sidecar will NOT change') $true 'config recovery'
+
+        $tool = Get-DownloadMismatchMessage -Source 'tool-pin' -Destination $dest -SidecarPath $side
+        Assert-Equal ($tool -match 'hard-coded official tool SHA256') $true 'tool anchor'
+        Assert-Equal ($tool -match 'do NOT delete the cache') $true 'tool recovery'
+
+        $bundled = Get-DownloadMismatchMessage -Source 'bundled-pin' -Destination $dest -SidecarPath $side
+        Assert-Equal ($bundled -match 'BundledFiles fixed SHA256 pin') $true 'bundled anchor'
+        Assert-Equal ($bundled -match 'deleting the cache will NOT bypass') $true 'bundled recovery'
+
+        $sidecar = Get-DownloadMismatchMessage -Source 'sidecar' -Destination $dest -SidecarPath $side
+        Assert-Equal ($sidecar -match 'recorded SHA256 sidecar') $true 'sidecar anchor'
+        Assert-Equal ($sidecar -match 'remove BOTH') $true 'sidecar recovery'
+    }
+    It 'reports manifest-sidecar instead of pretending the hash is a config pin' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $mf = 'C:\output\App_1.0.paf.exe.manifest.json'
+        $msg = Get-DownloadMismatchMessage -Source 'manifest-sidecar' -Destination 'C:\cache\app.zip' -SidecarPath 'C:\cache\app.zip.sha256' -ManifestPath $mf
+        Assert-Equal ($msg -match 'build manifest') $true 'manifest anchor'
+        Assert-Equal ($msg -match 'delete the manifest') $true 'manifest must be removed to rebuild baseline'
+        Assert-Equal ($msg -match "cache \('C:\\cache\\app\.zip'\)") $true 'cache must be removed'
+        Assert-Equal ($msg -match 'config\.json ExpectedSha256 pin') $false 'must not claim a config pin'
+    }
+    It 'does not tell users to delete cache for a GitHub digest mismatch' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $msg = Get-DownloadMismatchMessage -Source 'github-digest' -Destination 'C:\cache\app.zip' -SidecarPath 'C:\cache\app.zip.sha256'
+        Assert-Equal ($msg -match 'GitHub release asset digest') $true 'digest anchor'
+        Assert-Equal ($msg -match 'deleting cache') $false 'stale cache is already removed before this error'
+        Assert-Equal ($msg -match 'do not bypass the digest check') $true 'keep digest verification'
+    }
 }
 
 Describe 'Get-DirectoryTreeSha256' {
