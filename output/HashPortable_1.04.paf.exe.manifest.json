@@ -3,7 +3,7 @@
     "appId":  "HashPortable",
     "name":  "Hash Portable",
     "version":  "1.04",
-    "buildTime":  "2026-12-18T13:32:21.8547167+08:00",
+    "buildTime":  "2026-12-18T15:05:25.4311256+08:00",
     "sourceKind":  "git-tracked-archive",
     "upstreamUrl":  "https://keir.net/download/hash.zip",
     "upstreamSha256":  "33a09e669c70216e1cf30b0194127a59b9cfc1d342984c9d98bcaf91601e9110",
@@ -11,10 +11,10 @@
     "hashOrigin":  "git-tracked-archive",
     "configDownloadUrl":  "https://keir.net/download/hash.zip",
     "packageFile":  "HashPortable_1.04.paf.exe",
-    "packageSha256":  "169652a4e5e7f46c35e0a700e7f73299b9c70d35b79777add685a07965152fe8",
+    "packageSha256":  "5fe743300bf5f6ebaf604a06fff4b3107e15f4116063ba6f856af879dee7a556",
     "toolchainSha256":  {
-                            "build.ps1":  "18507664843404853ec6c787b16885cfba55f44fa7f8533a22f133abb0336422",
-                            "common.ps1":  "ee7295e998feb74ac15bfd3ac47a1960741767f6ce09be225a266432b410b732",
+                            "build.ps1":  "2480991abef4cde609180884f54451d2f5cd1301f859db73677c62d909115d3a",
+                            "common.ps1":  "a3c682177621097211955a15841930e99ef7ce54fdcdbb49dac2d27608834ee0",
                             "7z.exe":  "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76",
                             "LauncherPackageSha256":  "7bc93e47b885d5e953fa2082a2e65169ae98128026ac4d747f774a23bd01345b",
                             "LauncherKeySha256":  "29dd8077d33dabff79fcb4356e66d4b27f2a561c9ef53537430e7e847c8dd1a0",
@@ -30,5 +30,5 @@
                               "iconsSha256":  "6b6ce077d55a67ab324822b5cc0d4b6bc32edf7d9d1b1d5a5180c2aa8b98eda3"
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-18T13:32:22.7878521+08:00"
+    "verifiedAt":  "2026-12-18T15:05:26.3629220+08:00"
 }

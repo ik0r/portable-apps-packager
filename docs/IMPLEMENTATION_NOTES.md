@@ -56,7 +56,7 @@
 
 **上游完整性校验**：主程序下载按优先级取 SHA256 锚点 —— config `ExpectedSha256` > GitHub Release asset 的 `digest`（API 返回 `sha256:<hex>`）> 缓存 sidecar。`Invoke-Download -Sidecar` 首次下载/命中旧缓存时写入 `downloads\<file>.sha256`，之后命中缓存先校验，防止上游同名覆盖或缓存损坏；显式哈希不符则删除重下并再次校验。三种来源的可信度不同，清单用 `hashOrigin` 明确记录：`config` / `github-digest` 是配置或上游接口背书，`sidecar` 只是首次见到的 TOFU 基线。冻结源另记 `git-tracked-archive`（原 ZIP 哈希）或 `git-tracked-dir-tree`（按相对路径排序的稳定树哈希），显式 `-InstalledSource` 记 `installed-source-tree` 且 `upstreamUrl`/`upstreamSha256` 为 `null`，不把 config 里的 URL 冒充本地目录的事实来源。工具链（bootstrap/IrfanView/7-Zip）始终用写死的官方 SHA256。
 
-**哈希失配恢复**：改版后固定 URL 或同版本上游替换文件不再静默用旧缓存，而是 fail-closed 报 `SHA256 mismatch`。错误里的 `Anchor` 字段区分来源：sidecar 基线要同时删除缓存文件和 sidecar 再重建；config pin / GitHub digest 不符先核对上游并更新预期值（删缓存不会改变锚点）；工具自举与 BundledFiles 的硬编码哈希不符说明下载内容异常，不引导删缓存绕过校验。旧 manifest 可能是 legacy schema（缺 `buildInputsSha256` / `verified`），只读消费兼容。
+**哈希失配恢复**：改版后固定 URL 或同版本上游替换文件不再静默用旧缓存，而是 fail-closed 报 `SHA256 mismatch`。错误里的 `Anchor` 字段区分来源：sidecar 基线要同时删除缓存文件和 sidecar 再重建；`-NoUpdateCheck` 从旧 manifest 回退的哈希记为 `manifest-sidecar`（旧 manifest 的 `hashOrigin` 即使是 `config` / `github-digest` 也只代表当时的来源），需删除对应 manifest + 缓存 + sidecar 再重建，或核对后写显式 `ExpectedSha256`；config pin / GitHub digest 不符先核对上游并更新预期值（删缓存不会改变锚点）；工具自举与 BundledFiles 的硬编码哈希不符说明下载内容异常，不引导删缓存绕过校验。旧 manifest 可能是 legacy schema（缺 `buildInputsSha256` / `verified`），只读消费兼容。
 
 **固定 URL、内容原地更新的下载源**：有些发布方的下载 URL 和文件名都不带版本，每版直接覆盖同一个文件（Core Temp 的 `https://www.alcpu.com/CoreTemp/CoreTemp64.zip`）。这类源若沿用按文件名缓存会一直拿到旧缓存；设 `CacheDownloadByVersion: true` 后缓存文件名加版本前缀（`1.21-CoreTemp64.zip`），版本一变即重新下载，sidecar 随缓存名区分。对现有应用（URL 本身含版本）无影响。这类源的版本只能从页面正文抓（Core Temp 用 `VersionRegex: "Core Temp ([0-9.]+):"`），下载链接用 `DownloadUrlTemplate` 写死固定 URL。
 
@@ -150,7 +150,7 @@ ${EndIf}
 | JSON 正则里的 `\"` 落盘后不对 | PowerShell 5.1 反引号续行需写 `\\\"`，正则用 `[^\"]` |
 | Git Bash 把 `/O` 改写成 `O:/...` | 在 PowerShell 中调用，或设 `MSYS2_ARG_CONV_EXCL='*'` |
 | 图标自动提取失败（`Add-Type` 被拦、Python 命中 Store alias） | 一次性用 7-Zip 提 PE `ICON` + IrfanView 生成，结果放 `apps\<name>\icons\`；见第 7 节 |
-| `staging\` 目录越来越多 | `clean.ps1` 报告并（加 `-Apply` 后）删除旧的 `<AppId>_<时间戳>` 与 `<AppId>_verify_<时间戳>` 目录，每应用保留最新 N 个 |
+| `staging\` 目录越来越多 | `clean.ps1` 报告并（加 `-Apply` 后）删除旧的 `<AppId>_<时间戳>` 与 `<AppId>_verify_<时间戳>` 目录；构建目录每应用保留最新 N 个，异常残留的 verify 目录按 `<AppId>_verify` 单独分组保留 N 个 |
 | 静默安装验证被安全策略拦下 | `.paf.exe /S /D=...` 用 `Start-Process`/`Process.Start` 均失败；靠 staging 结构 + 安装器源码 + 实机反馈验证，GUI 安装流程列为待人工确认 |
 
 ## 6. 新增软件检查清单

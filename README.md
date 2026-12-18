@@ -11,7 +11,7 @@
 | Bitwarden Portable | 2026.11.1 | `output\BitwardenPortable_2026.11.1.paf.exe` | `4d5f27eecfdc4acc66400c686e60d6e49e2606addeab20b68abbbfcb0dd8bb17` |
 | Core Temp Portable | 1.21 | `output\CoreTempPortable_1.21.paf.exe` | `bb9679a3933e2465f76e8b09f7b68de2781b0a041075418abe6ef9421320c970` |
 | Deskflow Portable | 1.27.0 | `output\DeskflowPortable_1.27.0.paf.exe` | `bd07eaa71dc1ce91e1c3218b7566200132fa2d767251d30fede59975f6db9174` |
-| Hash Portable | 1.04 | `output\HashPortable_1.04.paf.exe` | `169652a4e5e7f46c35e0a700e7f73299b9c70d35b79777add685a07965152fe8` |
+| Hash Portable | 1.04 | `output\HashPortable_1.04.paf.exe` | `5fe743300bf5f6ebaf604a06fff4b3107e15f4116063ba6f856af879dee7a556` |
 | HashMyFiles Portable | 2.52 | `output\HashMyFilesPortable_2.52.paf.exe` | `031945d00ba939ad13fbae9ebfdc81301b0901e2f076a7c155f33cdd1abbe572` |
 | HFS 2 Portable | 2.4-rc07 | `output\HFS2Portable_2.4-rc07.paf.exe` | `bc678f7fcb993ab085ae618432b57e2cad205400e7944cb3cab6b6c90d5160df` |
 | HFS 3 Portable | 3.4.3 | `output\HFS3Portable_3.4.3.paf.exe` | `75cd90a3fe671abaf5d39e646bea81a766492603e2b9bf2ffd523e9d424be401` |
@@ -48,7 +48,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 .\scripts\check.ps1 -App winbox -MarkInstalled 4.5  # 安装后统一回写 InstalledVersion，避免多处手改
 .\scripts\check.ps1 -FailOnUpdate                # CI/计划任务：有更新或错误时退出码 1
 .\scripts\clean.ps1                              # 预览可清理的 staging 目录（dry-run）
-.\scripts\clean.ps1 -Keep 2 -Apply               # 确认后真正清理，每应用保留最新 2 个
+.\scripts\clean.ps1 -Keep 2 -Apply               # 确认后真正清理，构建目录每应用保留最新 2 个；verify 残留单独分组保留
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\run.ps1  # 回归测试（需 Pester 3.4+，兼容 5.x）
 ```
 
@@ -56,8 +56,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\run.ps1  # 回�
 
 ### 可信度与可复现
 
-- **上游完整性锚点**：下载主程序时按优先级校验 SHA256 —— config 的 `ExpectedSha256` > GitHub Release asset 的 `digest` > 缓存 sidecar。首次下载/命中旧缓存时记录 `downloads\<file>.sha256`，之后缓存命中会校验它，防止上游同名覆盖或缓存损坏（工具自举仍用固定哈希）。清单用 `hashOrigin` 区分 `config` / `github-digest` / `sidecar`：前者是上游或配置背书，后者只是“首次见到就记录”。冻结源另有 `git-tracked-archive` / `git-tracked-dir-tree` 等来源标注。若同版本上游换文件，需同时删 `downloads\<file>` 和 `downloads\<file>.sha256` 再重建；报错信息会按锚点来源给出对应恢复步骤（sidecar 才提示删这两个文件；config/GitHub pin 提示更新 pin 或核对上游；工具/BundledFiles 固定哈希不会引导绕过校验）。
-- **构建清单**：每个 `output\*.paf.exe` 旁生成同名 `.manifest.json`，记录版本、上游 URL/SHA256（显式本地源为 `null`）、来源指纹（目录源为稳定树哈希）、`hashOrigin`、脚本/7-Zip/官方工具包哈希、`config.json` 与 `resources\` / `hooks\` / `icons\` 的输入哈希、构建时间、产物哈希和 `-Verify` 状态。`-NoUpdateCheck` 只把清单当 URL/哈希回退，config 里的显式 pin 永远优先。
+- **上游完整性锚点**：下载主程序时按优先级校验 SHA256 —— config 的 `ExpectedSha256` > GitHub Release asset 的 `digest` > 缓存 sidecar。首次下载/命中旧缓存时记录 `downloads\<file>.sha256`，之后缓存命中会校验它，防止上游同名覆盖或缓存损坏（工具自举仍用固定哈希）。清单用 `hashOrigin` 区分 `config` / `github-digest` / `sidecar`：前者是上游或配置背书，后者只是“首次见到就记录”。冻结源另有 `git-tracked-archive` / `git-tracked-dir-tree` 等来源标注。若同版本上游换文件，需同时删 `downloads\<file>` 和 `downloads\<file>.sha256` 再重建；报错信息会按锚点来源给出对应恢复步骤（sidecar 才提示删这两个文件；`-NoUpdateCheck` 从旧 manifest 回退的哈希按 `manifest-sidecar` 提示同时删 manifest、缓存和 sidecar；config/GitHub pin 提示更新 pin 或核对上游；工具/BundledFiles 固定哈希不会引导绕过校验）。
+- **构建清单**：每个 `output\*.paf.exe` 旁生成同名 `.manifest.json`，记录版本、上游 URL/SHA256（显式本地源为 `null`）、来源指纹（目录源为稳定树哈希）、`hashOrigin`、脚本/7-Zip/官方工具包哈希、`config.json` 与 `resources\` / `hooks\` / `icons\` 的输入哈希、构建时间、产物哈希和 `-Verify` 状态。`-NoUpdateCheck` 只把清单当 URL/哈希回退，config 里的显式 pin 永远优先；回退哈希以 `manifest-sidecar` 标注，不再误报为 config pin。
 - **自检失败隔离**：`build.ps1 -Verify` 失败会把 `.paf.exe` 与 manifest 移到 `output\_failed\`，并在 manifest 记录 `verified: false`；下次不带 `-Force` 重建不会误判为 `SKIP`。
 - **状态自动回写**：README 状态表由 `-RefreshHashes` 从产物 + manifest **合并**：同 `appId` 只保留最新版，匹配行更新、新行追加、其它行原样保留；`output\` 为空时直接跳过，绝不因新克隆仓库而清空表格。只有显式加 `-PruneMissing` 才删除缺失行。安装新版本后用 `-MarkInstalled` 回写 `InstalledVersion`。二者配合消除原先 config / `CurrentDownloadUrl` / README / 文档清单四份手工状态漂移。旧产物保留的历史 manifest（`hashOrigin` 为 `asset-digest-or-sidecar`、缺 `buildInputsSha256` / `verified`）属 legacy schema，功能不受影响；只有重新构建才会升级为当前 schema。
 
