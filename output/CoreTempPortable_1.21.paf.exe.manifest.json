@@ -1,0 +1,17 @@
+{
+    "schema":  1,
+    "backfilled":  true,
+    "appId":  "CoreTempPortable",
+    "name":  "Core Temp Portable",
+    "version":  "1.21",
+    "buildTime":  "2026-12-17T14:02:22.8715171+08:00",
+    "sourceKind":  "unknown",
+    "upstreamUrl":  "https://www.alcpu.com/CoreTemp/CoreTemp64.zip",
+    "upstreamSha256":  null,
+    "hashOrigin":  "none",
+    "packageFile":  "CoreTempPortable_1.21.paf.exe",
+    "packageSha256":  "bb9679a3933e2465f76e8b09f7b68de2781b0a041075418abe6ef9421320c970",
+    "toolchainSha256":  {
+
+                        }
+}

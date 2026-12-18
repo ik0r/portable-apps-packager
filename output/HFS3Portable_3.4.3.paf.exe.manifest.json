@@ -1,0 +1,17 @@
+{
+    "schema":  1,
+    "backfilled":  true,
+    "appId":  "HFS3Portable",
+    "name":  "HFS 3 Portable",
+    "version":  "3.4.3",
+    "buildTime":  "2026-12-17T14:33:44.9713864+08:00",
+    "sourceKind":  "unknown",
+    "upstreamUrl":  "https://github.com/rejetto/hfs/releases/download/v3.4.3/hfs-windows-x64-3.4.3.zip",
+    "upstreamSha256":  null,
+    "hashOrigin":  "none",
+    "packageFile":  "HFS3Portable_3.4.3.paf.exe",
+    "packageSha256":  "75cd90a3fe671abaf5d39e646bea81a766492603e2b9bf2ffd523e9d424be401",
+    "toolchainSha256":  {
+
+                        }
+}

@@ -125,12 +125,19 @@ function Resolve-VersionSource {
     if ($vs.Type -eq 'GitHub') {
         $release = Get-GitHubLatestRelease -Owner $vs.Owner -Repo $vs.Repo -TagPrefix $vs.TagPrefix
         $version = Get-SemVer $release.tag_name
-        $result = @{ Version = $version; ReleaseDate = $release.published_at; Url = $null; AssetName = $null; Fallback = $null }
+        $result = @{ Version = $version; ReleaseDate = $release.published_at; Url = $null; AssetName = $null; Fallback = $null; ExpectedSha256 = $null }
         if ($VersionOnly) { return $result }
         $asset = $release.assets | Where-Object { $_.name -like ($vs.AssetPattern -replace '\{version\}', $version) } | Select-Object -First 1
         if (-not $asset) { throw "Asset not found in $($vs.Owner)/$($vs.Repo) release $($release.tag_name) matching $($vs.AssetPattern)" }
         $result.Url = $asset.browser_download_url
         $result.AssetName = $asset.name
+        # GitHub's public API exposes the asset digest as "sha256:<hex>". Use it
+        # as an integrity anchor so the main binary is verified, not just logged.
+        # Older/other endpoints may omit it -> falls back to a config pin or a
+        # first-seen sidecar hash (see Invoke-Download).
+        if ($asset.digest -and $asset.digest -match '^sha256:([0-9a-fA-F]{64})$') {
+            $result.ExpectedSha256 = $Matches[1].ToLowerInvariant()
+        }
         return $result
     }
     if ($vs.Type -eq 'UrlYaml' -or $vs.Type -eq 'UrlHtml') {
@@ -144,7 +151,7 @@ function Resolve-VersionSource {
             $d = [regex]::Match($text, "releaseDate:\s*'([^']+)'")
             if ($d.Success) { $releaseDate = $d.Groups[1].Value }
         }
-        $result = @{ Version = $version; ReleaseDate = $releaseDate; Url = $null; AssetName = $null; Fallback = $null }
+        $result = @{ Version = $version; ReleaseDate = $releaseDate; Url = $null; AssetName = $null; Fallback = $null; ExpectedSha256 = $null }
         if ($VersionOnly) { return $result }
         if ($vs.Type -eq 'UrlYaml') {
             $dl = $vs.DownloadUrlTemplate -replace '\{version\}', $version
@@ -171,7 +178,7 @@ function Resolve-VersionSource {
         # Upstream is frozen: the version is authoritative in config and the
         # binary lives in the repo (LocalSourceDir), so no network lookup.
         if (-not $Config.InstalledVersion) { throw "Manual VersionSource needs InstalledVersion" }
-        return @{ Version = $Config.InstalledVersion; ReleaseDate = ''; Url = $Config.CurrentDownloadUrl; AssetName = $null; Fallback = $null }
+        return @{ Version = $Config.InstalledVersion; ReleaseDate = ''; Url = $Config.CurrentDownloadUrl; AssetName = $null; Fallback = $null; ExpectedSha256 = $Config.ExpectedSha256 }
     }
     throw "Unknown VersionSource.Type: $($vs.Type)"
 }
@@ -295,19 +302,43 @@ function Expand-Archive7z {
 # Download to Destination, reusing a valid cache. When -Sha256 is supplied the
 # cache is validated and a mismatch is deleted and re-fetched, and the freshly
 # downloaded bytes are verified before they are accepted. Without a hash the
-# cache is trusted as-is (app downloads, which upstream may update in place).
+# cache is trusted as-is (tool bootstrap / upstream-updated-in-place files).
+#
+# -Sidecar (used for app main-package downloads) adds a trust-on-first-use
+# integrity anchor: a `<Destination>.sha256` file records the hash of the bytes
+# first accepted. Later cache hits are checked against it, so an in-place
+# upstream overwrite or a corrupted cache is detected instead of silently
+# trusted. Explicit -Sha256 (config pin / GitHub asset digest) always wins.
 function Invoke-Download {
-    param([string]$Url, [string]$Destination, [string]$Sha256, [int]$TimeoutSec = 900)
+    param([string]$Url, [string]$Destination, [string]$Sha256, [switch]$Sidecar, [int]$TimeoutSec = 900)
+    $sidecarPath = "$Destination.sha256"
+    $effective = $Sha256
+    if (-not $effective -and $Sidecar -and (Test-Path -LiteralPath $sidecarPath)) {
+        $effective = (Get-Content -LiteralPath $sidecarPath -Raw).Trim().ToLowerInvariant()
+        if ($effective -match '^[0-9a-f]{64}$') {
+            Write-Log "Using recorded SHA256 sidecar: $sidecarPath"
+        } else {
+            $effective = $null
+            Write-Log "Ignoring malformed SHA256 sidecar: $sidecarPath" 'WARN'
+        }
+    }
     if (Test-Path -LiteralPath $Destination) {
-        if ($Sha256) {
-            if ((Get-FileHashSHA256 $Destination) -eq $Sha256) {
-                Write-Log "Using cached download: $Destination"
+        if ($effective) {
+            if ((Get-FileHashSHA256 $Destination) -eq $effective) {
+                Write-Log "Using cached download (hash verified): $Destination"
                 return $Destination
             }
-            Write-Log "Cached file hash mismatch, re-downloading: $Destination" 'WARN'
+            $why = if ($Sha256) { 'expected SHA256' } else { 'recorded sidecar' }
+            Write-Log "Cached file hash mismatch ($why), re-downloading: $Destination" 'WARN'
             Remove-Item $Destination -Force
         } else {
             Write-Log "Using cached download: $Destination"
+            # No anchor yet: record one on first use so later reuse is checked.
+            if ($Sidecar) {
+                $actualCached = Get-FileHashSHA256 $Destination
+                Write-Utf8NoBom $sidecarPath $actualCached
+                Write-Log "Recorded SHA256 sidecar for cached file: $sidecarPath"
+            }
             return $Destination
         }
     }
@@ -317,11 +348,15 @@ function Invoke-Download {
     try {
         curl.exe -fL --retry 3 --retry-delay 2 --max-time $TimeoutSec -o $tmp $Url
         if ($LASTEXITCODE -ne 0) { throw "curl failed with exit $LASTEXITCODE" }
-        if ($Sha256) {
-            $h = Get-FileHashSHA256 $tmp
-            if ($h -ne $Sha256) { throw "SHA256 mismatch: got $h expected $Sha256 ($Url)" }
+        $actual = Get-FileHashSHA256 $tmp
+        if ($effective -and $actual -ne $effective) {
+            throw "SHA256 mismatch: got $actual expected $effective ($Url)"
         }
         Move-Item $tmp $Destination -Force
+        if ($Sidecar) {
+            Write-Utf8NoBom $sidecarPath $actual
+            Write-Log "Recorded SHA256 sidecar: $sidecarPath"
+        }
     } catch {
         if (Test-Path $tmp) { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
         throw

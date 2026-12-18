@@ -1,0 +1,17 @@
+{
+    "schema":  1,
+    "backfilled":  true,
+    "appId":  "Bandizip6Portable",
+    "name":  "Bandizip 6 Portable",
+    "version":  "6.29",
+    "buildTime":  "2026-12-17T16:04:41.5688934+08:00",
+    "sourceKind":  "unknown",
+    "upstreamUrl":  "https://dl.bandisoft.com/bandizip.old/BANDIZIP6-PORTABLE.ZIP",
+    "upstreamSha256":  null,
+    "hashOrigin":  "none",
+    "packageFile":  "Bandizip6Portable_6.29.paf.exe",
+    "packageSha256":  "c8e09d53cbcf2bb0ad70cc53ee4b4b4554701e78d846bc7a01a7c1a8be13bc9a",
+    "toolchainSha256":  {
+
+                        }
+}

@@ -1,0 +1,17 @@
+{
+    "schema":  1,
+    "backfilled":  true,
+    "appId":  "MobaXtermPortable",
+    "name":  "MobaXterm Portable",
+    "version":  "26.7",
+    "buildTime":  "2026-12-16T19:16:53.3595847+08:00",
+    "sourceKind":  "unknown",
+    "upstreamUrl":  "https://download.mobatek.net/2672026112783353/MobaXterm_Portable_v26.7.zip",
+    "upstreamSha256":  null,
+    "hashOrigin":  "none",
+    "packageFile":  "MobaXtermPortable_26.7.paf.exe",
+    "packageSha256":  "73b7a33c45aa8e27ab0d4768065d82b4aca7b5b619e53b8f757fe39f333b625f",
+    "toolchainSha256":  {
+
+                        }
+}

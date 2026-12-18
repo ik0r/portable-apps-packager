@@ -1,0 +1,19 @@
+{
+    "schema":  1,
+    "appId":  "WinBoxPortable",
+    "name":  "WinBox Portable",
+    "version":  "4.5",
+    "buildTime":  "2026-12-18T12:01:40.4423748+08:00",
+    "sourceKind":  "downloaded",
+    "upstreamUrl":  "https://download.mikrotik.com/routeros/winbox/4.5/WinBox_Windows.zip",
+    "upstreamSha256":  "c98c23f4d7e9e3c68264a79967e59ede8defc86e4c7af3c7eae05d071ea867fd",
+    "hashOrigin":  "asset-digest-or-sidecar",
+    "configDownloadUrl":  "https://download.mikrotik.com/routeros/winbox/4.5/WinBox_Windows.zip",
+    "packageFile":  "WinBoxPortable_4.5.paf.exe",
+    "packageSha256":  "cc2110599a467c1a49d42934c0728d77e561b843cb8ffb15ce47411af8aeb99c",
+    "toolchainSha256":  {
+                            "build.ps1":  "c6412fbd5551a7176026e317b37708d2cbfa8512ecb47b9d5dffeacaf96ebda1",
+                            "common.ps1":  "11705c2420ba73483f79738141fa4e9b4a0024d6db1c6c093261f7bd1d6a16af",
+                            "7z.exe":  "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76"
+                        }
+}

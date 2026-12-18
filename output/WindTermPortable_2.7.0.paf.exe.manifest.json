@@ -1,0 +1,17 @@
+{
+    "schema":  1,
+    "backfilled":  true,
+    "appId":  "WindTermPortable",
+    "name":  "WindTerm Portable",
+    "version":  "2.7.0",
+    "buildTime":  "2026-12-16T19:25:40.9287593+08:00",
+    "sourceKind":  "unknown",
+    "upstreamUrl":  "https://github.com/kingToolbox/WindTerm/releases/download/2.7.0/WindTerm_2.7.0_Windows_Portable_x86_64.zip",
+    "upstreamSha256":  null,
+    "hashOrigin":  "none",
+    "packageFile":  "WindTermPortable_2.7.0.paf.exe",
+    "packageSha256":  "7b404f14bc512248fab50f0489c7e996f345a95daacbc9d19a7234bab085dc98",
+    "toolchainSha256":  {
+
+                        }
+}

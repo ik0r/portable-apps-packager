@@ -1,0 +1,17 @@
+{
+    "schema":  1,
+    "backfilled":  true,
+    "appId":  "NetcattyPortable",
+    "name":  "Netcatty Portable",
+    "version":  "1.2.3",
+    "buildTime":  "2026-12-16T18:08:32.2889642+08:00",
+    "sourceKind":  "unknown",
+    "upstreamUrl":  "https://github.com/binaricat/Netcatty/releases/download/v1.2.3/Netcatty-1.2.3-win-x64.zip",
+    "upstreamSha256":  null,
+    "hashOrigin":  "none",
+    "packageFile":  "NetcattyPortable_1.2.3.paf.exe",
+    "packageSha256":  "a509bf47f99260dadf00240dd0bdec66cf4523aadf02765c29b584fbf627845d",
+    "toolchainSha256":  {
+
+                        }
+}

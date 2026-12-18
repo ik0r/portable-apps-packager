@@ -1,0 +1,17 @@
+{
+    "schema":  1,
+    "backfilled":  true,
+    "appId":  "HoneyviewPortable",
+    "name":  "Honeyview Portable",
+    "version":  "5.53",
+    "buildTime":  "2026-12-17T16:13:26.9498822+08:00",
+    "sourceKind":  "unknown",
+    "upstreamUrl":  "https://bandisoft.app/honeyview/HONEYVIEW-PORTABLE.ZIP",
+    "upstreamSha256":  null,
+    "hashOrigin":  "none",
+    "packageFile":  "HoneyviewPortable_5.53.paf.exe",
+    "packageSha256":  "5d71f3a667ca79d1c384069b1d8837f5f969f1fbf133d98a4885ee509f95e805",
+    "toolchainSha256":  {
+
+                        }
+}

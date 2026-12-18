@@ -24,7 +24,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 ## 构建阶段做了什么
 
 1. 按 `VersionSource` 确定版本（GitHub / UrlYaml / UrlHtml / Manual）。`Manual` 直接用 `InstalledVersion`，不查网络。
-2. 上游冻结的软件（`Manual` 源）二选一，均不联网：`LocalSourceDir` 直接从 `apps\<name>\<dir>\` 取 git 跟踪的已解压文件（HFS2）；`LocalSourceArchive` 取 git 跟踪的官方 zip、打印 SHA256 并解压到 `staging\...\_local_extract`（Honeyview、Bandizip 6、Hash、HashMyFiles，几 MB 甚至几十 KB 的 zip 直接入库即可，不必 LFS）。否则下载主程序包和 `BundledFiles` 到 `downloads\` 并复用缓存，打印 SHA256；同版本换文件需手动删缓存，配置了 `Sha256` 的附加文件会校验哈希。
+2. 上游冻结的软件（`Manual` 源）二选一，均不联网：`LocalSourceDir` 直接从 `apps\<name>\<dir>\` 取 git 跟踪的已解压文件（HFS2）；`LocalSourceArchive` 取 git 跟踪的官方 zip、打印 SHA256 并解压到 `staging\...\_local_extract`（Honeyview、Bandizip 6、Hash、HashMyFiles，几 MB 甚至几十 KB 的 zip 直接入库即可，不必 LFS）。否则下载主程序包和 `BundledFiles` 到 `downloads\` 并复用缓存：主包按 `ExpectedSha256` > GitHub asset `digest` > 缓存 sidecar 校验，首次下载/命中旧缓存时记录 `downloads\<file>.sha256`，之后命中先校验（不符则删缓存重下）；同版本换文件无需手动删缓存。
 3. 需要解压时用 7-Zip 解到 `staging\<AppId>_<时间戳>\_extract`（本地 zip 源用 `_local_extract`），`ArchiveRoot=auto` 时按 `MainExe` 定位程序根目录。
 4. `robocopy` 复制程序文件，排除 `DataDirectories` 和构建中间产物，显式复制顶层隐藏文件；`resources\` 覆盖后，`BundledFiles` 从 URL 下载覆盖进 `App\<AppDir>\`；`hooks\pre-build.ps1` 可在此时改写版本/URL。
 5. 写 `appinfo.ini`、`Launcher\<AppId>.ini`（含可选 `RunAsAdmin`、`CommandLineArguments`、`WorkingDirectory`）、`installer.ini`，复制图标与 `help.html`；`hooks\pre-package.ps1` 在 metadata 写入前执行。
@@ -36,9 +36,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 .\scripts\check.ps1
 ```
 
-输出 `App / Installed / Latest / Update / Released`，并写入 `logs\check-latest.json`。`check.ps1` 读的是 `config.json` 的 `InstalledVersion`——安装新版后必须把这个字段写回，否则仍报旧版本。`Manual` 源的 Latest 等于 Installed，永远显示 `no`。
+输出 `App / Installed / Latest / Update / Released`，并写入 `logs\check-latest.json`。`check.ps1` 读的是 `config.json` 的 `InstalledVersion`——安装新版后用 `.\scripts\check.ps1 -App <name> -MarkInstalled <版本>` 回写该字段，否则仍报旧版本。`Manual` 源的 Latest 等于 Installed，永远显示 `no`。`-FailOnUpdate` 让 CI/计划任务在有更新或错误时以退出码 1 结束。
 
-构建会改变时间戳，导致同一版本的 `.paf.exe` 哈希每次都不同。每次构建后跑一次 `.\scripts\check.ps1 -RefreshHashes`，自动把 `output\` 里所有包的 SHA256 回填到 README 状态表（纯离线，按 `output\...paf.exe` 文件名匹配行），不要再手抄哈希。
+构建会改变时间戳，导致同一版本的 `.paf.exe` 哈希每次都不同。每次构建后跑一次 `.\scripts\check.ps1 -RefreshHashes`：它从 `output\` 的产物 + 每个产物旁的 `.manifest.json` 全量重建 README 状态表（版本/哈希/显示名，按名排序，纯离线），新版本自动加行、删掉的产物自动移除，不再手抄哈希。构建清单 `.manifest.json` 记录上游 URL/SHA256、来源类型、脚本与 7-Zip 指纹、构建时间和产物哈希，`-NoUpdateCheck` 会优先从它读取 URL/哈希避免错配；历史产物缺清单时 RefreshHashes 会自动回填一份标记为 `backfilled` 的精简清单。
 
 ## 常见问题
 

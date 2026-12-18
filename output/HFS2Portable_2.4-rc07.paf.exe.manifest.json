@@ -1,0 +1,17 @@
+{
+    "schema":  1,
+    "backfilled":  true,
+    "appId":  "HFS2Portable",
+    "name":  "HFS 2 Portable",
+    "version":  "2.4-rc07",
+    "buildTime":  "2026-12-17T15:18:04.2873371+08:00",
+    "sourceKind":  "unknown",
+    "upstreamUrl":  "https://github.com/rejetto/hfs2/releases/tag/v2.4-rc07",
+    "upstreamSha256":  null,
+    "hashOrigin":  "none",
+    "packageFile":  "HFS2Portable_2.4-rc07.paf.exe",
+    "packageSha256":  "bc678f7fcb993ab085ae618432b57e2cad205400e7944cb3cab6b6c90d5160df",
+    "toolchainSha256":  {
+
+                        }
+}

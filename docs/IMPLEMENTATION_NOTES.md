@@ -52,9 +52,11 @@
 - **UrlHtml**：从官网 HTML 正则抓版本和下载地址。URL 含随机段（MobaXterm 的 `download.mobatek.net/<随机数字>/...zip`）时只能用 `DownloadUrlRegex` 整条抓；URL 有规律时用 `DownloadUrlTemplate`。**更稳的做法是让 `VersionRegex` 与 `DownloadUrlRegex` 锚定同一条下载链接**——WinBox 页面标题与版本号之间隔着 HTML 标签，早期正则误抓到单独的 `.`，改为匹配 `winbox/([0-9.]+)/WinBox_Windows\.zip` 后解决。
 - **Manual**：上游已冻结，不查网络，`InstalledVersion` 即最终版本；`check.ps1` 显示 `Latest == Installed`。两种离线取源方式，都不依赖上游是否仍在线：① `LocalSourceDir`：把官方**已解压**文件 git 跟踪在 `apps\<name>\files\`，`build.ps1` 直接从该目录组装（HFS 2.4-rc07）；② `LocalSourceArchive`：把官方 **zip 原样** git 跟踪，`build.ps1` 解压到 `staging\...\_local_extract`、打印 SHA256 后按 `MainExe` 定位（Honeyview 5.53、Bandizip 6.29、Hash 1.04、HashMyFiles 2.52）。原样存 zip 的好处是原始字节可校验、库里不会多一份解压树；适合几 MB 的小包。GitHub 限制：单文件 >50 MiB 警告、>100 MiB 拒绝 push、仓库建议 <1 GB；小 zip 直接跟踪即可，超大包才用 Git LFS（免费 10 GB）或 Release 资产（<2 GiB/个）。
 
-`check.ps1` 对 UrlHtml 只做版本提取与比较，不解析下载地址。每次构建新版后必须把版本写回 `config.json` 的 `InstalledVersion`，否则 check 仍报旧版本。
+`check.ps1` 对 UrlHtml 只做版本提取与比较，不解析下载地址。安装新版后用 `check.ps1 -App <name> -MarkInstalled <version>` 统一回写 `config.json` 的 `InstalledVersion`（只改该字段），否则 check 仍报旧版本。`InstalledVersion`、`CurrentDownloadUrl`、README 状态表、本文档清单不再是四份手工状态：README 表由 `-RefreshHashes` 从产物 + manifest 自动生成，`-NoUpdateCheck` 从 manifest 读 URL/哈希。
 
-**固定 URL、内容原地更新的下载源**：有些发布方的下载 URL 和文件名都不带版本，每版直接覆盖同一个文件（Core Temp 的 `https://www.alcpu.com/CoreTemp/CoreTemp64.zip`）。`Invoke-Download` 按文件名缓存且应用下载不做哈希校验，直接沿用会让升级一直拿到旧缓存。设 `CacheDownloadByVersion: true` 后，缓存文件名加版本前缀（`1.21-CoreTemp64.zip`），版本一变即重新下载；对现有应用（URL 本身含版本）无影响。这类源的版本只能从页面正文抓（Core Temp 用 `VersionRegex: "Core Temp ([0-9.]+):"`），下载链接用 `DownloadUrlTemplate` 写死固定 URL。
+**上游完整性校验**：主程序下载按优先级取 SHA256 锚点 —— config `ExpectedSha256` > GitHub Release asset 的 `digest`（API 返回 `sha256:<hex>`）> 缓存 sidecar。`Invoke-Download -Sidecar` 首次下载/命中旧缓存时写入 `downloads\<file>.sha256`，之后命中缓存先校验，防止上游同名覆盖或缓存损坏；显式哈希不符则删除重下并再次校验。冻结源的字节由 git 跟踪，哈希天然可验。工具链（bootstrap/IrfanView/7-Zip）始终用写死的官方 SHA256。
+
+**固定 URL、内容原地更新的下载源**：有些发布方的下载 URL 和文件名都不带版本，每版直接覆盖同一个文件（Core Temp 的 `https://www.alcpu.com/CoreTemp/CoreTemp64.zip`）。这类源若沿用按文件名缓存会一直拿到旧缓存；设 `CacheDownloadByVersion: true` 后缓存文件名加版本前缀（`1.21-CoreTemp64.zip`），版本一变即重新下载，sidecar 随缓存名区分。对现有应用（URL 本身含版本）无影响。这类源的版本只能从页面正文抓（Core Temp 用 `VersionRegex: "Core Temp ([0-9.]+):"`），下载链接用 `DownloadUrlTemplate` 写死固定 URL。
 
 ## 4. data 目录关联机制
 
@@ -215,7 +217,7 @@ hook 是可选 PowerShell 脚本，声明 `param([hashtable]$Context)`；`$Conte
 
 ## 9. 验证状态
 
-安装包清单与完整 SHA256 见 README“当前状态”（构建后用 `check.ps1 -RefreshHashes` 自动回填）。通用核对：7-Zip 识别各包为 NSIS 安装包，含 launcher、appinfo、`App\`、`Other\`；各 launcher 的 `[DirectoriesMove]` / `[FilesMove]` 正确；`check.ps1` 全部应用解析正常（Termark 报上游 1.10.1 有更新，属既有情况）。
+安装包清单与完整 SHA256 见 README“当前状态”（由 `check.ps1 -RefreshHashes` 从产物 + manifest 全量重建并排序）。每个 `output\*.paf.exe` 旁有 `.manifest.json`（版本、上游 URL/SHA256、来源类型、脚本与 7-Zip 指纹、产物哈希）；历史产物由 `-RefreshHashes` 回填标记为 `backfilled` 的清单，未来重建则生成完整清单。通用核对：7-Zip 识别各包为 NSIS 安装包，含 launcher、appinfo、`App\`、`Other\`；各 launcher 的 `[DirectoriesMove]` / `[FilesMove]` 正确；`check.ps1` 全部应用解析正常（Bitwarden、Termark 报上游有更新，属既有情况）。
 
 逐应用核对要点：
 

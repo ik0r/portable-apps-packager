@@ -1,0 +1,17 @@
+{
+    "schema":  1,
+    "backfilled":  true,
+    "appId":  "TermarkPortable",
+    "name":  "Termark Portable",
+    "version":  "1.10.0",
+    "buildTime":  "2026-12-16T18:15:57.5161303+08:00",
+    "sourceKind":  "unknown",
+    "upstreamUrl":  "https://f.next-terminal.com/termark/Termark-1.10.0-portable-x64.zip",
+    "upstreamSha256":  null,
+    "hashOrigin":  "none",
+    "packageFile":  "TermarkPortable_1.10.0.paf.exe",
+    "packageSha256":  "f420f2519861b0b47360d974ac4203595c8819378ce8e2e8f0832880e19a9bda",
+    "toolchainSha256":  {
+
+                        }
+}

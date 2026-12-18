@@ -1,0 +1,17 @@
+{
+    "schema":  1,
+    "backfilled":  true,
+    "appId":  "BitwardenPortable",
+    "name":  "Bitwarden Portable",
+    "version":  "2026.11.1",
+    "buildTime":  "2026-12-17T08:42:03.5794092+08:00",
+    "sourceKind":  "unknown",
+    "upstreamUrl":  "https://github.com/bitwarden/clients/releases/download/desktop-v2026.11.1/bit-Bitwarden-Portable-2026.11.1.exe",
+    "upstreamSha256":  null,
+    "hashOrigin":  "none",
+    "packageFile":  "BitwardenPortable_2026.11.1.paf.exe",
+    "packageSha256":  "4d5f27eecfdc4acc66400c686e60d6e49e2606addeab20b68abbbfcb0dd8bb17",
+    "toolchainSha256":  {
+
+                        }
+}

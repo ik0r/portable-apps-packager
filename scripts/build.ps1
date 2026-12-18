@@ -303,12 +303,24 @@ function Initialize-BuildContext {
         $ctx.Version = $Config.InstalledVersion
         $ctx.Url = $Config.CurrentDownloadUrl
         $ctx.Fallback = $null
+        $ctx.ExpectedSha256 = $Config.ExpectedSha256
+        # Prefer the last build's manifest: it binds the exact version to the
+        # exact upstream URL/hash, avoiding a stale CurrentDownloadUrl pairing.
+        $manifestPath = Join-Path $Tools.OutputDir "$($Config.Id)_$($ctx.Version).paf.exe.manifest.json"
+        if (Test-Path -LiteralPath $manifestPath) {
+            $mf = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($mf.upstreamUrl) { $ctx.Url = $mf.upstreamUrl }
+            if ($mf.upstreamSha256) { $ctx.ExpectedSha256 = $mf.upstreamSha256 }
+            Write-Log "Using upstream info from build manifest: $manifestPath"
+        }
         Write-Log "Using configured version $($ctx.Version) (no update check)"
     } else {
         $info = Resolve-VersionSource -Config $Config
         $ctx.Version = $info.Version
         $ctx.Url = $info.Url
         $ctx.Fallback = $info.Fallback
+        # Explicit config pin wins over the GitHub asset digest.
+        $ctx.ExpectedSha256 = if ($Config.ExpectedSha256) { $Config.ExpectedSha256 } else { $info.ExpectedSha256 }
         Write-Log "Latest version: $($ctx.Version)  URL: $($ctx.Url)"
         Write-Log "Installed version: $($Config.InstalledVersion)"
     }
@@ -363,7 +375,11 @@ function Get-AppSourceRoot {
             throw "LocalSourceArchive not found: $archive"
         }
         Write-Log "Using git-tracked archive: $archive"
-        Write-Log ("SHA256 = " + (Get-FileHashSHA256 $archive))
+        $ctxHash = Get-FileHashSHA256 $archive
+        Write-Log ("SHA256 = " + $ctxHash)
+        $Context.UpstreamSha256 = $ctxHash
+        $Context.UpstreamUrl = $Config.CurrentDownloadUrl   # provenance only; build is offline
+        $Context.SourceKind = 'git-tracked-archive'
         $extractDir = Join-Path $Context.StageRoot '_local_extract'
         Expand-Archive7z -Archive $archive -Destination $extractDir
         return (Get-ArchiveRoot -ExtractDir $extractDir -Config $Config -MainExe $Config.MainExe)
@@ -374,6 +390,8 @@ function Get-AppSourceRoot {
             throw "LocalSourceDir not found: $appRoot"
         }
         Write-Log "Using git-tracked source files: $appRoot"
+        $Context.SourceKind = 'git-tracked-dir'
+        $Context.UpstreamUrl = $Config.CurrentDownloadUrl
         return $appRoot
     }
     $archiveName = Split-Path $Context.Url -Leaf
@@ -381,16 +399,22 @@ function Get-AppSourceRoot {
     # cache name so an upgrade never reuses stale bytes (e.g. CoreTemp64.zip).
     if ($Config.CacheDownloadByVersion) { $archiveName = "$($Context.Version)-$archiveName" }
     $dl = Join-Path $Context.Tools.DownloadsDir $archiveName
+    $dlArgs = @{ Url = $Context.Url; Destination = $dl; Sidecar = $true }
+    if ($Context.ExpectedSha256) { $dlArgs['Sha256'] = $Context.ExpectedSha256 }
     try {
-        Invoke-Download -Url $Context.Url -Destination $dl | Out-Null
+        Invoke-Download @dlArgs | Out-Null
     } catch {
         if ($Context.Fallback) {
             Write-Log "Primary download failed, trying fallback: $($Context.Fallback)" 'WARN'
-            Invoke-Download -Url $Context.Fallback -Destination $dl | Out-Null
+            $fallbackArgs = $dlArgs.Clone(); $fallbackArgs['Url'] = $Context.Fallback
+            Invoke-Download @fallbackArgs | Out-Null
         } else { throw }
     }
+    $upstreamHash = Get-FileHashSHA256 $dl
+    $Context.UpstreamSha256 = $upstreamHash
+    $Context.UpstreamUrl = $Context.Url
     Write-Log "Verifying SHA256: $dl"
-    Write-Log ("SHA256 = " + (Get-FileHashSHA256 $dl))
+    Write-Log ("SHA256 = " + $upstreamHash)
     if ($Config.SingleFileExe) {
         $extractDir = Join-Path $Context.StageRoot '_single'
         New-Item -ItemType Directory -Path $extractDir -Force | Out-Null
@@ -506,12 +530,50 @@ function Write-PafMetadata {
     Copy-Item (Join-Path $Context.Tools.TemplateDir 'help.html') (Join-Path $pafDir 'help.html') -Force
 }
 
+# Write a machine-readable build manifest next to the produced installer. It
+# records upstream provenance (URL + SHA256), source kind, toolchain fingerprint
+# and the final package hash. -NoUpdateCheck reads Url/Version back from here,
+# removing the CurrentDownloadUrl double-write that could pair a new version
+# with a stale URL.
+function Write-BuildManifest {
+    param([object]$Context, [string]$PackagePath)
+    $Config = $Context.Config
+    $script = Join-Path $PSScriptRoot 'build.ps1'
+    $common = Join-Path $PSScriptRoot 'common.ps1'
+    $toolHashes = [ordered]@{}
+    foreach ($p in @($script, $common, $Context.Tools.SevenZip)) {
+        if (Test-Path -LiteralPath $p) { $toolHashes[(Split-Path $p -Leaf)] = Get-FileHashSHA256 $p }
+    }
+    $manifest = [ordered]@{
+        schema           = 1
+        appId            = $Config.Id
+        name             = $Config.Name
+        version          = $Context.Version
+        buildTime        = (Get-Date).ToString('o')
+        sourceKind       = if ($Context.SourceKind) { $Context.SourceKind } else { 'downloaded' }
+        upstreamUrl      = if ($Context.UpstreamUrl) { $Context.UpstreamUrl } else { $Context.Url }
+        upstreamSha256   = if ($Context.UpstreamSha256) { $Context.UpstreamSha256 } else { $Config.ExpectedSha256 }
+        hashOrigin       = if ($Config.ExpectedSha256 -and $Config.ExpectedSha256 -eq $Context.UpstreamSha256) { 'config-pin' }
+                           elseif ($Context.SourceKind) { 'git-tracked' }
+                           else { 'asset-digest-or-sidecar' }
+        configDownloadUrl = $Config.CurrentDownloadUrl
+        packageFile      = Split-Path $PackagePath -Leaf
+        packageSha256    = Get-FileHashSHA256 $PackagePath
+        toolchainSha256  = $toolHashes
+    }
+    $manifestPath = "$PackagePath.manifest.json"
+    Write-Utf8NoBom $manifestPath (($manifest | ConvertTo-Json -Depth 6) + "`n")
+    Write-Log "Build manifest written: $manifestPath"
+    return $manifestPath
+}
+
 # Compile launcher + installer and run the post-package hook.
 function Complete-PafBuild {
     param([object]$Context)
     Build-Launcher -PafDir $Context.PafDir -Config $Context.Config -Version $Context.Version
     $Context.PafFile = Build-Installer -PafDir $Context.PafDir -Config $Context.Config -Version $Context.Version
     Invoke-AppHook -AppDir $Context.AppDir -HookName 'post-package' -Context $Context
+    Write-BuildManifest -Context $Context -PackagePath $Context.PafFile | Out-Null
 }
 
 # ---- main: thin orchestration over the stages above ----

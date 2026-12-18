@@ -16,6 +16,10 @@ buildlogs/*.log
 !output/.gitkeep
 !logs/.gitkeep
 
+# build manifests are small, machine-readable provenance records -> commit them
+# (the .paf.exe installers themselves stay ignored)
+!output/*.manifest.json
+
 # OS / editor
 desktop.ini
 Thumbs.db

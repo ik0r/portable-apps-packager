@@ -1,0 +1,17 @@
+{
+    "schema":  1,
+    "backfilled":  true,
+    "appId":  "DeskflowPortable",
+    "name":  "Deskflow Portable",
+    "version":  "1.27.0",
+    "buildTime":  "2026-12-17T15:23:42.1378033+08:00",
+    "sourceKind":  "unknown",
+    "upstreamUrl":  "https://github.com/deskflow/deskflow/releases/download/v1.27.0/deskflow-1.27.0-win-x64-portable.zip",
+    "upstreamSha256":  null,
+    "hashOrigin":  "none",
+    "packageFile":  "DeskflowPortable_1.27.0.paf.exe",
+    "packageSha256":  "71a63e9b59ac951aa83c6a16ae9cfc245f8058bd724ed8f5dcd607a0d890c3f5",
+    "toolchainSha256":  {
+
+                        }
+}

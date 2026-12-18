@@ -2,7 +2,7 @@
 
 把绿色版软件自动打包成 **PortableApps.com Format** 的 `.paf.exe`：查询版本、下载校验、解压、组装 PAF、调用官方 `makensis.exe` 编译。安装由用户自行完成；官方更新器只查自己的中央数据库，第三方 AppId 不会被更新，因此升级走本仓库的 `check.ps1` + `build.ps1` + 手动安装。
 
-## 当前状态（2026-12-17）
+## 当前状态（2026-12-18，由 `check.ps1 -RefreshHashes` 从产物 + manifest 自动生成）
 
 | 应用 | 版本 | 安装包 | SHA256 |
 |---|---:|---|---|
@@ -12,15 +12,15 @@
 | Core Temp Portable | 1.21 | `output\CoreTempPortable_1.21.paf.exe` | `bb9679a3933e2465f76e8b09f7b68de2781b0a041075418abe6ef9421320c970` |
 | Deskflow Portable | 1.27.0 | `output\DeskflowPortable_1.27.0.paf.exe` | `71a63e9b59ac951aa83c6a16ae9cfc245f8058bd724ed8f5dcd607a0d890c3f5` |
 | Hash Portable | 1.04 | `output\HashPortable_1.04.paf.exe` | `fec779dde01689e6c32f6d003b8ff2bd3aab890f3e3d368321a3f4293ae7d611` |
-| HashMyFiles Portable | 2.52 | `output\HashMyFilesPortable_2.52.paf.exe` | `ff4d9ec91b4b9b6ddc16f0f0b1067050ed1304aeb373ce16e5821f0622f80dea` |
+| HashMyFiles Portable | 2.52 | `output\HashMyFilesPortable_2.52.paf.exe` | `bacbcfca9ff419f6e6c71d0caa9d9434c9d0be59758ed11529cf5e3fa400ad72` |
 | HFS 2 Portable | 2.4-rc07 | `output\HFS2Portable_2.4-rc07.paf.exe` | `bc678f7fcb993ab085ae618432b57e2cad205400e7944cb3cab6b6c90d5160df` |
 | HFS 3 Portable | 3.4.3 | `output\HFS3Portable_3.4.3.paf.exe` | `75cd90a3fe671abaf5d39e646bea81a766492603e2b9bf2ffd523e9d424be401` |
 | Honeyview Portable | 5.53 | `output\HoneyviewPortable_5.53.paf.exe` | `5d71f3a667ca79d1c384069b1d8837f5f969f1fbf133d98a4885ee509f95e805` |
+| MobaXterm Portable | 26.7 | `output\MobaXtermPortable_26.7.paf.exe` | `73b7a33c45aa8e27ab0d4768065d82b4aca7b5b619e53b8f757fe39f333b625f` |
 | Netcatty Portable | 1.2.3 | `output\NetcattyPortable_1.2.3.paf.exe` | `a509bf47f99260dadf00240dd0bdec66cf4523aadf02765c29b584fbf627845d` |
 | Termark Portable | 1.10.0 | `output\TermarkPortable_1.10.0.paf.exe` | `f420f2519861b0b47360d974ac4203595c8819378ce8e2e8f0832880e19a9bda` |
-| WinBox Portable | 4.5 | `output\WinBoxPortable_4.5.paf.exe` | `1518fb468d532263e9eecd37f99cbb04e76e5b673dd910e9385bb278419f9cc3` |
+| WinBox Portable | 4.5 | `output\WinBoxPortable_4.5.paf.exe` | `cc2110599a467c1a49d42934c0728d77e561b843cb8ffb15ce47411af8aeb99c` |
 | WindTerm Portable | 2.7.0 | `output\WindTermPortable_2.7.0.paf.exe` | `7b404f14bc512248fab50f0489c7e996f345a95daacbc9d19a7234bab085dc98` |
-| MobaXterm Portable | 26.7 | `output\MobaXtermPortable_26.7.paf.exe` | `73b7a33c45aa8e27ab0d4768065d82b4aca7b5b619e53b8f757fe39f333b625f` |
 
 ## 快速开始
 
@@ -40,12 +40,20 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 .\scripts\build.ps1 -App netcatty -InstalledSource "D:\path\to\extracted\app"  # 用本地已解压拷贝打包（不下载，路径自定）
 .\scripts\build.ps1 -App <name> -NoUpdateCheck   # 版本源不可自动查询时
 .\scripts\build.ps1 -App all                     # 构建全部
-.\scripts\check.ps1 -RefreshHashes               # 构建后把新哈希回填到上表（离线）
+.\scripts\check.ps1 -RefreshHashes               # 从产物重建上表（版本/哈希/排序自动生成，离线）
+.\scripts\check.ps1 -App winbox -MarkInstalled 4.5  # 安装后统一回写 InstalledVersion，避免多处手改
+.\scripts\check.ps1 -FailOnUpdate                # CI/计划任务：有更新或错误时退出码 1
 .\scripts\clean.ps1                              # 预览可清理的 staging 目录（dry-run）
 .\scripts\clean.ps1 -Keep 2 -Apply               # 确认后真正清理，每应用保留最新 2 个
 ```
 
 也可用 `build.bat check`、`build.bat <name> [-Force]`、`build.bat all`。
+
+### 可信度与可复现
+
+- **上游完整性锚点**：下载主程序时按优先级校验 SHA256 —— config 的 `ExpectedSha256` > GitHub Release asset 的 `digest` > 缓存 sidecar。首次下载/命中旧缓存时记录 `downloads\<file>.sha256`，之后缓存命中会校验它，防止上游同名覆盖或缓存损坏（工具自举仍用固定哈希）。冻结源（`LocalSourceArchive`/`LocalSourceDir`）的字节由 git 跟踪，哈希天然可验。
+- **构建清单**：每个 `output\*.paf.exe` 旁生成同名 `.manifest.json`，记录版本、上游 URL/SHA256、来源类型、脚本与 7-Zip 的 SHA256 指纹、构建时间与产物哈希。`-NoUpdateCheck` 优先从清单读 URL/哈希，消除 `CurrentDownloadUrl` 双写错配。
+- **状态自动回写**：README 状态表由 `-RefreshHashes` 从产物 + manifest 全量重建并排序；安装新版本后用 `-MarkInstalled` 回写 `InstalledVersion`。二者配合消除原先 config / `CurrentDownloadUrl` / README / 文档清单四份手工状态漂移。
 
 ## 数据保留
 

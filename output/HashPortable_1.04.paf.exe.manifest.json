@@ -1,0 +1,17 @@
+{
+    "schema":  1,
+    "backfilled":  true,
+    "appId":  "HashPortable",
+    "name":  "Hash Portable",
+    "version":  "1.04",
+    "buildTime":  "2026-12-17T16:23:09.2884958+08:00",
+    "sourceKind":  "unknown",
+    "upstreamUrl":  "https://keir.net/download/hash.zip",
+    "upstreamSha256":  null,
+    "hashOrigin":  "none",
+    "packageFile":  "HashPortable_1.04.paf.exe",
+    "packageSha256":  "fec779dde01689e6c32f6d003b8ff2bd3aab890f3e3d368321a3f4293ae7d611",
+    "toolchainSha256":  {
+
+                        }
+}
