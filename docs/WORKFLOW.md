@@ -55,6 +55,6 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 | 找不到主 EXE / 升级后 launcher 失效 | 以官方 zip 内实际文件名为准设 `MainExePattern`；文件名带版本号的（MobaXterm）再设 `LauncherExe` 归一化 |
 | launcher 启动失败 | 检查 `Launcher\<AppId>.ini` 的 `ProgramExecutable`，相对 `App\`、单反斜杠，如 `Netcatty\Netcatty.exe` |
 | `staging\` 越来越多 | 跑 `.\scripts\clean.ps1` 看 dry-run 报告（每种目录组保留最新 2 个：构建目录与异常残留的 `<AppId>_verify_<时间戳>` 分开计），确认后加 `-Apply` 删除；可用 `-App <id>` 限定。脚本只认带时间戳的构建/verify 目录，不碰其它内容 |
-| 上游同版本文件变化 / `SHA256 mismatch` | 看报错里的 `Anchor`：sidecar 基线才提示删 `downloads\<file>` **和** `downloads\<file>.sha256` 再重建；`manifest-sidecar`（旧 manifest 回退哈希）优先跑普通构建重新解析 URL/digest，或写显式 `ExpectedSha256`（config pin 优先，manifest 仍提供 URL）；只有坚持 `-NoUpdateCheck` 离线重建时，先确认 `CurrentDownloadUrl` 指向目标版本，再删 manifest + 缓存 + sidecar 后重建；config pin / GitHub digest 不符先核对上游或更新 `ExpectedSha256`（删缓存不会改变锚点）；工具/BundledFiles 固定哈希不符说明下载内容异常，不要删缓存绕过 |
+| 上游同版本文件变化 / `SHA256 mismatch` | 看报错里的 `Anchor`：sidecar 基线才提示删 `downloads\<file>` **和** `downloads\<file>.sha256` 再重建；`manifest-sidecar`（旧 manifest 回退哈希）优先跑普通构建重新解析 URL/digest，或写显式 `ExpectedSha256`（config pin 优先，manifest 仍提供 URL）；只有坚持 `-NoUpdateCheck` 离线重建时，先确认 `CurrentDownloadUrl` 指向目标版本，再删 manifest + 缓存 + sidecar 后重建；config pin / GitHub digest 不符先核对上游或更新 `ExpectedSha256`（删缓存不会改变锚点）；工具/BundledFiles 固定哈希不符说明下载内容异常，不要删缓存绕过。无 digest 的 `UrlHtml` 源（WinBox / MobaXterm / Core Temp）跑普通构建前先删旧 `downloads\<file>.sha256`：没有 digest 覆盖旧基线，缓存命中会先报 sidecar 失配（报错已提示删缓存 + sidecar），删后再构建即可 |
 
 更深的实现细节和决策记录见[实现说明与踩坑记录](IMPLEMENTATION_NOTES.md)。
