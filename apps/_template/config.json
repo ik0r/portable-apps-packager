@@ -35,6 +35,8 @@
 
   "InstalledVersion": "1.0.0",
   "CurrentDownloadUrl": "",
+  "_ExpectedSha256Note": "Optional explicit SHA256 pin for the main download. Highest-priority integrity anchor: wins over GitHub asset digest, cached sidecar, and any older build manifest. Useful when an upstream replaces a file in place; update this value first, then delete downloads\\<file> and downloads\\<file>.sha256 and rebuild.",
+  "ExpectedSha256": "",
   "_LocalSourceNote": "Optional: for frozen/no-longer-updated apps set VersionSource.Type=Manual and use ONE of: LocalSourceDir = in-repo folder copied as-is (build.ps1 copies it straight into App\\<AppDirName>\\), or LocalSourceArchive = in-repo ZIP (7z-supported) unpacked at build time then auto-located by MainExe. Prefer LocalSourceArchive when the official ZIP is small enough to git-track: original bytes stay hash-verifiable and no extracted tree is duplicated. Keep empty for apps with a live upstream. Both modes build fully offline.",
   "LocalSourceDir": "",
   "LocalSourceArchive": "",

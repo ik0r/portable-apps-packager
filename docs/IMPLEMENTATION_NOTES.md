@@ -54,7 +54,9 @@
 
 `check.ps1` 对 UrlHtml 只做版本提取与比较，不解析下载地址。安装新版后用 `check.ps1 -App <name> -MarkInstalled <version>` 统一回写 `config.json` 的 `InstalledVersion`（只改该字段），否则 check 仍报旧版本。`InstalledVersion`、`CurrentDownloadUrl`、README 状态表、本文档清单不再是四份手工状态：README 表由 `-RefreshHashes` 从产物 + manifest 自动生成，`-NoUpdateCheck` 从 manifest 读 URL/哈希。
 
-**上游完整性校验**：主程序下载按优先级取 SHA256 锚点 —— config `ExpectedSha256` > GitHub Release asset 的 `digest`（API 返回 `sha256:<hex>`）> 缓存 sidecar。`Invoke-Download -Sidecar` 首次下载/命中旧缓存时写入 `downloads\<file>.sha256`，之后命中缓存先校验，防止上游同名覆盖或缓存损坏；显式哈希不符则删除重下并再次校验。冻结源的字节由 git 跟踪，哈希天然可验。工具链（bootstrap/IrfanView/7-Zip）始终用写死的官方 SHA256。
+**上游完整性校验**：主程序下载按优先级取 SHA256 锚点 —— config `ExpectedSha256` > GitHub Release asset 的 `digest`（API 返回 `sha256:<hex>`）> 缓存 sidecar。`Invoke-Download -Sidecar` 首次下载/命中旧缓存时写入 `downloads\<file>.sha256`，之后命中缓存先校验，防止上游同名覆盖或缓存损坏；显式哈希不符则删除重下并再次校验。三种来源的可信度不同，清单用 `hashOrigin` 明确记录：`config` / `github-digest` 是配置或上游接口背书，`sidecar` 只是首次见到的 TOFU 基线。冻结源另记 `git-tracked-archive`（原 ZIP 哈希）或 `git-tracked-dir-tree`（按相对路径排序的稳定树哈希），显式 `-InstalledSource` 记 `installed-source-tree` 且 `upstreamUrl`/`upstreamSha256` 为 `null`，不把 config 里的 URL 冒充本地目录的事实来源。工具链（bootstrap/IrfanView/7-Zip）始终用写死的官方 SHA256。
+
+**sidecar 恢复**：改版后固定 URL 或同版本上游替换文件不再静默用旧缓存，而是 fail-closed 报 `SHA256 mismatch`，并在错误里给出缓存文件和 sidecar 的完整路径。恢复时必须同时删除这两个文件再重建基线；若只是 config pin 过期，先更新 `ExpectedSha256`。只删缓存会被仍存在的 sidecar 再次拦截。
 
 **固定 URL、内容原地更新的下载源**：有些发布方的下载 URL 和文件名都不带版本，每版直接覆盖同一个文件（Core Temp 的 `https://www.alcpu.com/CoreTemp/CoreTemp64.zip`）。这类源若沿用按文件名缓存会一直拿到旧缓存；设 `CacheDownloadByVersion: true` 后缓存文件名加版本前缀（`1.21-CoreTemp64.zip`），版本一变即重新下载，sidecar 随缓存名区分。对现有应用（URL 本身含版本）无影响。这类源的版本只能从页面正文抓（Core Temp 用 `VersionRegex: "Core Temp ([0-9.]+):"`），下载链接用 `DownloadUrlTemplate` 写死固定 URL。
 
@@ -67,9 +69,9 @@
 | 环节 | 动作 | 效果 |
 |---|---|---|
 | `robocopy /XD` | 排除源数据目录 | 不把个人数据打进安装包 |
-| `New-Item` | 建 `Data\<d>\` 占位 | launcher 映射的键存在 |
-| `[DirectoriesMove]` | `<d>=%PAL:AppDir%\<AppDir>\<d>` | 运行时映射程序期望路径 |
-| `[DirectoriesToPreserve]` | 运行时路径 `App\<AppDir>\<d>` | 升级安装时兜底保留 |
+| `App\DefaultData\<键>\` | 随 App 打包初始文件 | Launcher 首次运行复制到 `Data\`（标准 Installer 不打包 `Data\`） |
+| `[DirectoriesMove]` | `<键>=%PAL:AppDir%\<AppDir>\<目标>` | 运行时映射程序期望路径，`Data\` 由 Launcher 创建 |
+| `[DirectoriesToPreserve]` | 运行时路径 `App\<AppDir>\<目标>` | 升级安装时兜底保留 |
 
 方向最容易搞反：**等号左边是 PAF `Data\` 下的目录名，右边是程序期望的运行时路径**。启动时把 `Data\<d>` 映射为 `App\<AppDir>\<d>`，退出时搬回。
 
@@ -99,7 +101,7 @@ robocopy.exe <旧data目录> <新PAF>\Data\<d> /E /R:0 /W:0 /NFL /NDL /NJH /NJS 
 
 ### 4.4 构建后验证
 
-用 `scripts\verify.ps1 -App <name>`（或 `build.ps1 -Verify` 构建后自动执行）对产出的 `.paf.exe` 做结构化自检，14 项断言：包非空、launcher exe / `appinfo.ini` / `installer.ini` / `Launcher\<AppId>.ini` 齐全、`ProgramExecutable` 指向的 App 内文件真实存在、appinfo 的 AppId/Category/DisplayVersion 与配置/清单一致、`[DirectoriesMove]`/`[FilesMove]` 不用保留键名（`settings` 等）、`App\<AppDir>\` 内不含运行时数据目录（`data`/`settings`）。判定失败返回退出码 1，可进 CI。
+用 `scripts\verify.ps1 -App <name>`（或 `build.ps1 -Verify` 构建后自动执行）对产出的 `.paf.exe` 做结构化自检：包非空、manifest 存在且 `packageSha256` 与当前文件一致、launcher exe / `appinfo.ini` / `installer.ini` / `Launcher\<AppId>.ini` 齐全、`ProgramExecutable` 指向的 App 内文件真实存在、appinfo 的 AppId/Category/DisplayVersion 与配置/清单一致、`[DirectoriesMove]`/`[FilesMove]` 不用保留键名（`settings` 等）、`installer.ini` 的 `[DirectoriesToPreserve]`/`[FilesToPreserve]` 覆盖配置声明的目录与文件、`SeedDataFiles` 确实落在 `App\DefaultData\`、`App\<AppDir>\` 内不含运行时数据目录。判定失败返回退出码 1，可进 CI。`-Verify` 失败时 `build.ps1` 把产物移到 `output\_failed\` 并在 manifest 写 `verified: false`，避免下次构建误判为 SKIP。
 
 手动抽查时确认：`App\<AppDir>\<d>` 不存在（已被 robocopy 排除）、`Launcher\<AppId>.ini` 有正确的 `[DirectoriesMove]` 行、配了 `SeedDataFiles` 则 `App\DefaultData\<目标相对路径>` 存在。注意标准 Installer 不打包 `Data\`，所以包内没有也不该有 `Data\<d>\` 占位——构建脚本已不在 staging 里生成这类无效占位。`-CleanStage` 可在构建成功后删除本次 staging（失败时保留现场供排查）。
 
@@ -140,7 +142,7 @@ ${EndIf}
 | 现象 | 处理 |
 |---|---|
 | PortableApps 更新器看不到第三方软件 | 正常，第三方 AppId 不在官方数据库；走 `check.ps1` + `build.ps1` + 手动安装 |
-| 递归删除被环境拦截（`SAFE_DELETE_FAIL_CLOSED`） | 不做递归删除；每次构建用唯一时间戳 staging 目录，确认成功后手动清理 |
+| staging 目录膨胀 | 每次构建用唯一时间戳目录、不做原地覆盖；`clean.ps1` 默认 dry-run，`-Apply` 才删除，`build.ps1 -CleanStage` 可在成功构建后删本次目录 |
 | `Copy-Item` 遇缓存长路径失败 | 改用 `robocopy.exe` 并排除缓存目录 |
 | NSIS 打不开超长 XML / 路径 | 排除 `obj\`、`*.tlog`、`*.nativecodeanalysis.xml`、`*.lastbuildstate`；深层资源目录用 `ExcludePaths` |
 | PowerShell 5.1 `if (Test-Path $x -and ...)` 报参数错误 | 给 `Test-Path` 加括号：`if ((Test-Path -LiteralPath $x) -and (...))` |
@@ -148,7 +150,7 @@ ${EndIf}
 | JSON 正则里的 `\"` 落盘后不对 | PowerShell 5.1 反引号续行需写 `\\\"`，正则用 `[^\"]` |
 | Git Bash 把 `/O` 改写成 `O:/...` | 在 PowerShell 中调用，或设 `MSYS2_ARG_CONV_EXCL='*'` |
 | 图标自动提取失败（`Add-Type` 被拦、Python 命中 Store alias） | 一次性用 7-Zip 提 PE `ICON` + IrfanView 生成，结果放 `apps\<name>\icons\`；见第 7 节 |
-| `staging\` 目录越来越多 | 环境禁止递归删除，确认构建成功后手动清理旧目录 |
+| `staging\` 目录越来越多 | `clean.ps1` 报告并（加 `-Apply` 后）删除旧的 `<AppId>_<时间戳>` 与 `<AppId>_verify_<时间戳>` 目录，每应用保留最新 N 个 |
 | 静默安装验证被安全策略拦下 | `.paf.exe /S /D=...` 用 `Start-Process`/`Process.Start` 均失败；靠 staging 结构 + 安装器源码 + 实机反馈验证，GUI 安装流程列为待人工确认 |
 
 ## 6. 新增软件检查清单
@@ -198,7 +200,7 @@ apps/
   <name>/config.json + icons/ + resources/ + hooks/
 ```
 
-`common.ps1` 提供 `Get-AppDirs`（枚举应用目录）、`Read-AppConfig`（读配置）、`Invoke-AppHook`（按需执行 hook），`build.ps1` 与 `check.ps1` 共用，新增软件无需改引擎。
+`common.ps1` 提供 `Get-AppDirs`（枚举应用目录）、`Read-AppConfig`（读配置并 `Assert-AppConfig` 校验）、`Invoke-AppHook`（按需执行 hook），`build.ps1` 与 `check.ps1` 共用，新增软件无需改引擎。`check.ps1` 把单个应用的配置读取/校验也放进 `try`，一个写坏的 config 只会让该行显示 `ERR`，不会中断整份报告；`build.ps1 -App all` 同样逐应用隔离失败。
 
 hook 是可选 PowerShell 脚本，声明 `param([hashtable]$Context)`；`$Context` 含 `Name`、`Config`、`Version`、`Url`、`Fallback`、`AppDir`、`StageRoot`、`PafDir`、`PafFile`、`Tools`，是引用类型，改动会传回引擎。
 
@@ -214,7 +216,7 @@ hook 是可选 PowerShell 脚本，声明 `param([hashtable]$Context)`；`$Conte
 
 ## 9. 验证状态
 
-安装包清单与完整 SHA256 见 README“当前状态”（由 `check.ps1 -RefreshHashes` 从产物 + manifest 全量重建并排序）。每个 `output\*.paf.exe` 旁有 `.manifest.json`（版本、上游 URL/SHA256、来源类型、脚本与 7-Zip 指纹、产物哈希）；历史产物由 `-RefreshHashes` 回填标记为 `backfilled` 的清单，未来重建则生成完整清单。通用核对：7-Zip 识别各包为 NSIS 安装包，含 launcher、appinfo、`App\`、`Other\`；各 launcher 的 `[DirectoriesMove]` / `[FilesMove]` 正确；`check.ps1` 全部应用解析正常（Bitwarden、Termark 报上游有更新，属既有情况）。
+安装包清单与完整 SHA256 见 README“当前状态”（由 `check.ps1 -RefreshHashes` 从产物 + manifest 按 appId 合并并排序，不覆盖缺失行）。每个 `output\*.paf.exe` 旁有 `.manifest.json`（版本、上游 URL/SHA256、来源类型与树哈希、`hashOrigin`、脚本/7-Zip/官方工具包/构建输入指纹、产物哈希、`-Verify` 状态）；历史产物由 `-RefreshHashes` 回填标记为 `backfilled` 的清单，未来重建则生成完整清单。通用核对：7-Zip 识别各包为 NSIS 安装包，含 launcher、appinfo、`App\`、`Other\`；各 launcher 的 `[DirectoriesMove]` / `[FilesMove]` 正确；`check.ps1` 全部应用解析正常（Bitwarden、Termark 报上游有更新，属既有情况）。
 
 逐应用核对要点：
 
