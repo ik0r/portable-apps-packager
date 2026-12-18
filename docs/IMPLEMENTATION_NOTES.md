@@ -41,7 +41,7 @@
 - NSIS `OutFile "..\..\..."` 实际输出到 PAF 目录的**父级 staging 目录**，脚本随后移动到 `output\`。
 - 日志写到仓库 `logs\`，不能写在 `Other\Source\`，否则 NSIS 会尝试打包自身日志。
 
-工具链版本与 SHA256 以 `bootstrap.ps1`（`$specs`）、`common.ps1`（`Ensure-SevenZip`）、`import_icons.ps1`（IrfanView 常量）内的值为准，不在文档重复；换机器重跑 `bootstrap.ps1` 即可。
+工具链版本与 SHA256 以 `common.ps1` 的 `Get-BootstrapToolSpecs`（Launcher/Installer/Template，供 bootstrap 与 manifest 共用）、`common.ps1`（`Ensure-SevenZip`）、`import_icons.ps1`（IrfanView 常量）内的值为准，不在文档重复；换机器重跑 `bootstrap.ps1` 即可。
 
 ## 3. 版本源处理
 
@@ -52,11 +52,11 @@
 - **UrlHtml**：从官网 HTML 正则抓版本和下载地址。URL 含随机段（MobaXterm 的 `download.mobatek.net/<随机数字>/...zip`）时只能用 `DownloadUrlRegex` 整条抓；URL 有规律时用 `DownloadUrlTemplate`。**更稳的做法是让 `VersionRegex` 与 `DownloadUrlRegex` 锚定同一条下载链接**——WinBox 页面标题与版本号之间隔着 HTML 标签，早期正则误抓到单独的 `.`，改为匹配 `winbox/([0-9.]+)/WinBox_Windows\.zip` 后解决。
 - **Manual**：上游已冻结，不查网络，`InstalledVersion` 即最终版本；`check.ps1` 显示 `Latest == Installed`。两种离线取源方式，都不依赖上游是否仍在线：① `LocalSourceDir`：把官方**已解压**文件 git 跟踪在 `apps\<name>\files\`，`build.ps1` 直接从该目录组装（HFS 2.4-rc07）；② `LocalSourceArchive`：把官方 **zip 原样** git 跟踪，`build.ps1` 解压到 `staging\...\_local_extract`、打印 SHA256 后按 `MainExe` 定位（Honeyview 5.53、Bandizip 6.29、Hash 1.04、HashMyFiles 2.52）。原样存 zip 的好处是原始字节可校验、库里不会多一份解压树；适合几 MB 的小包。GitHub 限制：单文件 >50 MiB 警告、>100 MiB 拒绝 push、仓库建议 <1 GB；小 zip 直接跟踪即可，超大包才用 Git LFS（免费 10 GB）或 Release 资产（<2 GiB/个）。
 
-`check.ps1` 对 UrlHtml 只做版本提取与比较，不解析下载地址。安装新版后用 `check.ps1 -App <name> -MarkInstalled <version>` 统一回写 `config.json` 的 `InstalledVersion`（只改该字段），否则 check 仍报旧版本。`InstalledVersion`、`CurrentDownloadUrl`、README 状态表、本文档清单不再是四份手工状态：README 表由 `-RefreshHashes` 从产物 + manifest 自动生成，`-NoUpdateCheck` 从 manifest 读 URL/哈希。
+`check.ps1` 对 UrlHtml 只做版本提取与比较，不解析下载地址。安装新版后用 `check.ps1 -App <name> -MarkInstalled <version>` 统一回写 `config.json` 的 `InstalledVersion`（只改该字段），否则 check 仍报旧版本。`InstalledVersion`、`CurrentDownloadUrl`、README 状态表、本文档清单不再是四份手工状态：README 表由 `-RefreshHashes` 从产物 + manifest **增量合并**，`-NoUpdateCheck` 只在 config 没有显式 pin 时从 manifest 读 URL/哈希。
 
 **上游完整性校验**：主程序下载按优先级取 SHA256 锚点 —— config `ExpectedSha256` > GitHub Release asset 的 `digest`（API 返回 `sha256:<hex>`）> 缓存 sidecar。`Invoke-Download -Sidecar` 首次下载/命中旧缓存时写入 `downloads\<file>.sha256`，之后命中缓存先校验，防止上游同名覆盖或缓存损坏；显式哈希不符则删除重下并再次校验。三种来源的可信度不同，清单用 `hashOrigin` 明确记录：`config` / `github-digest` 是配置或上游接口背书，`sidecar` 只是首次见到的 TOFU 基线。冻结源另记 `git-tracked-archive`（原 ZIP 哈希）或 `git-tracked-dir-tree`（按相对路径排序的稳定树哈希），显式 `-InstalledSource` 记 `installed-source-tree` 且 `upstreamUrl`/`upstreamSha256` 为 `null`，不把 config 里的 URL 冒充本地目录的事实来源。工具链（bootstrap/IrfanView/7-Zip）始终用写死的官方 SHA256。
 
-**sidecar 恢复**：改版后固定 URL 或同版本上游替换文件不再静默用旧缓存，而是 fail-closed 报 `SHA256 mismatch`，并在错误里给出缓存文件和 sidecar 的完整路径。恢复时必须同时删除这两个文件再重建基线；若只是 config pin 过期，先更新 `ExpectedSha256`。只删缓存会被仍存在的 sidecar 再次拦截。
+**哈希失配恢复**：改版后固定 URL 或同版本上游替换文件不再静默用旧缓存，而是 fail-closed 报 `SHA256 mismatch`。错误里的 `Anchor` 字段区分来源：sidecar 基线要同时删除缓存文件和 sidecar 再重建；config pin / GitHub digest 不符先核对上游并更新预期值（删缓存不会改变锚点）；工具自举与 BundledFiles 的硬编码哈希不符说明下载内容异常，不引导删缓存绕过校验。旧 manifest 可能是 legacy schema（缺 `buildInputsSha256` / `verified`），只读消费兼容。
 
 **固定 URL、内容原地更新的下载源**：有些发布方的下载 URL 和文件名都不带版本，每版直接覆盖同一个文件（Core Temp 的 `https://www.alcpu.com/CoreTemp/CoreTemp64.zip`）。这类源若沿用按文件名缓存会一直拿到旧缓存；设 `CacheDownloadByVersion: true` 后缓存文件名加版本前缀（`1.21-CoreTemp64.zip`），版本一变即重新下载，sidecar 随缓存名区分。对现有应用（URL 本身含版本）无影响。这类源的版本只能从页面正文抓（Core Temp 用 `VersionRegex: "Core Temp ([0-9.]+):"`），下载链接用 `DownloadUrlTemplate` 写死固定 URL。
 

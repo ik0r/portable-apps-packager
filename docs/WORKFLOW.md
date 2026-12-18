@@ -24,7 +24,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 ## 构建阶段做了什么
 
 1. 按 `VersionSource` 确定版本（GitHub / UrlYaml / UrlHtml / Manual）。`Manual` 直接用 `InstalledVersion`，不查网络。
-2. 上游冻结的软件（`Manual` 源）二选一，均不联网：`LocalSourceDir` 直接从 `apps\<name>\<dir>\` 取 git 跟踪的已解压文件（HFS2，manifest 记稳定目录树哈希）；`LocalSourceArchive` 取 git 跟踪的官方 zip、打印 SHA256 并解压到 `staging\...\_local_extract`（Honeyview、Bandizip 6、Hash、HashMyFiles，几 MB 甚至几十 KB 的 zip 直接入库即可，不必 LFS）。否则下载主程序包和 `BundledFiles` 到 `downloads\` 并复用缓存：主包按 `ExpectedSha256` > GitHub asset `digest` > 缓存 sidecar 校验，首次下载/命中旧缓存时记录 `downloads\<file>.sha256`，之后命中先校验（不符则删缓存重下）。这是 fail-closed：若上游同版本替换文件，必须确认后同时删除 `downloads\<file>` 和 `downloads\<file>.sha256` 再重建，或先更新 config 的 `ExpectedSha256`；只删缓存会被 sidecar 再次拦截，报错里会给出两个完整路径。
+2. 上游冻结的软件（`Manual` 源）二选一，均不联网：`LocalSourceDir` 直接从 `apps\<name>\<dir>\` 取 git 跟踪的已解压文件（HFS2，manifest 记稳定目录树哈希）；`LocalSourceArchive` 取 git 跟踪的官方 zip、打印 SHA256 并解压到 `staging\...\_local_extract`（Honeyview、Bandizip 6、Hash、HashMyFiles，几 MB 甚至几十 KB 的 zip 直接入库即可，不必 LFS）。否则下载主程序包和 `BundledFiles` 到 `downloads\` 并复用缓存：主包按 `ExpectedSha256` > GitHub asset `digest` > 缓存 sidecar 校验，首次下载/命中旧缓存时记录 `downloads\<file>.sha256`，之后命中先校验（不符则删缓存重下）。这是 fail-closed：若上游同版本替换文件，只有 sidecar 基线需要同时删除 `downloads\<file>` 和 `downloads\<file>.sha256` 再重建；若锚点是 config 的 `ExpectedSha256` 或 GitHub digest，应先核对上游并更新 pin，删缓存不会改变预期值。报错会按锚点来源给出对应步骤和完整路径。
 3. 需要解压时用 7-Zip 解到 `staging\<AppId>_<时间戳>\_extract`（本地 zip 源用 `_local_extract`），`ArchiveRoot=auto` 时按 `MainExe` 定位程序根目录。
 4. `robocopy` 复制程序文件，排除 `DataDirectories` 和构建中间产物，显式复制顶层隐藏文件；`resources\` 覆盖后，`BundledFiles` 从 URL 下载覆盖进 `App\<AppDir>\`；`hooks\pre-build.ps1` 可在此时改写版本/URL。
 5. 写 `appinfo.ini`、`Launcher\<AppId>.ini`（含可选 `RunAsAdmin`、`CommandLineArguments`、`WorkingDirectory`）、`installer.ini`，复制图标与 `help.html`；`hooks\pre-package.ps1` 在 metadata 写入前执行。
@@ -38,7 +38,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 
 输出 `App / Installed / Latest / Update / Released`，并写入 `logs\check-latest.json`。`check.ps1` 读的是 `config.json` 的 `InstalledVersion`——安装新版后用 `.\scripts\check.ps1 -App <name> -MarkInstalled <版本>` 回写该字段，否则仍报旧版本。`Manual` 源的 Latest 等于 Installed，永远显示 `no`。`-FailOnUpdate` 让 CI/计划任务在有更新或错误时以退出码 1 结束。
 
-构建会改变时间戳，导致同一版本的 `.paf.exe` 哈希每次都不同。每次构建后跑一次 `.\scripts\check.ps1 -RefreshHashes`：它从 `output\` 的产物 + 每个产物旁的 `.manifest.json` **合并** README 状态表（版本/哈希/显示名，按名排序，纯离线）。同 `appId` 只保留版本号最新的一份，匹配行更新、新行追加、其它行原样保留；`output\` 为空时直接跳过，新克隆仓库不会把表格清空。只有显式 `-PruneMissing` 才删除本地已无产物的行（空 `output\` 下拒绝执行）。构建清单 `.manifest.json` 记录上游 URL/SHA256、来源类型与哈希来源、脚本/7-Zip/官方工具包/构建输入指纹、构建时间、产物哈希和 `-Verify` 状态；`-NoUpdateCheck` 只在 config 没有显式 pin 时从它回退 URL/哈希。历史产物缺清单时 RefreshHashes 会自动回填一份标记为 `backfilled` 的精简清单。`-Verify` 失败的产物会被隔离到 `output\_failed\`。
+构建会改变时间戳，导致同一版本的 `.paf.exe` 哈希每次都不同。每次构建后跑一次 `.\scripts\check.ps1 -RefreshHashes`：它从 `output\` 的产物 + 每个产物旁的 `.manifest.json` **合并** README 状态表（版本/哈希/显示名，按名排序，纯离线）。同 `appId` 只保留版本号最新的一份，匹配行更新、新行追加、其它行原样保留；`output\` 为空时直接跳过，新克隆仓库不会把表格清空。只有显式 `-PruneMissing` 才删除本地已无产物的行（空 `output\` 下拒绝执行）。构建清单 `.manifest.json` 记录上游 URL/SHA256、来源类型与哈希来源、脚本/7-Zip/官方工具包/构建输入指纹、构建时间、产物哈希和 `-Verify` 状态；`-NoUpdateCheck` 只在 config 没有显式 pin 时从它回退 URL/哈希。历史产物缺清单时 RefreshHashes 会自动回填一份标记为 `backfilled` 的精简清单。`-Verify` 失败的产物会被隔离到 `output\_failed\`。未重新构建的旧 manifest 仍是 legacy schema（`asset-digest-or-sidecar`、无构建输入指纹/`verified`），只读消费照常工作；`-Force -Verify` 重建后升级为新 schema。
 
 ## 常见问题
 
@@ -54,7 +54,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 | NSIS 报超长路径 / 打不开 `.nativecodeanalysis.xml` | 已排除 `obj\`、`*.tlog`、`*.nativecodeanalysis.xml`、`*.lastbuildstate`；新软件如有类似文件继续补 `ExcludePaths` / `/XF` |
 | 找不到主 EXE / 升级后 launcher 失效 | 以官方 zip 内实际文件名为准设 `MainExePattern`；文件名带版本号的（MobaXterm）再设 `LauncherExe` 归一化 |
 | launcher 启动失败 | 检查 `Launcher\<AppId>.ini` 的 `ProgramExecutable`，相对 `App\`、单反斜杠，如 `Netcatty\Netcatty.exe` |
-| `staging\` 越来越多 | 跑 `.\scripts\clean.ps1` 看 dry-run 报告（每个应用保留最新 2 个），确认后加 `-Apply` 删除；可用 `-App <id>` 限定。脚本只认 `<AppId>_<时间戳>` 构建目录，不碰其它内容 |
-| 上游同版本文件变化 / `SHA256 mismatch` | 报错会列出缓存与 sidecar 完整路径。确认上游有意替换后，删 `downloads\<file>` **和** `downloads\<file>.sha256` 再重建；如果是 config pin 过期，先更新 `ExpectedSha256` 再删这两个文件 |
+| `staging\` 越来越多 | 跑 `.\scripts\clean.ps1` 看 dry-run 报告（每种目录组保留最新 2 个：构建目录与异常残留的 `<AppId>_verify_<时间戳>` 分开计），确认后加 `-Apply` 删除；可用 `-App <id>` 限定。脚本只认带时间戳的构建/verify 目录，不碰其它内容 |
+| 上游同版本文件变化 / `SHA256 mismatch` | 看报错里的 `Anchor`：sidecar 基线才提示删 `downloads\<file>` **和** `downloads\<file>.sha256` 再重建；config pin / GitHub digest 不符先核对上游或更新 `ExpectedSha256`（删缓存不会改变锚点）；工具/BundledFiles 固定哈希不符说明下载内容异常，不要删缓存绕过 |
 
 更深的实现细节和决策记录见[实现说明与踩坑记录](IMPLEMENTATION_NOTES.md)。
