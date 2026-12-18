@@ -6,11 +6,11 @@
 
 | 应用 | 版本 | 安装包 | SHA256 |
 |---|---:|---|---|
-| AirPlay Portable | 20130401 | `output\AirPlayPortable_20130401.paf.exe` | `2c6560a0744dd1d00ed6db89ca663fbd36681364cee5b0340c9b01445ce312fe` |
+| AirPlay Portable | 20130401 | `output\AirPlayPortable_20130401.paf.exe` | `d14da6ea6fccc09a1a4512a6a7b48a11cc6415fe4f4e25920b28cfe6ebcfca98` |
 | Bandizip 6 Portable | 6.29 | `output\Bandizip6Portable_6.29.paf.exe` | `c8e09d53cbcf2bb0ad70cc53ee4b4b4554701e78d846bc7a01a7c1a8be13bc9a` |
 | Bitwarden Portable | 2026.11.1 | `output\BitwardenPortable_2026.11.1.paf.exe` | `4d5f27eecfdc4acc66400c686e60d6e49e2606addeab20b68abbbfcb0dd8bb17` |
 | Core Temp Portable | 1.21 | `output\CoreTempPortable_1.21.paf.exe` | `bb9679a3933e2465f76e8b09f7b68de2781b0a041075418abe6ef9421320c970` |
-| Deskflow Portable | 1.27.0 | `output\DeskflowPortable_1.27.0.paf.exe` | `71a63e9b59ac951aa83c6a16ae9cfc245f8058bd724ed8f5dcd607a0d890c3f5` |
+| Deskflow Portable | 1.27.0 | `output\DeskflowPortable_1.27.0.paf.exe` | `bd07eaa71dc1ce91e1c3218b7566200132fa2d767251d30fede59975f6db9174` |
 | Hash Portable | 1.04 | `output\HashPortable_1.04.paf.exe` | `fec779dde01689e6c32f6d003b8ff2bd3aab890f3e3d368321a3f4293ae7d611` |
 | HashMyFiles Portable | 2.52 | `output\HashMyFilesPortable_2.52.paf.exe` | `031945d00ba939ad13fbae9ebfdc81301b0901e2f076a7c155f33cdd1abbe572` |
 | HFS 2 Portable | 2.4-rc07 | `output\HFS2Portable_2.4-rc07.paf.exe` | `bc678f7fcb993ab085ae618432b57e2cad205400e7944cb3cab6b6c90d5160df` |

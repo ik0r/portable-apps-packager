@@ -1,17 +1,19 @@
 {
     "schema":  1,
-    "backfilled":  true,
     "appId":  "AirPlayPortable",
     "name":  "AirPlay Portable",
     "version":  "20130401",
-    "buildTime":  "2026-12-17T18:45:36.1385357+08:00",
-    "sourceKind":  "unknown",
+    "buildTime":  "2026-12-18T12:34:27.2535179+08:00",
+    "sourceKind":  "git-tracked-dir",
     "upstreamUrl":  "https://github.com/Nigh/Airplay-win32-player-binary-Archive/releases/download/Archive01/AIRPLAY-20130401.exe",
     "upstreamSha256":  null,
-    "hashOrigin":  "none",
+    "hashOrigin":  "git-tracked",
+    "configDownloadUrl":  "https://github.com/Nigh/Airplay-win32-player-binary-Archive/releases/download/Archive01/AIRPLAY-20130401.exe",
     "packageFile":  "AirPlayPortable_20130401.paf.exe",
-    "packageSha256":  "2c6560a0744dd1d00ed6db89ca663fbd36681364cee5b0340c9b01445ce312fe",
+    "packageSha256":  "d14da6ea6fccc09a1a4512a6a7b48a11cc6415fe4f4e25920b28cfe6ebcfca98",
     "toolchainSha256":  {
-
+                            "build.ps1":  "1fb8a470a3f42cc176f2f3c86ff3aa48b1c7e34fb8a92ac7ef3164f5443a6f51",
+                            "common.ps1":  "11705c2420ba73483f79738141fa4e9b4a0024d6db1c6c093261f7bd1d6a16af",
+                            "7z.exe":  "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76"
                         }
 }
