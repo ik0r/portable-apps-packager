@@ -9,7 +9,10 @@
   (<AppId>_<yyyyMMdd-HHmmss> or <AppId>_verify_<yyyyMMdd-HHmmss>) are considered,
   so unrelated content is untouched.
 .PARAMETER Keep
-  Number of most-recent staging directories to preserve per app id (default 2).
+  Number of most-recent staging directories to preserve per name group (default 2).
+  Build stages (<AppId>_<timestamp>) and crashed verify stages
+  (<AppId>_verify_<timestamp>) are grouped separately; verify stages are
+  normally removed by verify.ps1 itself and only linger after abnormal exits.
 .PARAMETER App
   Optional app id name to restrict cleanup to (e.g. DeskflowPortable).
 .PARAMETER Apply
@@ -43,8 +46,9 @@ function Get-DirSize {
     return $bytes
 }
 
-# Group by app id (everything before the underscore-timestamp) and keep the
-# newest $Keep by name (timestamp suffix sorts lexicographically = chronologically).
+# Group by everything before the timestamp: normal build stages use <AppId>,
+# leftover verify stages use <AppId>_verify, so each group keeps its own $Keep
+# newest by name (timestamp suffix sorts lexicographically = chronologically).
 $groups = $all | Group-Object { $_.Name -replace '_\d{8}-\d{6}$', '' }
 $remove = @()
 foreach ($g in $groups) {
@@ -54,13 +58,13 @@ foreach ($g in $groups) {
 }
 
 if ($remove.Count -eq 0) {
-    Write-Log "Nothing to clean: $(@($all).Count) staging dir(s), keeping newest $Keep per app." 'OK'
+    Write-Log "Nothing to clean: $(@($all).Count) staging dir(s), keeping newest $Keep per group." 'OK'
     return
 }
 
 $total = 0
 Write-Host ""
-Write-Host "Staging cleanup candidate(s) (keeping newest $Keep per app):"
+Write-Host "Staging cleanup candidate(s) (keeping newest $Keep per name group):"
 $rows = foreach ($d in ($remove | Sort-Object Name)) {
     $size = Get-DirSize -Path $d.FullName
     $total += $size

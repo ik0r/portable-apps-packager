@@ -45,7 +45,9 @@ function Set-InstalledVersion {
     $cfgPath = Join-Path $Tools.AppsDir "$AppName\config.json"
     if (-not (Test-Path -LiteralPath $cfgPath)) { throw "App config not found: $cfgPath" }
     $text = [System.IO.File]::ReadAllText($cfgPath, (New-Object System.Text.UTF8Encoding($false)))
-    $pattern = '("InstalledVersion"\s*:\s*")[^"]*(")'
+    # Anchor to a JSON property line: a note string mentioning the field name
+    # must never be mistaken for the real top-level property.
+    $pattern = '(?m)^(\s*"InstalledVersion"\s*:\s*")[^"]*(")'
     if (-not [regex]::IsMatch($text, $pattern)) { throw "InstalledVersion field not found in $cfgPath" }
     # Instance overload: Replace(input, evaluator, 1) really means "at most one".
     # The static [regex]::Replace had no count overload; its trailing 1 bound to
@@ -236,12 +238,14 @@ function Invoke-CheckMain {
         if (-not $App) { throw "-MarkInstalled requires -App <name>" }
         Set-InstalledVersion -AppName $App -Version $MarkInstalled -Tools $tools
         Update-ReadmeStatus -Tools $tools -PruneMissing:$PruneMissing
-        return
+        # Explicit exit code: callers relay $LASTEXITCODE and a stale value from
+        # an earlier native command would otherwise look like a failure.
+        exit 0
     }
 
     if ($RefreshHashes) {
         Update-ReadmeStatus -Tools $tools -PruneMissing:$PruneMissing
-        return
+        exit 0
     }
 
     $appDirs = Get-AppDirs -Name $App

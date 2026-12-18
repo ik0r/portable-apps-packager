@@ -97,6 +97,15 @@ function Assert-AppConfig {
     if ($vs -and $vs.Type -eq 'GitHub' -and (-not $vs.Owner -or -not $vs.Repo -or -not $vs.AssetPattern)) {
         $errors += "GitHub VersionSource requires Owner, Repo and AssetPattern"
     }
+    if ($vs -and ($vs.Type -eq 'UrlYaml' -or $vs.Type -eq 'UrlHtml') -and (-not $vs.VersionUrl -or -not $vs.VersionRegex)) {
+        $errors += "$($vs.Type) VersionSource requires VersionUrl and VersionRegex"
+    }
+    # Fail at config load instead of surfacing a confusing "SHA256 mismatch"
+    # deep inside the download step. Empty string means "no pin" (template).
+    if ($Config.PSObject.Properties['ExpectedSha256'] -and $Config.ExpectedSha256 -and
+        $Config.ExpectedSha256 -notmatch '^[0-9a-fA-F]{64}$') {
+        $errors += "ExpectedSha256 must be 64 hex characters or empty"
+    }
 
     if ($errors.Count -gt 0) {
         throw "Invalid config $Path for '$label': $($errors -join '; ')"
@@ -262,13 +271,14 @@ function Get-TextSha256 {
 
 # Stable fingerprint for a git-tracked directory: relative paths (forward
 # slashes) and per-file SHA256, ordinal-sorted, joined with LF. Properties like
-# timestamps are ignored, so the same tree always yields the same hash.
+# timestamps and enumerated order are ignored. .gitkeep placeholders carry no
+# build input, so they are excluded too.
 function Get-DirectoryTreeSha256 {
     param([string]$Path)
     if (-not (Test-Path -LiteralPath $Path -PathType Container)) { return $null }
     $root = (Resolve-Path -LiteralPath $Path).Path
     $entries = [System.Collections.Generic.List[string]]::new()
-    Get-ChildItem -LiteralPath $root -Recurse -File -Force | ForEach-Object {
+    Get-ChildItem -LiteralPath $root -Recurse -File -Force | Where-Object { $_.Name -ne '.gitkeep' } | ForEach-Object {
         $rel = $_.FullName.Substring($root.Length).TrimStart('\', '/').Replace('\', '/')
         $entries.Add("$rel`t$(Get-FileHashSHA256 $_.FullName)")
     }
@@ -345,8 +355,8 @@ function Ensure-SevenZip {
 
     $boot = Join-Path $tools.DownloadsDir '7zr.exe'
     $pkg  = Join-Path $tools.DownloadsDir '7z2606-x64.exe'
-    Invoke-Download -Url $bootUrl -Destination $boot -Sha256 $bootSha -TimeoutSec 300 | Out-Null
-    Invoke-Download -Url $pkgUrl  -Destination $pkg  -Sha256 $pkgSha  -TimeoutSec 300 | Out-Null
+    Invoke-Download -Url $bootUrl -Destination $boot -Sha256 $bootSha -ShaSource 'tool-pin' -TimeoutSec 300 | Out-Null
+    Invoke-Download -Url $pkgUrl  -Destination $pkg  -Sha256 $pkgSha  -ShaSource 'tool-pin' -TimeoutSec 300 | Out-Null
 
     $dir = Split-Path -Parent $seven
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
@@ -377,7 +387,14 @@ function Expand-Archive7z {
 # upstream overwrite or a corrupted cache is detected instead of silently
 # trusted. Explicit -Sha256 (config pin / GitHub asset digest) always wins.
 function Invoke-Download {
-    param([string]$Url, [string]$Destination, [string]$Sha256, [switch]$Sidecar, [int]$TimeoutSec = 900)
+    param(
+        [string]$Url, [string]$Destination, [string]$Sha256,
+        [switch]$Sidecar, [int]$TimeoutSec = 900,
+        # Describes a supplied -Sha256 so a mismatch error gives recovery steps
+        # that actually apply to this anchor (deleting cache cannot fix a pin).
+        [ValidateSet('auto','config','github-digest','bundled-pin','tool-pin')]
+        [string]$ShaSource = 'auto'
+    )
     $sidecarPath = "$Destination.sha256"
     $effective = $Sha256
     if (-not $effective -and $Sidecar -and (Test-Path -LiteralPath $sidecarPath)) {
@@ -417,8 +434,32 @@ function Invoke-Download {
         if ($LASTEXITCODE -ne 0) { throw "curl failed with exit $LASTEXITCODE" }
         $actual = Get-FileHashSHA256 $tmp
         if ($effective -and $actual -ne $effective) {
-            $anchor = if ($Sha256) { 'pinned SHA256 (config / BundledFiles / tool bootstrap)' } else { 'recorded SHA256 sidecar' }
-            throw "SHA256 mismatch: got $actual expected $effective ($Url). Anchor: $anchor. If upstream replaced the file intentionally, remove both the cache ('$Destination') and its sidecar ('$sidecarPath'), then rebuild to record a new baseline. If a config pin is stale, update ExpectedSha256 in config.json first."
+            $source = if ($Sha256) { if ($ShaSource -eq 'auto') { 'tool-pin' } else { $ShaSource } } else { 'sidecar' }
+            $anchor = switch ($source) {
+                'config'        { 'config.json ExpectedSha256 pin' }
+                'github-digest' { 'GitHub release asset digest' }
+                'bundled-pin'   { 'BundledFiles fixed SHA256 pin' }
+                'tool-pin'      { 'hard-coded official tool SHA256' }
+                default         { 'recorded SHA256 sidecar (first-seen baseline)' }
+            }
+            $recovery = switch ($source) {
+                'config' {
+                    "Confirm whether upstream replaced the package, then update ExpectedSha256 in config.json. Deleting the cache or sidecar will NOT change this pinned expectation."
+                }
+                'github-digest' {
+                    "The release asset does not match the digest published by GitHub. Check the upstream release; deleting cache '$Destination' and retrying is safe, but do not weaken the digest check."
+                }
+                'bundled-pin' {
+                    "This bundled file is pinned in config.json. Verify the downloaded file (URL/proxy) and update its SHA256 if upstream intentionally changed it; deleting the cache will NOT bypass this pin."
+                }
+                'tool-pin' {
+                    "Downloaded bytes are not the official pinned tool. Check the URL or proxy; do NOT delete the cache to bypass a hard-coded official hash."
+                }
+                default {
+                    "If upstream replaced the file intentionally, remove BOTH the cache ('$Destination') and its sidecar ('$sidecarPath'), then rebuild to record a new baseline."
+                }
+            }
+            throw "SHA256 mismatch: got $actual expected $effective ($Url). Anchor: $anchor. $recovery"
         }
         Move-Item $tmp $Destination -Force
         if ($Sidecar) {

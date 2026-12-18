@@ -11,11 +11,19 @@ if ($a.Count -eq 0) {
     exit 0
 }
 $cmd = [string]$a[0]
-$rest = if ($a.Count -gt 1) { $a[1..($a.Count - 1)] } else { @() }
+# Force an array even for a single option: PowerShell otherwise unrolls a
+# one-element array to a string and splatting then passes individual chars.
+$rest = @()
+if ($a.Count -gt 1) { $rest = @($a[1..($a.Count - 1)]) }
 
+# Clear any stale native exit code before invoking the child script; the relay
+# must not report an old failure from a command run earlier in this process.
+$global:LASTEXITCODE = 0
 if ($cmd -eq 'check') {
     & '.\scripts\check.ps1' @rest
 } else {
     & '.\scripts\build.ps1' -App $cmd @rest
 }
-exit $LASTEXITCODE
+$code = $LASTEXITCODE
+if ($null -eq $code) { $code = 0 }
+exit $code

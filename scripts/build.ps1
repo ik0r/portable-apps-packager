@@ -89,7 +89,7 @@ function Copy-BundledFiles {
         $leaf = Split-Path $url -Leaf
         $cacheName = if ($bf.CacheByVersion) { "$Version-$leaf" } else { $leaf }
         $cachePath = Join-Path $Tools.DownloadsDir $cacheName
-        Invoke-Download -Url $url -Destination $cachePath -Sha256 $bf.Sha256 | Out-Null
+        Invoke-Download -Url $url -Destination $cachePath -Sha256 $bf.Sha256 -ShaSource 'bundled-pin' | Out-Null
         $dst = Join-Path $TargetAppDir $destRel
         $parent = Split-Path $dst -Parent
         if ($parent -and -not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
@@ -457,7 +457,12 @@ function Get-AppSourceRoot {
     if ($Config.CacheDownloadByVersion) { $archiveName = "$($Context.Version)-$archiveName" }
     $dl = Join-Path $Context.Tools.DownloadsDir $archiveName
     $dlArgs = @{ Url = $Context.Url; Destination = $dl; Sidecar = $true }
-    if ($Context.ExpectedSha256) { $dlArgs['Sha256'] = $Context.ExpectedSha256 }
+    if ($Context.ExpectedSha256) {
+        $dlArgs['Sha256'] = $Context.ExpectedSha256
+        # Only these two sources can be reported accurately; older manifests
+        # may carry legacy origins, so treat them as a generic config pin.
+        $dlArgs['ShaSource'] = if ($Context.ExpectedShaSource -eq 'github-digest') { 'github-digest' } else { 'config' }
+    }
     $usedUrl = $Context.Url
     try {
         Invoke-Download @dlArgs | Out-Null

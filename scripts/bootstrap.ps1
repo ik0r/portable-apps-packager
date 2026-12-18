@@ -27,7 +27,7 @@ foreach ($s in $specs) {
     }
     Write-Log "$($s.Name): missing, fetching..."
     $pkg = Join-Path $cache $s.File
-    Invoke-Download -Url $s.Url -Destination $pkg -Sha256 $s.Sha | Out-Null
+    Invoke-Download -Url $s.Url -Destination $pkg -Sha256 $s.Sha -ShaSource 'tool-pin' | Out-Null
     Write-Log "$($s.Name): SHA256 verified" 'OK'
     New-Item -ItemType Directory -Path $s.Dest -Force | Out-Null
     if ($pkg.EndsWith('.zip')) {

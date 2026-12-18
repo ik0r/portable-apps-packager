@@ -113,6 +113,9 @@ try {
         Assert-Check "Category is legal" (@('Accessibility','Development','Education','Games','Graphics & Pictures','Internet','Music & Video','Office','Security','Utilities') -contains $details['Category'])
         $expectedVersion = if ($mf) { $mf.version } else { $cfg.InstalledVersion }
         Assert-Check "DisplayVersion matches manifest/config" ($version['DisplayVersion'] -eq $expectedVersion) " ($($version['DisplayVersion']) vs $expectedVersion)"
+        $expectedPackageVersion = if ($cfg.PackageVersionOverride) { $cfg.PackageVersionOverride } else { ConvertTo-PackageVersion $expectedVersion }
+        Assert-Check "PackageVersion is numeric 4-part" ($version['PackageVersion'] -match '^\d+\.\d+\.\d+\.\d+$') " ($($version['PackageVersion']))"
+        Assert-Check "PackageVersion matches config/manifest" ($version['PackageVersion'] -eq $expectedPackageVersion) " ($($version['PackageVersion']) vs $expectedPackageVersion)"
     } else {
         Assert-Check "appinfo.ini extractable" $false
     }
@@ -170,10 +173,11 @@ try {
         Assert-Check "seed data packaged: $to" (Has-Path $seedRel) " ($seedRel)"
     }
 
-    # Data dirs declared as persistent (DataDirectories Target / DataFiles) must
-    # NOT be shipped inside App\<appdir>\ -- the launcher moves them from Data\.
-    # Only check configured targets; an upstream-shipped folder named "data"
-    # that is not a mapped runtime dir (e.g. bundled resources) is legitimate.
+    # Directory mappings (DataDirectories Target) must NOT be shipped inside
+    # App\<appdir>\ -- the launcher moves them from Data\. DataFiles are
+    # different: they are default files intentionally shipped with the app.
+    # Only check configured directory targets; an upstream-shipped folder
+    # named "data" that is not a mapped runtime dir is legitimate.
     $appPrefix = "App\$appdir\"
     $mappedDirs = @()
     foreach ($d in $cfg.DataDirectories) {
