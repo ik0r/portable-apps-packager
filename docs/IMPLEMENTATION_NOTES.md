@@ -166,7 +166,7 @@ ${EndIf}
 - [ ] 配置写在工作目录的程序用 `WorkingDirectory` 指向已映射的数据目录，必要时用 `CommandLineArguments` 传 `--cwd .` 或非特权端口。
 - [ ] 构建后检查 `appinfo.ini`、`Launcher\<AppId>.ini`、`installer.ini`，重点看 `[DirectoriesMove]` 与 `ProgramExecutable`；安装后更新 `InstalledVersion`。
 
-当前已配置：bandizip6、bitwarden、coretemp、deskflow、hfs2、hfs3、hash、hashmyfiles、mobaxterm、netcatty、termark、winbox、windterm。
+当前已配置：airplay、bandizip6、bitwarden、coretemp、deskflow、hfs2、hfs3、hash、hashmyfiles、honeyview、mobaxterm、netcatty、termark、winbox、windterm。
 
 ## 7. 应用图标生成
 
@@ -221,6 +221,7 @@ hook 是可选 PowerShell 脚本，声明 `param([hashtable]$Context)`；`$Conte
 
 | 应用 | 版本源 / 构建链路 | 数据映射与关键校验 |
 |---|---|---|
+| AirPlay | Manual + `LocalSourceDir`（上游冻结，AP3-Class 2013-04-01） | 国产音乐播放器飞乐、非 Apple AirPlay；社区归档 EXE（1.84 MiB，SHA256 `f8a69620...`，VeriSign 签名）git 跟踪在 `files\`，完全离线；实测隔离 APPDATA 探明只写 `%APPDATA%\AIRPLAY\`，整棵树走 `ExternalDataDirectories`（`AirPlayConfig`）映射进 Data\，不在 EXE 旁写文件、不建 HKCU 注册表；在线服务已死、忽略二进制残留的"update available"字符串；`Category=Music & Video`；图标取自 EXE 自身资源 |
 | Bandizip 6 | Manual + `LocalSourceArchive`（上游冻结，最后无广告版 6.29） | 官方 v6.29 ZIP（5.25 MiB，SHA256 `fb3f9db5...`，与 Scoop 记录一致）git 跟踪在 `files\`，CDN 直链可下、`dl.php?old-portable` 已失效；`resources\config.ini` 覆盖 ZIP 原版、清空 `[UPDATER]` URL 与 `URL_AD` 关闭自动更新/广告，`show_update_always=0`（便携版不改注册表）；`Bandizip.ini`（用户设置，Scoop persist 同名文件）走 `[FilesMove]`（首次缺失 WARN 无害）；46 个语言含 `langs\SimpChinese.ini`；双架构 EXE（64 位主程序）；图标取自官方 `Bandizip64.exe` 资源 |
 | Hash | Manual + `LocalSourceArchive`（上游冻结，最后版 1.04 / 2006-10-14） | 官方 `hash.zip` 仅 15584 字节、内含单个 `Hash.exe`（32 位），SHA256 `33a09e66...1e9110` git 跟踪在 `files\`；纯绿色无 ini/注册表写入，数据映射全空、构建无 WARN；License 对齐同作者官方 winMd5Sum PAF（免费可分发）；`Category=Utilities`；图标取自 `Hash.exe` 唯一 32x32 帧（触发并修复了 import_icons 单帧非 PNG 的边界 bug） |
 | HashMyFiles | Manual + `LocalSourceArchive`（活跃维护但无版本 feed，固定 git 跟踪 ZIP 保证可复现） | 官方 64 位 `hashmyfiles-x64.zip` 85693 字节（v2.52 / 2026-10-30，SHA256 `892b7ce8...63261b`）git 跟踪在 `files\`，含 exe+chm+readme；补 SHA-256/384/512（Hash 1.04 与 winMd5Sum 都没有）；简中 `HashMyFiles_lng.ini`（官方 `trans/hashmyfiles_schinese1.zip`，GBK/v2.50，SHA256 `5cf6c713...` 的包）放 `resources\`、构建时覆盖进 `App\HashMyFiles\` 由程序按固定名加载（语言包是固定资源不进 `DataFiles`）；用户设置 `HashMyFiles.cfg` 走 `[FilesMove]`（首次缺失 WARN 无害）；freeware 可免费分发但不得收费/改文件，PAF 原样打包合规；与 Hash 1.04 共存互补；图标取自 `HashMyFiles.exe` 的 16x16 帧放大 |

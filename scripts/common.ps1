@@ -61,7 +61,58 @@ function Read-AppConfig {
             if ($_ -is [string]) { [pscustomobject]@{ From = $_; To = $_ } } else { $_ }
         })
     }
+    Assert-AppConfig -Config $cfg -Path $path
     return $cfg
+}
+
+# Validate config so a typo (e.g. DataDirectoris) fails loudly instead of
+# silently producing a package with no data mapping. Unknown keys are only a
+# WARN: underscore-prefixed keys are documentation notes and future fields
+# should not break older checkouts. Required/enum mistakes are hard errors.
+function Assert-AppConfig {
+    param([object]$Config, [string]$Path)
+    $label = Split-Path $Path -Parent | Split-Path -Leaf
+    $errors = @()
+
+    foreach ($req in @('Id', 'Name', 'AppDirName', 'MainExe', 'Category', 'License', 'VersionSource')) {
+        if (-not $Config.PSObject.Properties[$req] -or $null -eq $Config.$req -or $Config.$req -eq '') {
+            $errors += "missing required field '$req'"
+        }
+    }
+    $validCategories = @('Accessibility','Development','Education','Games','Graphics & Pictures','Internet','Music & Video','Office','Security','Utilities')
+    if ($Config.Category -and $validCategories -notcontains $Config.Category) {
+        $errors += "Category '$($Config.Category)' is not a valid PortableApps category"
+    }
+    if ($Config.RunAsAdmin -and @('force','try','compile-force') -notcontains $Config.RunAsAdmin) {
+        $errors += "RunAsAdmin '$($Config.RunAsAdmin)' must be one of: force, try, compile-force"
+    }
+    $vsTypes = @('GitHub', 'UrlYaml', 'UrlHtml', 'Manual')
+    if ($Config.VersionSource -and $Config.VersionSource.Type -and $vsTypes -notcontains $Config.VersionSource.Type) {
+        $errors += "VersionSource.Type '$($Config.VersionSource.Type)' must be one of: $($vsTypes -join ', ')"
+    }
+    $vs = $Config.VersionSource
+    if ($vs -and $vs.Type -eq 'Manual' -and -not $Config.InstalledVersion) {
+        $errors += "Manual VersionSource requires InstalledVersion"
+    }
+    if ($vs -and $vs.Type -eq 'GitHub' -and (-not $vs.Owner -or -not $vs.Repo -or -not $vs.AssetPattern)) {
+        $errors += "GitHub VersionSource requires Owner, Repo and AssetPattern"
+    }
+
+    if ($errors.Count -gt 0) {
+        throw "Invalid config $Path for '$label': $($errors -join '; ')"
+    }
+
+    # Spell-check known keys against the schema; unknown non-note keys are a
+    # warning so a single-character typo is visible without blocking builds.
+    $known = @('Id','Name','Publisher','Homepage','Category','Description','Language','License',
+        'VersionSource','InstalledVersion','CurrentDownloadUrl','ExpectedSha256','LocalSourceArchive','LocalSourceDir',
+        'AppDirName','MainExe','MainExePattern','LauncherExe','CommandLineArguments','WorkingDirectory',
+        'DataFiles','DataDirectories','ExternalDataDirectories','SeedDataFiles','BundledFiles',
+        'RunAsAdmin','SingleFileExe','CacheDownloadByVersion','ExcludePaths','PackageVersionOverride','ArchiveRoot')
+    $actual = @($Config.PSObject.Properties.Name | Where-Object { $_ -notlike '_*' })
+    foreach ($k in $actual) {
+        if ($known -notcontains $k) { Write-Log "[$label] unknown config field '$k' (check for typos)" 'WARN' }
+    }
 }
 
 # Resolve upstream version + download info for an app config. Single source of
@@ -281,6 +332,12 @@ function Invoke-Download {
 function Get-GitHubLatestRelease {
     param([string]$Owner, [string]$Repo, [string]$TagPrefix)
     $headers = @{ 'User-Agent' = 'portable-apps-packager' }
+    # Unauthenticated GitHub API is limited to 60 req/hour; 'all' can burn
+    # that in one run. A token (env var, never stored in the repo) raises it
+    # to 5000/hour. Optional: builds work without it.
+    $token = $env:GITHUB_TOKEN
+    if (-not $token) { $token = $env:GH_TOKEN }
+    if ($token) { $headers['Authorization'] = "Bearer $token" }
     if ($TagPrefix) {
         # Monorepos (e.g. bitwarden/clients) publish several components under
         # distinct tag prefixes; /latest may point at a different component.

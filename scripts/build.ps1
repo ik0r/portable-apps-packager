@@ -291,11 +291,14 @@ function Build-Installer {
 # Resolve version/url, build the context, run the pre-build hook (which may
 # override version/url/fallback). Returns $null via $ctx.Skip when output exists.
 function Initialize-BuildContext {
-    param([object]$AppDir, [object]$Tools, [switch]$NoUpdateCheck, [switch]$Force, [switch]$DryRun)
+    param([object]$AppDir, [object]$Tools, [switch]$NoUpdateCheck, [switch]$UseLocalSource, [switch]$Force, [switch]$DryRun)
     $appName = $AppDir.Name
     $Config = Read-AppConfig -AppDir $AppDir.FullName
     $ctx = @{ Name = $appName; Config = $Config; AppDir = $AppDir.FullName; Tools = $Tools; Skip = $false }
 
+    # A local source build must not query the network for a version it will
+    # never download, otherwise an offline build silently fails on a dead link.
+    if ($UseLocalSource) { $NoUpdateCheck = $true }
     if ($NoUpdateCheck) {
         $ctx.Version = $Config.InstalledVersion
         $ctx.Url = $Config.CurrentDownloadUrl
@@ -441,12 +444,13 @@ function Copy-AppFilesIntoPaf {
 # be copied from App\ (DataFiles) -- see IMPLEMENTATION_NOTES 4.5.
 function Initialize-PafData {
     param([object]$Context, [string]$AppRoot, [string]$TargetAppDir)
+    # Only App\DefaultData\ is packaged by the standard installer (it lives
+    # under App\*). Staging PAF\Data\ stubs/seeds were dead code: the installer
+    # never packs Data\, so those files never reached .paf.exe and only gave a
+    # false sense that first-run data was pre-seeded. Runtime Data\ is created
+    # by the launcher from [DirectoriesMove]/[FilesMove] / DefaultData instead.
     $Config = $Context.Config
     $pafDir = $Context.PafDir
-    foreach ($d in $Config.DataDirectories) {
-        $stub = Join-Path $pafDir "Data\$($d.Name)"
-        if (-not (Test-Path $stub)) { New-Item -ItemType Directory -Path $stub -Force | Out-Null }
-    }
     if ($Config.SeedDataFiles) {
         foreach ($sd in $Config.SeedDataFiles) {
             $srcFile = Join-Path $AppRoot $sd.From
@@ -458,26 +462,6 @@ function Initialize-PafData {
                 Write-Log "Seeded App\DefaultData\$($sd.To) from upstream: $($sd.From)"
             } else {
                 Write-Log "SeedDataFiles entry '$($sd.From)' not found in upstream app root" 'WARN'
-            }
-        }
-    }
-    if ($Config.ExternalDataDirectories) {
-        foreach ($e in $Config.ExternalDataDirectories) {
-            $stub = Join-Path $pafDir "Data\$($e.Name)"
-            if (-not (Test-Path $stub)) { New-Item -ItemType Directory -Path $stub -Force | Out-Null }
-        }
-    }
-    if ($Config.DataFiles -and $Config.DataFiles.Count -gt 0) {
-        foreach ($f in $Config.DataFiles) {
-            $srcFile = Join-Path $TargetAppDir $f
-            $dstFile = Join-Path $pafDir "Data\$f"
-            $dstParent = Split-Path $dstFile -Parent
-            if ($dstParent -and -not (Test-Path $dstParent)) { New-Item -ItemType Directory -Path $dstParent -Force | Out-Null }
-            if (Test-Path $srcFile) {
-                Copy-Item $srcFile $dstFile -Force
-                Write-Log "Seeded Data\ file from App: $f"
-            } else {
-                Write-Log "DataFiles entry '$f' not found in App\; FilesMove source will be missing" 'WARN'
             }
         }
     }
@@ -532,20 +516,44 @@ function Complete-PafBuild {
 
 # ---- main: thin orchestration over the stages above ----
 $appDirs = Get-AppDirs -Name $App
+$results = @()
 
 foreach ($appDir in $appDirs) {
     Write-Log "===== Building $($appDir.Name) ====="
-    $ctx = Initialize-BuildContext -AppDir $appDir -Tools $tools -NoUpdateCheck:$NoUpdateCheck -Force:$Force -DryRun:$DryRun
-    if ($ctx.Skip) { continue }
+    # Isolate each app so `-App all` builds the rest and reports a summary
+    # instead of aborting on the first failure (config errors, dead links...).
+    try {
+        $ctx = Initialize-BuildContext -AppDir $appDir -Tools $tools -NoUpdateCheck:$NoUpdateCheck -UseLocalSource:([bool]$InstalledSource) -Force:$Force -DryRun:$DryRun
+        if ($ctx.Skip) {
+            $results += [pscustomobject]@{ App = $appDir.Name; Result = 'SKIP'; Version = $ctx.Version; Detail = 'output exists or DryRun' }
+            continue
+        }
 
-    New-PafStaging -Context $ctx
-    $appRoot = Get-AppSourceRoot -Context $ctx -InstalledSource $InstalledSource
-    $targetAppDir = Copy-AppFilesIntoPaf -Context $ctx -AppRoot $appRoot
-    Initialize-PafData -Context $ctx -AppRoot $appRoot -TargetAppDir $targetAppDir
-    Add-AppResources -Context $ctx -TargetAppDir $targetAppDir
-    Invoke-AppHook -AppDir $appDir.FullName -HookName 'pre-package' -Context $ctx
-    Write-PafMetadata -Context $ctx
-    Complete-PafBuild -Context $ctx
+        New-PafStaging -Context $ctx
+        $appRoot = Get-AppSourceRoot -Context $ctx -InstalledSource $InstalledSource
+        $targetAppDir = Copy-AppFilesIntoPaf -Context $ctx -AppRoot $appRoot
+        Initialize-PafData -Context $ctx -AppRoot $appRoot -TargetAppDir $targetAppDir
+        Add-AppResources -Context $ctx -TargetAppDir $targetAppDir
+        Invoke-AppHook -AppDir $appDir.FullName -HookName 'pre-package' -Context $ctx
+        Write-PafMetadata -Context $ctx
+        Complete-PafBuild -Context $ctx
 
-    Write-Log "DONE: $($ctx.Config.Id) $($ctx.Version)" 'OK'
+        Write-Log "DONE: $($ctx.Config.Id) $($ctx.Version)" 'OK'
+        $results += [pscustomobject]@{ App = $appDir.Name; Result = 'OK'; Version = $ctx.Version; Detail = '' }
+    } catch {
+        Write-Log "FAILED: $($appDir.Name) - $_" 'ERROR'
+        $results += [pscustomobject]@{ App = $appDir.Name; Result = 'FAIL'; Version = '-'; Detail = ($_ | Out-String).Trim() }
+    }
 }
+
+if ($appDirs.Count -gt 1 -or @($results | Where-Object Result -eq 'FAIL').Count -gt 0) {
+    Write-Host ""
+    Write-Host "===== Build summary ====="
+    $results | Format-Table -AutoSize | Out-Host
+}
+$failed = @($results | Where-Object Result -eq 'FAIL')
+if ($failed.Count -gt 0) {
+    Write-Log "$($failed.Count) of $($results.Count) app(s) failed: $(($failed.App) -join ', ')" 'ERROR'
+    exit 1
+}
+exit 0

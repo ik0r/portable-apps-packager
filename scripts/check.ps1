@@ -6,8 +6,11 @@
 .PARAMETER RefreshHashes
   Offline: recompute SHA256 of every output\*.paf.exe and write them back into
   the README status table. Run after a build so the recorded hashes never drift.
+.PARAMETER FailOnUpdate
+  Exit with code 1 when any app has an update available or a check error.
+  Off by default for interactive use; enable it in scheduled tasks / CI.
 #>
-param([string]$App, [switch]$RefreshHashes)
+param([string]$App, [switch]$RefreshHashes, [switch]$FailOnUpdate)
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'common.ps1')
@@ -18,7 +21,10 @@ $script:LogFile = Join-Path $tools.LogsDir ('check-' + (Get-Date -Format 'yyyyMM
 
 function Compare-Version {
     param([string]$A, [string]$B)
-    try { return ([version]$A) -gt ([version]$B) } catch { return $false }
+    # Normalize to numeric dotted form before [version]: raw tags like
+    # "2.4-rc07" cannot be cast to [version] (throws -> silently "no update").
+    # Get-SemVer extracts "2.4" so rc/nightly tags compare by their numeric core.
+    try { return ([version](Get-SemVer $A)) -gt ([version](Get-SemVer $B)) } catch { return $false }
 }
 
 # Recompute the SHA256 of every built package and write it into the README
@@ -79,3 +85,12 @@ Write-Host ""
 $rows | Format-Table -AutoSize | Out-Host
 $rows | ConvertTo-Json | Out-File (Join-Path $tools.LogsDir 'check-latest.json') -Encoding UTF8
 Write-Log "Report written to logs\check-latest.json"
+
+if ($FailOnUpdate) {
+    $attention = @($rows | Where-Object { $_.Update -eq 'YES' -or $_.Update -eq '?' })
+    if ($attention.Count -gt 0) {
+        Write-Log "$($attention.Count) app(s) need attention: $(($attention.App) -join ', ')" 'ERROR'
+        exit 1
+    }
+}
+exit 0
