@@ -1,6 +1,7 @@
 # Test runner: bypasses local execution policy and invokes all Pester specs.
 # Usage: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\run.ps1
-# Requires Pester 3.4+ (Pester 5 is supported; specs avoid version-specific syntax).
+# Requires Pester 3.4+ (Pester 5 is supported; specs avoid version-specific syntax
+# and dot-source tests\test-helpers.ps1 inside each It for Pester 5's fresh scope).
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
 
