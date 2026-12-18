@@ -5,8 +5,9 @@
   Every build creates a unique staging\<AppId>_<timestamp>\ folder and never
   deletes earlier ones. This script lists the reclaimable folders and their
   sizes. It is DRY-RUN by default: nothing is removed unless -Apply is passed.
-  Only direct subdirectories of staging\ whose names look like build folders
-  (<AppId>_<14 digits>) are ever considered, so unrelated content is untouched.
+  Only direct subdirectories of staging\ whose names end with a build timestamp
+  (<AppId>_<yyyyMMdd-HHmmss> or <AppId>_verify_<yyyyMMdd-HHmmss>) are considered,
+  so unrelated content is untouched.
 .PARAMETER Keep
   Number of most-recent staging directories to preserve per app id (default 2).
 .PARAMETER App
@@ -29,7 +30,7 @@ if (-not (Test-Path -LiteralPath $tools.StagingDir -PathType Container)) {
     return
 }
 
-# Only direct child dirs matching <AppId>_<yyyyMMdd-HHmmss> are build stages.
+# Only direct child dirs with a trailing build timestamp are build/verify stages.
 $all = @(Get-ChildItem -LiteralPath $tools.StagingDir -Directory | Where-Object {
     $_.Name -match '_\d{8}-\d{6}$'
 })

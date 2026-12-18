@@ -4,23 +4,28 @@
 .PARAMETER App
   Optional: check a single app config name (without .json).
 .PARAMETER RefreshHashes
-  Offline: recompute SHA256 of every output\*.paf.exe and write them back into
-  the README status table. Run after a build so the recorded hashes never drift.
+  Offline: recompute SHA256 of output\*.paf.exe and merge them into the README
+  status table. Existing rows are preserved; only matching app rows are updated.
+.PARAMETER PruneMissing
+  With -RefreshHashes, delete README rows whose app has no local artifact.
+  Off by default: a fresh clone (empty output/) must never wipe the table.
 .PARAMETER FailOnUpdate
   Exit with code 1 when any app has an update available or a check error.
   Off by default for interactive use; enable it in scheduled tasks / CI.
 .PARAMETER MarkInstalled
   With -App <app>, write this version into that app's InstalledVersion field,
-  then rebuild the README status table. Single source of truth for "installed".
+  then merge the README status table. Single source of truth for "installed".
 #>
-param([string]$App, [switch]$RefreshHashes, [switch]$FailOnUpdate, [string]$MarkInstalled)
+param(
+    [string]$App,
+    [switch]$RefreshHashes,
+    [switch]$PruneMissing,
+    [switch]$FailOnUpdate,
+    [string]$MarkInstalled
+)
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'common.ps1')
-
-$tools = Get-ToolPaths
-New-Item -ItemType Directory -Path $tools.LogsDir -Force | Out-Null
-$script:LogFile = Join-Path $tools.LogsDir ('check-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
 
 function Compare-Version {
     param([string]$A, [string]$B)
@@ -30,11 +35,11 @@ function Compare-Version {
     try { return ([version](Get-SemVer $A)) -gt ([version](Get-SemVer $B)) } catch { return $false }
 }
 
-# Rebuild the README status table from data, not hand edits. For each produced
-# .paf.exe we prefer its build manifest (name/version/hash provenance), falling
-# back to parsing "<AppId>_<version>.paf.exe" + hashing the file directly. Rows
-# are sorted by display name, so adding/removing/upgrading an app needs no manual
-# table surgery and the hash can never drift from the actual artifact.
+function Get-VersionSortKey {
+    param([string]$Version)
+    try { return [version](ConvertTo-PackageVersion $Version) } catch { return [version]'0.0.0.0' }
+}
+
 function Set-InstalledVersion {
     param([string]$AppName, [string]$Version, [object]$Tools)
     $cfgPath = Join-Path $Tools.AppsDir "$AppName\config.json"
@@ -42,14 +47,110 @@ function Set-InstalledVersion {
     $text = [System.IO.File]::ReadAllText($cfgPath, (New-Object System.Text.UTF8Encoding($false)))
     $pattern = '("InstalledVersion"\s*:\s*")[^"]*(")'
     if (-not [regex]::IsMatch($text, $pattern)) { throw "InstalledVersion field not found in $cfgPath" }
-    $newText = [regex]::Replace($text, $pattern, { param($m) $m.Groups[1].Value + $Version + $m.Groups[2].Value }, 1)
+    # Instance overload: Replace(input, evaluator, 1) really means "at most one".
+    # The static [regex]::Replace had no count overload; its trailing 1 bound to
+    # RegexOptions.IgnoreCase instead (worked by accident for a single field).
+    $rx = [regex]::new($pattern)
+    $newText = $rx.Replace($text, { param($m) $m.Groups[1].Value + $Version + $m.Groups[2].Value }, 1)
     if ($newText -eq $text) { Write-Log "InstalledVersion already $Version for $AppName"; return }
     Write-Utf8NoBom $cfgPath $newText
     Write-Log "InstalledVersion for $AppName set to $Version" 'OK'
 }
 
+function Get-StatusTableBounds {
+    param([string[]]$Lines)
+    $sep = -1
+    for ($i = 0; $i -lt $Lines.Count; $i++) {
+        if ($Lines[$i] -match '^\|[-:|]+\|\s*$') { $sep = $i; break }
+    }
+    if ($sep -lt 1 -or $Lines[$sep - 1] -notmatch '^\|') { throw "README status table not found" }
+    $end = $sep + 1
+    while ($end -lt $Lines.Count -and $Lines[$end] -match '^\|') { $end++ }
+    return @{ Separator = $sep; End = $end }
+}
+
+function Read-StatusRows {
+    param([string[]]$Lines, [int]$Start)
+    $rows = @()
+    for ($i = $Start; $i -lt $Lines.Count; $i++) {
+        $line = $Lines[$i]
+        if ($line -notmatch '^\|') { break }
+        if ($line -match '^\|[-:|]+\|') { continue }
+        $parts = $line.Split('|')
+        if ($parts.Count -lt 6) { continue }
+        $cells = @()
+        for ($j = 1; $j -lt ($parts.Count - 1); $j++) { $cells += $parts[$j].Trim() }
+        if ($cells.Count -lt 4) { continue }
+        $file = Split-Path ($cells[2] -replace '^`|`$', '') -Leaf
+        $sha = $cells[3] -replace '^`|`$', ''
+        if ($file -match '^(.+)_([^_]+)\.paf\.exe$') {
+            $id = $Matches[1]; $version = $Matches[2]
+        } else {
+            $id = $file -replace '\.paf\.exe$', ''; $version = '?'
+        }
+        $rows += [pscustomobject]@{
+            AppId = $id; Name = $cells[0]; Version = $cells[1]
+            File = $file; Sha = $sha; LastWriteTime = [datetime]::MinValue
+        }
+    }
+    return $rows
+}
+
+function Get-StatusRowFromPackage {
+    param([System.IO.FileInfo]$Package, [hashtable]$CfgById, [object]$Tools)
+    $hash = Get-FileHashSHA256 $Package.FullName
+    $manifestPath = "$($Package.FullName).manifest.json"
+    $name = $null; $version = $null; $id = $null
+    if (Test-Path -LiteralPath $manifestPath) {
+        try {
+            $mf = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            $name = $mf.name; $version = $mf.version; $id = $mf.appId
+            if ($mf.packageSha256 -and $mf.packageSha256 -ne $hash) {
+                Write-Log "$($Package.Name): manifest hash stale, using computed $hash" 'WARN'
+            }
+        } catch { }
+    }
+    if (-not $name -or -not $version -or -not $id) {
+        # filename: <AppId>_<version>.paf.exe (BaseName is "<AppId>_<version>.paf")
+        $stem = $Package.BaseName -replace '\.paf$', ''
+        if ($stem -match '^(.+)_([^_]+)$') {
+            if (-not $id) { $id = $Matches[1] }
+            if (-not $version) { $version = $Matches[2] }
+        } else {
+            if (-not $id) { $id = $Package.BaseName }
+            if (-not $version) { $version = '?' }
+        }
+        if (-not $name) { $name = if ($CfgById.ContainsKey($id)) { $CfgById[$id].Name } else { $id } }
+        # Backfill a manifest so every artifact has machine-readable provenance
+        # without rebuilding the installer. Marked 'backfilled' for honesty.
+        $cfg = if ($CfgById.ContainsKey($id)) { $CfgById[$id] } else { $null }
+        $backfill = [ordered]@{
+            schema = 1; backfilled = $true
+            appId = $id; name = $name; version = $version
+            buildTime = $Package.LastWriteTime.ToString('o')
+            sourceKind = 'unknown'
+            upstreamUrl = if ($cfg) { $cfg.CurrentDownloadUrl } else { $null }
+            upstreamSha256 = if ($cfg) { $cfg.ExpectedSha256 } else { $null }
+            hashOrigin = 'none'
+            verified = $null
+            packageFile = $Package.Name; packageSha256 = $hash
+            toolchainSha256 = @{}
+        }
+        Write-Utf8NoBom $manifestPath (($backfill | ConvertTo-Json -Depth 6) + "`n")
+        Write-Log "Backfilled manifest: $manifestPath"
+    }
+    return [pscustomobject]@{
+        AppId = $id; Name = $name; Version = $version
+        File = $Package.Name; Sha = $hash; LastWriteTime = $Package.LastWriteTime
+    }
+}
+
+# Merge data with README rather than rebuilding the whole table: output\ is
+# gitignored, so a fresh clone or a single-app build must not erase the other
+# recorded rows. Group local artifacts by appId and keep only the newest
+# version so stale .paf.exe files cannot produce duplicate rows.
 function Update-ReadmeStatus {
-    param([object]$Tools)
+    param([object]$Tools, [switch]$PruneMissing)
     $readme = Join-Path $Tools.Root 'README.md'
     if (-not (Test-Path -LiteralPath $readme)) { throw "README not found: $readme" }
 
@@ -60,130 +161,131 @@ function Update-ReadmeStatus {
         if (Test-Path -LiteralPath $cfgPath) {
             try {
                 $c = Get-Content -LiteralPath $cfgPath -Raw -Encoding UTF8 | ConvertFrom-Json
-                $cfgById[$c.Id] = $c
+                if ($c.Id) { $cfgById[$c.Id] = $c }
             } catch { }
         }
     }
 
-    $rows = @()
-    foreach ($p in @(Get-ChildItem -LiteralPath $Tools.OutputDir -Filter '*.paf.exe' -File)) {
-        $hash = Get-FileHashSHA256 $p.FullName
-        $manifestPath = "$($p.FullName).manifest.json"
-        $name = $null; $version = $null; $id = $null
-        if (Test-Path -LiteralPath $manifestPath) {
-            try {
-                $mf = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
-                $name = $mf.name; $version = $mf.version; $id = $mf.appId
-                if ($mf.packageSha256 -and $mf.packageSha256 -ne $hash) {
-                    Write-Log "$($p.Name): manifest hash stale, using computed $hash" 'WARN'
-                }
-            } catch { }
-        }
-        if (-not $name -or -not $version) {
-            # filename: <AppId>_<version>.paf.exe  (BaseName is "<AppId>_<version>.paf")
-            $stem = $p.BaseName -replace '\.paf$', ''
-            if ($stem -match '^(.+)_([^_]+)$') {
-                $version = $Matches[2]
-                $id = $Matches[1]
-            } else {
-                $id = $p.BaseName; $version = '?'
-            }
-            $name = if ($cfgById.ContainsKey($id)) { $cfgById[$id].Name } else { $id }
-            # Backfill a manifest so every artifact has machine-readable provenance
-            # without rebuilding the installer. Marked 'backfilled' for honesty.
-            $cfg = if ($cfgById.ContainsKey($id)) { $cfgById[$id] } else { $null }
-            $backfill = [ordered]@{
-                schema = 1; backfilled = $true
-                appId = $id; name = $name; version = $version
-                buildTime = $p.LastWriteTime.ToString('o')
-                sourceKind = 'unknown'
-                upstreamUrl = if ($cfg) { $cfg.CurrentDownloadUrl } else { $null }
-                upstreamSha256 = if ($cfg) { $cfg.ExpectedSha256 } else { $null }
-                hashOrigin = 'none'
-                packageFile = $p.Name; packageSha256 = $hash
-                toolchainSha256 = @{}
-            }
-            Write-Utf8NoBom $manifestPath (($backfill | ConvertTo-Json -Depth 6) + "`n")
-            Write-Log "Backfilled manifest: $manifestPath"
-        }
-        $rows += [pscustomobject]@{ Name = $name; Version = $version; File = $p.Name; Sha = $hash }
+    $packages = @(if (Test-Path -LiteralPath $Tools.OutputDir -PathType Container) {
+        Get-ChildItem -LiteralPath $Tools.OutputDir -Filter '*.paf.exe' -File
+    })
+    if ($packages.Count -eq 0) {
+        if ($PruneMissing) { throw "output\ has no .paf.exe; refusing to prune the README status table" }
+        Write-Log "output\ has no .paf.exe; keeping README status table unchanged" 'WARN'
+        return
     }
-    $rows = @($rows | Sort-Object Name)
+
+    $localRows = @()
+    foreach ($p in $packages) { $localRows += Get-StatusRowFromPackage -Package $p -CfgById $cfgById -Tools $Tools }
+
+    $newest = @()
+    foreach ($g in ($localRows | Group-Object AppId)) {
+        $winner = @($g.Group | Sort-Object -Property @(
+            @{ Expression = { Get-VersionSortKey $_.Version }; Descending = $true },
+            @{ Expression = { $_.LastWriteTime }; Descending = $true }
+        ) | Select-Object -First 1)[0]
+        if ($winner.Version -ne $g.Group[0].Version -or $winner.File -ne $g.Group[0].File) {
+            Write-Log "Multiple artifacts for $($g.Name); keeping $($winner.File) ($($winner.Version))" 'WARN'
+        }
+        $newest += $winner
+    }
+    $localById = @{}
+    foreach ($r in $newest) { $localById[$r.AppId] = $r }
+
+    $text = [System.IO.File]::ReadAllText($readme, (New-Object System.Text.UTF8Encoding($false)))
+    $nl = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $trailingNewline = $text.EndsWith("`n")
+    $textLines = @($text -split '\r?\n')
+    $bounds = Get-StatusTableBounds -Lines $textLines
+    $existingRows = @(Read-StatusRows -Lines $textLines -Start ($bounds.Separator + 1))
+
+    $merged = @{}
+    foreach ($r in $existingRows) { $merged[$r.AppId] = $r }
+    if ($PruneMissing) {
+        $merged = @{}
+    }
+    foreach ($kv in $localById.GetEnumerator()) { $merged[$kv.Key] = $kv.Value }
 
     $dataLines = @()
-    foreach ($r in $rows) {
+    foreach ($r in @($merged.Values | Sort-Object Name)) {
         $dataLines += "| $($r.Name) | $($r.Version) | ``output\$($r.File)`` | ``$($r.Sha)`` |"
     }
 
-    $text = [System.IO.File]::ReadAllText($readme, (New-Object System.Text.UTF8Encoding($false)))
-    # Anchor on the ASCII-only separator row (PS 5.1 misreads non-ASCII
-    # literals in UTF-8-no-BOM scripts, so avoid Chinese in the pattern).
-    $textLines = $text -split "`n"
-    $sep = -1
-    for ($i = 0; $i -lt $textLines.Count; $i++) {
-        if ($textLines[$i] -match '^\|[-:|]+\|\s*$') { $sep = $i; break }
-    }
-    if ($sep -lt 1 -or $textLines[$sep - 1] -notmatch '^\|') { throw "README status table not found" }
-    $end = $sep + 1
-    while ($end -lt $textLines.Count -and $textLines[$end] -match '^\|') { $end++ }
     $newLines = @()
-    $newLines += $textLines[0..$sep]                 # heading + blank + header + separator
+    $newLines += $textLines[0..$bounds.Separator]
     $newLines += $dataLines
-    $newLines += $textLines[$end..($textLines.Count - 1)]
-    $newText = $newLines -join "`n"
+    if ($bounds.End -lt $textLines.Count) { $newLines += $textLines[$bounds.End..($textLines.Count - 1)] }
+    $newText = $newLines -join $nl
+    # -split keeps a trailing empty element for a file ending in one newline;
+    # only add a newline when that element is absent.
+    if ($trailingNewline -and $newLines.Count -gt 0 -and $newLines[-1] -ne '') { $newText += $nl }
     if ($newText -ne $text) {
         Write-Utf8NoBom $readme $newText
-        Write-Log "README status table rebuilt: $($rows.Count) app(s), sorted by name" 'OK'
+        Write-Log "README status table merged: $($dataLines.Count) row(s), $($newest.Count) local artifact(s)" 'OK'
     } else {
-        Write-Log "README status table already current ($($rows.Count) app(s))"
+        Write-Log "README status table already current ($($dataLines.Count) row(s), $($newest.Count) local artifact(s))"
     }
 }
 
-if ($MarkInstalled) {
-    if (-not $App) { throw "-MarkInstalled requires -App <name>" }
-    Set-InstalledVersion -AppName $App -Version $MarkInstalled -Tools $tools
-    Update-ReadmeStatus -Tools $tools
-    return
-}
+function Invoke-CheckMain {
+    $tools = Get-ToolPaths
+    New-Item -ItemType Directory -Path $tools.LogsDir -Force | Out-Null
+    $script:LogFile = Join-Path $tools.LogsDir ('check-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
 
-if ($RefreshHashes) {
-    Update-ReadmeStatus -Tools $tools
-    return
-}
+    if ($MarkInstalled) {
+        if (-not $App) { throw "-MarkInstalled requires -App <name>" }
+        Set-InstalledVersion -AppName $App -Version $MarkInstalled -Tools $tools
+        Update-ReadmeStatus -Tools $tools -PruneMissing:$PruneMissing
+        return
+    }
 
-$appDirs = Get-AppDirs -Name $App
+    if ($RefreshHashes) {
+        Update-ReadmeStatus -Tools $tools -PruneMissing:$PruneMissing
+        return
+    }
 
-$rows = @()
-foreach ($appDir in $appDirs) {
-    $c = Read-AppConfig -AppDir $appDir.FullName
-    try {
-        $latest = Resolve-VersionSource -Config $c -VersionOnly
-        $cur = $c.InstalledVersion
-        $need = Compare-Version $latest.Version $cur
-        $rows += [pscustomobject]@{
-            App = $c.Id
-            Installed = $cur
-            Latest = $latest.Version
-            Update = if ($need) { 'YES' } else { 'no' }
-            Released = $latest.ReleaseDate
+    $appDirs = Get-AppDirs -Name $App
+    $rows = @()
+    foreach ($appDir in $appDirs) {
+        $id = $appDir.Name
+        $installed = $null
+        # Config validation can throw (Assert-AppConfig). Keep it in the try so
+        # one bad app config does not abort the whole check run.
+        try {
+            $c = Read-AppConfig -AppDir $appDir.FullName
+            $id = $c.Id
+            $installed = $c.InstalledVersion
+            $latest = Resolve-VersionSource -Config $c -VersionOnly
+            $need = Compare-Version $latest.Version $installed
+            $rows += [pscustomobject]@{
+                App = $id
+                Installed = $installed
+                Latest = $latest.Version
+                Update = if ($need) { 'YES' } else { 'no' }
+                Released = $latest.ReleaseDate
+            }
+            Write-Log "$id`: installed=$installed latest=$($latest.Version) update=$need"
+        } catch {
+            Write-Log "$id`: ERROR - $_" 'ERROR'
+            $rows += [pscustomobject]@{ App = $id; Installed = $installed; Latest = 'ERR'; Update = '?'; Released = $_ }
         }
-        Write-Log "$($c.Id): installed=$cur latest=$($latest.Version) update=$need"
-    } catch {
-        Write-Log "$($c.Id): ERROR - $_" 'ERROR'
-        $rows += [pscustomobject]@{ App = $c.Id; Installed = $c.InstalledVersion; Latest = 'ERR'; Update = '?'; Released = $_ }
     }
+
+    Write-Host ""
+    $rows | Format-Table -AutoSize | Out-Host
+    $rows | ConvertTo-Json | Out-File (Join-Path $tools.LogsDir 'check-latest.json') -Encoding UTF8
+    Write-Log "Report written to logs\check-latest.json"
+
+    if ($FailOnUpdate) {
+        $attention = @($rows | Where-Object { $_.Update -eq 'YES' -or $_.Update -eq '?' })
+        if ($attention.Count -gt 0) {
+            Write-Log "$($attention.Count) app(s) need attention: $(($attention.App) -join ', ')" 'ERROR'
+            exit 1
+        }
+    }
+    exit 0
 }
 
-Write-Host ""
-$rows | Format-Table -AutoSize | Out-Host
-$rows | ConvertTo-Json | Out-File (Join-Path $tools.LogsDir 'check-latest.json') -Encoding UTF8
-Write-Log "Report written to logs\check-latest.json"
-
-if ($FailOnUpdate) {
-    $attention = @($rows | Where-Object { $_.Update -eq 'YES' -or $_.Update -eq '?' })
-    if ($attention.Count -gt 0) {
-        Write-Log "$($attention.Count) app(s) need attention: $(($attention.App) -join ', ')" 'ERROR'
-        exit 1
-    }
-}
-exit 0
+# Dot-sourcing (tests) only loads the functions; direct invocation runs main.
+# $script:SkipMain is an extra safety valve for test harnesses.
+if ($MyInvocation.InvocationName -ne '.' -and -not $script:SkipMain) { Invoke-CheckMain }

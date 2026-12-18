@@ -13,32 +13,9 @@ $tools = Get-ToolPaths
 $cache = Join-Path $tools.Root 'src\tool-packages'
 New-Item -ItemType Directory -Path $cache -Force | Out-Null
 
-$specs = @(
-    @{
-        Name = 'Launcher'
-        Url  = 'https://downloads.sourceforge.net/portableapps/PortableApps.comLauncher_2.2.9.paf.exe'
-        Sha  = '7bc93e47b885d5e953fa2082a2e65169ae98128026ac4d747f774a23bd01345b'
-        File = 'PortableApps.comLauncher_2.2.9.paf.exe'
-        Dest = $tools.LauncherTool
-        Key  = 'Other\Source\PortableApps.comLauncher.nsi'
-    },
-    @{
-        Name = 'Installer'
-        Url  = 'https://downloads.sourceforge.net/portableapps/PortableApps.comInstaller_3.9.26.paf.exe'
-        Sha  = '819cf1edd6203255804125849ef2444e431624c42d9d44daff2cb135ba3f26aa'
-        File = 'PortableApps.comInstaller_3.9.26.paf.exe'
-        Dest = $tools.InstallerTool
-        Key  = 'App\installer\PortableApps.comInstaller.nsi'
-    },
-    @{
-        Name = 'Template'
-        Url  = 'https://downloads.sourceforge.net/portableapps/PortableApps.com_Application_Template_3.9.2.zip'
-        Sha  = '8aaf17a33b3cc8e9bf759578e8664f15fbd0b08d4643abf003f7efa7021369f6'
-        File = 'PortableApps.com_Application_Template_3.9.2.zip'
-        Dest = (Join-Path $tools.Root 'src\tools\template')
-        Key  = 'AppNamePortable\App\AppInfo\appinfo.ini'
-    }
-)
+# Shared with build.ps1 so manifest fingerprints reference the exact pinned
+# package hashes bootstrap actually verifies.
+$specs = Get-BootstrapToolSpecs
 
 $seven = Ensure-SevenZip
 

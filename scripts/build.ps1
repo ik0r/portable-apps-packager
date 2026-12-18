@@ -37,6 +37,10 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'common.ps1')
 
+if ($App -eq 'all' -and $InstalledSource) {
+    throw "-InstalledSource cannot be combined with -App all: one local path cannot be used for every app"
+}
+
 $tools = Get-ToolPaths
 New-Item -ItemType Directory -Path $tools.LogsDir -Force | Out-Null
 $script:LogFile = Join-Path $tools.LogsDir ('build-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
@@ -312,13 +316,24 @@ function Initialize-BuildContext {
         $ctx.Url = $Config.CurrentDownloadUrl
         $ctx.Fallback = $null
         $ctx.ExpectedSha256 = $Config.ExpectedSha256
-        # Prefer the last build's manifest: it binds the exact version to the
-        # exact upstream URL/hash, avoiding a stale CurrentDownloadUrl pairing.
+        $ctx.ExpectedShaSource = if ($Config.ExpectedSha256) { 'config' } else { 'none' }
+        # Manifest is a FALLBACK for Url/Hash, never an override of an explicit
+        # config pin. Otherwise updating a stale pin would be silently undone.
         $manifestPath = Join-Path $Tools.OutputDir "$($Config.Id)_$($ctx.Version).paf.exe.manifest.json"
         if (Test-Path -LiteralPath $manifestPath) {
             $mf = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
             if ($mf.upstreamUrl) { $ctx.Url = $mf.upstreamUrl }
-            if ($mf.upstreamSha256) { $ctx.ExpectedSha256 = $mf.upstreamSha256 }
+            if ($mf.upstreamSha256) {
+                if ($Config.ExpectedSha256) {
+                    if ($mf.upstreamSha256 -ne $Config.ExpectedSha256) {
+                        Write-Log "Config ExpectedSha256 wins over manifest hash ($manifestPath)" 'WARN'
+                    }
+                } else {
+                    $ctx.ExpectedSha256 = $mf.upstreamSha256
+                    $validOrigins = @('config', 'github-digest', 'sidecar', 'none')
+                    $ctx.ExpectedShaSource = if ($mf.hashOrigin -and $validOrigins -contains $mf.hashOrigin) { $mf.hashOrigin } else { 'sidecar' }
+                }
+            }
             Write-Log "Using upstream info from build manifest: $manifestPath"
         }
         Write-Log "Using configured version $($ctx.Version) (no update check)"
@@ -327,9 +342,11 @@ function Initialize-BuildContext {
         $ctx.Version = $info.Version
         $ctx.Url = $info.Url
         $ctx.Fallback = $info.Fallback
-        # Explicit config pin wins over the GitHub asset digest.
+        # Explicit config pin wins over the GitHub asset digest. Keep the origin
+        # separate so the manifest can say which anchor was actually used.
         $ctx.ExpectedSha256 = if ($Config.ExpectedSha256) { $Config.ExpectedSha256 } else { $info.ExpectedSha256 }
-        Write-Log "Latest version: $($ctx.Version)  URL: $($ctx.Url)"
+        $ctx.ExpectedShaSource = if ($Config.ExpectedSha256) { 'config' } else { $info.ExpectedShaSource }
+        Write-Log "Latest version: $($ctx.Version)  URL: $($ctx.Url)  hash source: $($ctx.ExpectedShaSource)"
         Write-Log "Installed version: $($Config.InstalledVersion)"
     }
     Invoke-AppHook -AppDir $AppDir.FullName -HookName 'pre-build' -Context $ctx
@@ -337,8 +354,21 @@ function Initialize-BuildContext {
     $filename = "$($Config.Id)_$($ctx.Version).paf.exe"
     $outPath = Join-Path $Tools.OutputDir $filename
     if ((Test-Path $outPath) -and -not $Force) {
-        Write-Log "Output already exists, skipping (use -Force to rebuild): $outPath" 'WARN'
-        $ctx.Skip = $true; return $ctx
+        # A failed post-build self-check must not turn the next run into SKIP.
+        $mfPath = "$outPath.manifest.json"
+        $failedVerify = $false
+        if (Test-Path -LiteralPath $mfPath) {
+            try {
+                $mf = Get-Content -LiteralPath $mfPath -Raw -Encoding UTF8 | ConvertFrom-Json
+                if ($mf.verified -eq $false) { $failedVerify = $true }
+            } catch { }
+        }
+        if ($failedVerify) {
+            Write-Log "Existing package failed a previous self-check; rebuilding: $outPath" 'WARN'
+        } else {
+            Write-Log "Output already exists, skipping (use -Force to rebuild): $outPath" 'WARN'
+            $ctx.Skip = $true; return $ctx
+        }
     }
     if ($DryRun) {
         Write-Log "[DryRun] Would build $filename from $($ctx.Url)"
@@ -356,7 +386,9 @@ function New-PafStaging {
     $pafDir = Join-Path $stageRoot $id
     $Context.StageRoot = $stageRoot
     $Context.PafDir = $pafDir
-    foreach ($sub in @('', 'App\AppInfo\Launcher', 'Data', 'Other')) {
+    # No Data\ stub: the standard installer never packs it and the launcher
+    # creates it at first run from [DirectoriesMove] / App\DefaultData.
+    foreach ($sub in @('', 'App\AppInfo\Launcher', 'Other')) {
         New-Item -ItemType Directory -Path (Join-Path $pafDir $sub) -Force | Out-Null
     }
 }
@@ -372,6 +404,14 @@ function Get-AppSourceRoot {
         }
         $appRoot = Get-ArchiveRoot -ExtractDir $InstalledSource -Config $Config -MainExe $Config.MainExe
         Write-Log "Using local copy: $appRoot"
+        # Explicit local input is not an upstream artifact: never reuse config's
+        # CurrentDownloadUrl/ExpectedSha256 as if they described these bytes.
+        $Context.SourceKind = 'installed-source'
+        $Context.SourceSha256 = Get-DirectoryTreeSha256 -Path $appRoot
+        $Context.HashOrigin = 'installed-source-tree'
+        $Context.ExpectedShaSource = 'none'
+        $Context.UpstreamUrl = $null
+        $Context.UpstreamSha256 = $null
         return $appRoot
     }
     if ($Config.LocalSourceArchive) {
@@ -386,8 +426,11 @@ function Get-AppSourceRoot {
         $ctxHash = Get-FileHashSHA256 $archive
         Write-Log ("SHA256 = " + $ctxHash)
         $Context.UpstreamSha256 = $ctxHash
+        $Context.SourceSha256 = $ctxHash
         $Context.UpstreamUrl = $Config.CurrentDownloadUrl   # provenance only; build is offline
         $Context.SourceKind = 'git-tracked-archive'
+        $Context.HashOrigin = 'git-tracked-archive'
+        $Context.ExpectedShaSource = 'git-tracked-archive'
         $extractDir = Join-Path $Context.StageRoot '_local_extract'
         Expand-Archive7z -Archive $archive -Destination $extractDir
         return (Get-ArchiveRoot -ExtractDir $extractDir -Config $Config -MainExe $Config.MainExe)
@@ -399,7 +442,13 @@ function Get-AppSourceRoot {
         }
         Write-Log "Using git-tracked source files: $appRoot"
         $Context.SourceKind = 'git-tracked-dir'
-        $Context.UpstreamUrl = $Config.CurrentDownloadUrl
+        $Context.SourceSha256 = Get-DirectoryTreeSha256 -Path $appRoot
+        $Context.HashOrigin = 'git-tracked-dir-tree'
+        $Context.ExpectedShaSource = 'git-tracked-dir-tree'
+        # configDownloadUrl in the manifest keeps the provenance hint; do not
+        # present it as a verified upstream artifact for a local directory.
+        $Context.UpstreamUrl = $null
+        $Context.UpstreamSha256 = $null
         return $appRoot
     }
     $archiveName = Split-Path $Context.Url -Leaf
@@ -409,6 +458,7 @@ function Get-AppSourceRoot {
     $dl = Join-Path $Context.Tools.DownloadsDir $archiveName
     $dlArgs = @{ Url = $Context.Url; Destination = $dl; Sidecar = $true }
     if ($Context.ExpectedSha256) { $dlArgs['Sha256'] = $Context.ExpectedSha256 }
+    $usedUrl = $Context.Url
     try {
         Invoke-Download @dlArgs | Out-Null
     } catch {
@@ -416,11 +466,19 @@ function Get-AppSourceRoot {
             Write-Log "Primary download failed, trying fallback: $($Context.Fallback)" 'WARN'
             $fallbackArgs = $dlArgs.Clone(); $fallbackArgs['Url'] = $Context.Fallback
             Invoke-Download @fallbackArgs | Out-Null
+            $usedUrl = $Context.Fallback
         } else { throw }
     }
     $upstreamHash = Get-FileHashSHA256 $dl
     $Context.UpstreamSha256 = $upstreamHash
-    $Context.UpstreamUrl = $Context.Url
+    $Context.SourceSha256 = $upstreamHash
+    $Context.UpstreamUrl = $usedUrl
+    if (-not $Context.ExpectedShaSource -or $Context.ExpectedShaSource -eq 'none') {
+        # Invoke-Download always records a sidecar for app main packages, so a
+        # download with no config pin / API digest is first-seen TOFU.
+        $Context.ExpectedShaSource = 'sidecar'
+    }
+    $Context.HashOrigin = $Context.ExpectedShaSource
     Write-Log "Verifying SHA256: $dl"
     Write-Log ("SHA256 = " + $upstreamHash)
     if ($Config.SingleFileExe) {
@@ -552,27 +610,81 @@ function Write-BuildManifest {
     foreach ($p in @($script, $common, $Context.Tools.SevenZip)) {
         if (Test-Path -LiteralPath $p) { $toolHashes[(Split-Path $p -Leaf)] = Get-FileHashSHA256 $p }
     }
+    # Pin the official launcher/installer/template package hashes used by
+    # bootstrap.ps1 as well, so a toolchain swap is visible in the manifest.
+    foreach ($spec in (Get-BootstrapToolSpecs)) {
+        $toolHashes["$($spec.Name)PackageSha256"] = $spec.Sha
+        $keyPath = Join-Path $spec.Dest $spec.Key
+        if (Test-Path -LiteralPath $keyPath) {
+            $toolHashes["$($spec.Name)KeySha256"] = Get-FileHashSHA256 $keyPath
+        }
+    }
+    # Fingerprint the build inputs too: changing resources\config.ini or a
+    # hook must be distinguishable from changing the upstream binary.
+    $buildInputs = [ordered]@{
+        configSha256    = Get-FileHashSHA256 (Join-Path $Context.AppDir 'config.json')
+        resourcesSha256 = Get-DirectoryTreeSha256 -Path (Join-Path $Context.AppDir 'resources')
+        hooksSha256     = Get-DirectoryTreeSha256 -Path (Join-Path $Context.AppDir 'hooks')
+        iconsSha256     = Get-DirectoryTreeSha256 -Path (Join-Path $Context.AppDir 'icons')
+    }
+    $sourceKind = if ($Context.SourceKind) { $Context.SourceKind } else { 'downloaded' }
+    $hashOrigin = if ($Context.HashOrigin) { $Context.HashOrigin }
+                  elseif ($sourceKind -eq 'downloaded') { $Context.ExpectedShaSource }
+                  else { 'none' }
     $manifest = [ordered]@{
-        schema           = 1
-        appId            = $Config.Id
-        name             = $Config.Name
-        version          = $Context.Version
-        buildTime        = (Get-Date).ToString('o')
-        sourceKind       = if ($Context.SourceKind) { $Context.SourceKind } else { 'downloaded' }
-        upstreamUrl      = if ($Context.UpstreamUrl) { $Context.UpstreamUrl } else { $Context.Url }
-        upstreamSha256   = if ($Context.UpstreamSha256) { $Context.UpstreamSha256 } else { $Config.ExpectedSha256 }
-        hashOrigin       = if ($Config.ExpectedSha256 -and $Config.ExpectedSha256 -eq $Context.UpstreamSha256) { 'config-pin' }
-                           elseif ($Context.SourceKind) { 'git-tracked' }
-                           else { 'asset-digest-or-sidecar' }
-        configDownloadUrl = $Config.CurrentDownloadUrl
-        packageFile      = Split-Path $PackagePath -Leaf
-        packageSha256    = Get-FileHashSHA256 $PackagePath
-        toolchainSha256  = $toolHashes
+        schema            = 1
+        appId             = $Config.Id
+        name              = $Config.Name
+        version           = $Context.Version
+        buildTime         = (Get-Date).ToString('o')
+        sourceKind        = $sourceKind
+        upstreamUrl       = $Context.UpstreamUrl   # null for explicit local sources
+        upstreamSha256    = $Context.UpstreamSha256
+        sourceSha256      = $Context.SourceSha256
+        hashOrigin        = $hashOrigin
+        configDownloadUrl = $Config.CurrentDownloadUrl   # provenance hint only
+        packageFile       = Split-Path $PackagePath -Leaf
+        packageSha256     = Get-FileHashSHA256 $PackagePath
+        verified          = $null                   # patched by -Verify after build
+        toolchainSha256   = $toolHashes
+        buildInputsSha256 = $buildInputs
     }
     $manifestPath = "$PackagePath.manifest.json"
-    Write-Utf8NoBom $manifestPath (($manifest | ConvertTo-Json -Depth 6) + "`n")
+    Write-Utf8NoBom $manifestPath (($manifest | ConvertTo-Json -Depth 8) + "`n")
     Write-Log "Build manifest written: $manifestPath"
     return $manifestPath
+}
+
+# Patch the verification state after a standalone build or a failed self-check.
+function Set-BuildManifestVerified {
+    param([string]$PackagePath, [bool]$Verified)
+    $manifestPath = "$PackagePath.manifest.json"
+    if (-not (Test-Path -LiteralPath $manifestPath)) { return }
+    try {
+        $mf = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        $mf = $mf | Add-Member -NotePropertyName 'verified' -NotePropertyValue $Verified -Force -PassThru
+        $mf = $mf | Add-Member -NotePropertyName 'verifiedAt' -NotePropertyValue ((Get-Date).ToString('o')) -Force -PassThru
+        Write-Utf8NoBom $manifestPath (($mf | ConvertTo-Json -Depth 8) + "`n")
+    } catch {
+        Write-Log "Could not update verification state in $manifestPath : $_" 'WARN'
+    }
+}
+
+# Quarantine a package that failed -Verify so a plain rerun cannot SKIP it and
+# so the failed bytes remain available for inspection.
+function Move-FailedPackage {
+    param([string]$PackagePath)
+    $failedRoot = Join-Path $tools.OutputDir '_failed'
+    New-Item -ItemType Directory -Path $failedRoot -Force | Out-Null
+    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+    $leaf = Split-Path $PackagePath -Leaf
+    $dest = Join-Path $failedRoot "$leaf.$stamp"
+    Move-Item -LiteralPath $PackagePath -Destination $dest -Force
+    $manifestPath = "$PackagePath.manifest.json"
+    if (Test-Path -LiteralPath $manifestPath) {
+        Move-Item -LiteralPath $manifestPath -Destination "$dest.manifest.json" -Force
+    }
+    Write-Log "Quarantined failed package: $dest" 'WARN'
 }
 
 # Compile launcher + installer and run the post-package hook.
@@ -610,8 +722,15 @@ foreach ($appDir in $appDirs) {
 
         if ($Verify) {
             Write-Log "Self-checking produced installer..."
-            & (Join-Path $PSScriptRoot 'verify.ps1') -Package $ctx.PafFile -Quiet
-            if ($LASTEXITCODE -ne 0) { throw "Post-build verification failed for $($ctx.Config.Id)" }
+            try {
+                & (Join-Path $PSScriptRoot 'verify.ps1') -Package $ctx.PafFile -Quiet
+                if ($LASTEXITCODE -ne 0) { throw "Post-build verification failed for $($ctx.Config.Id)" }
+                Set-BuildManifestVerified -PackagePath $ctx.PafFile -Verified $true
+            } catch {
+                Set-BuildManifestVerified -PackagePath $ctx.PafFile -Verified $false
+                try { Move-FailedPackage -PackagePath $ctx.PafFile } catch { Write-Log "Could not quarantine failed package: $_" 'WARN' }
+                throw
+            }
         }
         if ($CleanStage -and $ctx.StageRoot -and (Test-Path -LiteralPath $ctx.StageRoot)) {
             Remove-Item -LiteralPath $ctx.StageRoot -Recurse -Force

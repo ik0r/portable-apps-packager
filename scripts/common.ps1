@@ -125,7 +125,7 @@ function Resolve-VersionSource {
     if ($vs.Type -eq 'GitHub') {
         $release = Get-GitHubLatestRelease -Owner $vs.Owner -Repo $vs.Repo -TagPrefix $vs.TagPrefix
         $version = Get-SemVer $release.tag_name
-        $result = @{ Version = $version; ReleaseDate = $release.published_at; Url = $null; AssetName = $null; Fallback = $null; ExpectedSha256 = $null }
+        $result = @{ Version = $version; ReleaseDate = $release.published_at; Url = $null; AssetName = $null; Fallback = $null; ExpectedSha256 = $null; ExpectedShaSource = 'none' }
         if ($VersionOnly) { return $result }
         $asset = $release.assets | Where-Object { $_.name -like ($vs.AssetPattern -replace '\{version\}', $version) } | Select-Object -First 1
         if (-not $asset) { throw "Asset not found in $($vs.Owner)/$($vs.Repo) release $($release.tag_name) matching $($vs.AssetPattern)" }
@@ -137,6 +137,7 @@ function Resolve-VersionSource {
         # first-seen sidecar hash (see Invoke-Download).
         if ($asset.digest -and $asset.digest -match '^sha256:([0-9a-fA-F]{64})$') {
             $result.ExpectedSha256 = $Matches[1].ToLowerInvariant()
+            $result.ExpectedShaSource = 'github-digest'
         }
         return $result
     }
@@ -151,7 +152,7 @@ function Resolve-VersionSource {
             $d = [regex]::Match($text, "releaseDate:\s*'([^']+)'")
             if ($d.Success) { $releaseDate = $d.Groups[1].Value }
         }
-        $result = @{ Version = $version; ReleaseDate = $releaseDate; Url = $null; AssetName = $null; Fallback = $null; ExpectedSha256 = $null }
+        $result = @{ Version = $version; ReleaseDate = $releaseDate; Url = $null; AssetName = $null; Fallback = $null; ExpectedSha256 = $null; ExpectedShaSource = 'none' }
         if ($VersionOnly) { return $result }
         if ($vs.Type -eq 'UrlYaml') {
             $dl = $vs.DownloadUrlTemplate -replace '\{version\}', $version
@@ -178,7 +179,11 @@ function Resolve-VersionSource {
         # Upstream is frozen: the version is authoritative in config and the
         # binary lives in the repo (LocalSourceDir), so no network lookup.
         if (-not $Config.InstalledVersion) { throw "Manual VersionSource needs InstalledVersion" }
-        return @{ Version = $Config.InstalledVersion; ReleaseDate = ''; Url = $Config.CurrentDownloadUrl; AssetName = $null; Fallback = $null; ExpectedSha256 = $Config.ExpectedSha256 }
+        return @{
+            Version = $Config.InstalledVersion; ReleaseDate = ''; Url = $Config.CurrentDownloadUrl
+            AssetName = $null; Fallback = $null; ExpectedSha256 = $Config.ExpectedSha256
+            ExpectedShaSource = if ($Config.ExpectedSha256) { 'config' } else { 'none' }
+        }
     }
     throw "Unknown VersionSource.Type: $($vs.Type)"
 }
@@ -240,6 +245,68 @@ function ConvertTo-PackageVersion {
 function Get-FileHashSHA256 {
     param([string]$Path)
     return (Get-FileHash -Path $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+
+# Hash an in-memory UTF-8 string without writing a temp file. Used by the
+# directory-tree fingerprint below and by text-based manifest updates.
+function Get-TextSha256 {
+    param([string]$Text)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes($Text)
+        return ([System.BitConverter]::ToString($sha.ComputeHash($bytes)) -replace '-', '').ToLowerInvariant()
+    } finally {
+        $sha.Dispose()
+    }
+}
+
+# Stable fingerprint for a git-tracked directory: relative paths (forward
+# slashes) and per-file SHA256, ordinal-sorted, joined with LF. Properties like
+# timestamps are ignored, so the same tree always yields the same hash.
+function Get-DirectoryTreeSha256 {
+    param([string]$Path)
+    if (-not (Test-Path -LiteralPath $Path -PathType Container)) { return $null }
+    $root = (Resolve-Path -LiteralPath $Path).Path
+    $entries = [System.Collections.Generic.List[string]]::new()
+    Get-ChildItem -LiteralPath $root -Recurse -File -Force | ForEach-Object {
+        $rel = $_.FullName.Substring($root.Length).TrimStart('\', '/').Replace('\', '/')
+        $entries.Add("$rel`t$(Get-FileHashSHA256 $_.FullName)")
+    }
+    $arr = $entries.ToArray()
+    [Array]::Sort($arr, [System.StringComparer]::Ordinal)
+    return Get-TextSha256 -Text ($arr -join "`n")
+}
+
+# Bootstrap tool package specs live here so bootstrap.ps1 and build manifests
+# share one authoritative list (URL + pinned SHA256). No need to parse scripts.
+function Get-BootstrapToolSpecs {
+    $tools = Get-ToolPaths
+    return @(
+        @{
+            Name = 'Launcher'
+            Url  = 'https://downloads.sourceforge.net/portableapps/PortableApps.comLauncher_2.2.9.paf.exe'
+            Sha  = '7bc93e47b885d5e953fa2082a2e65169ae98128026ac4d747f774a23bd01345b'
+            File = 'PortableApps.comLauncher_2.2.9.paf.exe'
+            Dest = $tools.LauncherTool
+            Key  = 'Other\Source\PortableApps.comLauncher.nsi'
+        },
+        @{
+            Name = 'Installer'
+            Url  = 'https://downloads.sourceforge.net/portableapps/PortableApps.comInstaller_3.9.26.paf.exe'
+            Sha  = '819cf1edd6203255804125849ef2444e431624c42d9d44daff2cb135ba3f26aa'
+            File = 'PortableApps.comInstaller_3.9.26.paf.exe'
+            Dest = $tools.InstallerTool
+            Key  = 'App\installer\PortableApps.comInstaller.nsi'
+        },
+        @{
+            Name = 'Template'
+            Url  = 'https://downloads.sourceforge.net/portableapps/PortableApps.com_Application_Template_3.9.2.zip'
+            Sha  = '8aaf17a33b3cc8e9bf759578e8664f15fbd0b08d4643abf003f7efa7021369f6'
+            File = 'PortableApps.com_Application_Template_3.9.2.zip'
+            Dest = (Join-Path $tools.Root 'src\tools\template')
+            Key  = 'AppNamePortable\App\AppInfo\appinfo.ini'
+        }
+    )
 }
 
 function Get-ToolPaths {
@@ -350,7 +417,8 @@ function Invoke-Download {
         if ($LASTEXITCODE -ne 0) { throw "curl failed with exit $LASTEXITCODE" }
         $actual = Get-FileHashSHA256 $tmp
         if ($effective -and $actual -ne $effective) {
-            throw "SHA256 mismatch: got $actual expected $effective ($Url)"
+            $anchor = if ($Sha256) { 'pinned SHA256 (config / BundledFiles / tool bootstrap)' } else { 'recorded SHA256 sidecar' }
+            throw "SHA256 mismatch: got $actual expected $effective ($Url). Anchor: $anchor. If upstream replaced the file intentionally, remove both the cache ('$Destination') and its sidecar ('$sidecarPath'), then rebuild to record a new baseline. If a config pin is stale, update ExpectedSha256 in config.json first."
         }
         Move-Item $tmp $Destination -Force
         if ($Sidecar) {

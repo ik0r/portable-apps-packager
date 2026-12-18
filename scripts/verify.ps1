@@ -71,6 +71,15 @@ $appdir = $cfg.AppDirName
 Write-Log "Verifying: $Package"
 Assert-Check "package non-empty" ((Get-Item $Package).Length -gt 10000)
 
+# Manifest provenance must describe these exact bytes, not a previous build.
+if ($mf) {
+    $actualHash = Get-FileHashSHA256 $Package
+    Assert-Check "manifest present" $true
+    Assert-Check "manifest packageSha256 matches package" ($mf.packageSha256 -eq $actualHash) " ($($mf.packageSha256) vs $actualHash)"
+} else {
+    Assert-Check "manifest present" $false " ($manifestPath)"
+}
+
 # List all paths inside the installer.
 $listing = & (Get-ToolPaths).SevenZip l -slt $Package 2>&1
 $paths = @($listing | Where-Object { $_ -match '^Path = ' } | ForEach-Object { ($_ -replace '^Path = ', '') })
@@ -86,12 +95,14 @@ $mainRel = "App\$appdir\$($cfg.MainExe)"
 Assert-Check "main executable present in App" (Has-Path $mainRel) " ($mainRel)"
 
 # Extract just the three ini files to a temp dir for content checks.
-$tmp = Join-Path $tools.StagingDir "_verify_${id}_$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+# Keep the <AppId>_<timestamp> suffix so clean.ps1 can reclaim it if we crash.
+$tmp = Join-Path $tools.StagingDir "${id}_verify_$(Get-Date -Format 'yyyyMMdd-HHmmss')"
 New-Item -ItemType Directory -Path $tmp -Force | Out-Null
 try {
     & (Get-ToolPaths).SevenZip x -y "-o$tmp" $Package 'App\AppInfo\*' | Out-Null
     $appIni = Join-Path $tmp 'App\AppInfo\appinfo.ini'
     $launchIni = Join-Path $tmp "App\AppInfo\Launcher\$id.ini"
+    $installIni = Join-Path $tmp 'App\AppInfo\installer.ini'
 
     if (Test-Path $appIni) {
         $format = Read-IniSection -Path $appIni -Section 'Format'
@@ -125,6 +136,38 @@ try {
         Assert-Check "no reserved Data keys" ($badKeys.Count -eq 0) " ($($badKeys -join ','))"
     } else {
         Assert-Check "launcher ini extractable" $false
+    }
+
+    if (Test-Path $installIni) {
+        $preserveDirs = Read-IniSection -Path $installIni -Section 'DirectoriesToPreserve'
+        $preserveFiles = Read-IniSection -Path $installIni -Section 'FilesToPreserve'
+        $expectedDirs = @()
+        foreach ($d in $cfg.DataDirectories) {
+            $t = if ($d -is [string]) { $d } else { $d.Target }
+            if ($t) { $expectedDirs += "App\$appdir\$t" }
+        }
+        $expectedFiles = @()
+        foreach ($f in $cfg.DataFiles) { if ($f) { $expectedFiles += "App\$appdir\$f" } }
+        $dirKeys = @($preserveDirs.Keys | Where-Object { $_ -match '^PreserveDirectory\d+$' })
+        $fileKeys = @($preserveFiles.Keys | Where-Object { $_ -match '^PreserveFile\d+$' })
+        Assert-Check "installer directory-preserve count" ($dirKeys.Count -eq $expectedDirs.Count) " ($($dirKeys.Count) vs $($expectedDirs.Count))"
+        Assert-Check "installer file-preserve count" ($fileKeys.Count -eq $expectedFiles.Count) " ($($fileKeys.Count) vs $($expectedFiles.Count))"
+        foreach ($expected in $expectedDirs) {
+            Assert-Check "installer preserves directory $expected" ($preserveDirs.Values -contains $expected)
+        }
+        foreach ($expected in $expectedFiles) {
+            Assert-Check "installer preserves file $expected" ($preserveFiles.Values -contains $expected)
+        }
+    } else {
+        Assert-Check "installer.ini extractable" $false
+    }
+
+    # Seed files must really be inside the packaged App\DefaultData tree.
+    foreach ($sd in $cfg.SeedDataFiles) {
+        $to = if ($sd -is [string]) { $sd } else { $sd.To }
+        if (-not $to) { continue }
+        $seedRel = ("App\DefaultData\$to") -replace '/', '\'
+        Assert-Check "seed data packaged: $to" (Has-Path $seedRel) " ($seedRel)"
     }
 
     # Data dirs declared as persistent (DataDirectories Target / DataFiles) must
