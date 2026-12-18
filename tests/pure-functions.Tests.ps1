@@ -151,7 +151,10 @@ Describe 'Get-DownloadMismatchMessage' {
         $mf = 'C:\output\App_1.0.paf.exe.manifest.json'
         $msg = Get-DownloadMismatchMessage -Source 'manifest-sidecar' -Destination 'C:\cache\app.zip' -SidecarPath 'C:\cache\app.zip.sha256' -ManifestPath $mf
         Assert-Equal ($msg -match 'build manifest') $true 'manifest anchor'
-        Assert-Equal ($msg -match 'delete the manifest') $true 'manifest must be removed to rebuild baseline'
+        Assert-Equal ($msg -match 'normal build without -NoUpdateCheck') $true 'prefer normal build to re-resolve URL/digest'
+        Assert-Equal ($msg -match 'explicit ExpectedSha256 in config\.json') $true 'explicit pin alternative'
+        Assert-Equal ($msg -match 'CurrentDownloadUrl') $true 'offline rebuild must verify the configured URL'
+        Assert-Equal ($msg -match 'delete the manifest') $true 'offline rebuild must remove the old manifest'
         Assert-Equal ($msg -match "cache \('C:\\cache\\app\.zip'\)") $true 'cache must be removed'
         Assert-Equal ($msg -match 'config\.json ExpectedSha256 pin') $false 'must not claim a config pin'
     }
