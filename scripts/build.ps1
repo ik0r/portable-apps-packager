@@ -434,7 +434,7 @@ function Get-AppSourceRoot {
             throw "LocalSourceArchive not found: $archive"
         }
         Write-Log "Using git-tracked archive: $archive"
-        $ctxHash = Get-FileHashSHA256 $archive
+        $ctxHash = Assert-ArchiveSha256Pin -Archive $archive -ExpectedSha256 $Config.ExpectedSha256 -Label 'LocalSourceArchive'
         Write-Log ("SHA256 = " + $ctxHash)
         $Context.UpstreamSha256 = $ctxHash
         $Context.SourceSha256 = $ctxHash
@@ -511,20 +511,14 @@ function Get-AppSourceRoot {
         Remove-StaleVersionCaches -Cache $cache -KeepPath $dl
         $Context.SourceKind = if ($cache.Tracked) { 'git-tracked-archive-cache' } else { 'downloads-archive-cache' }
         Write-Log "Using versioned archive cache: $dl (tracked=$($cache.Tracked))"
-        if (-not $Config.ExpectedSha256) {
-            # No explicit pin: bytes are anchored by the sidecar recorded on
-            # first fetch (hash myfiles) or by the publisher's API digest.
-            $Context.HashOrigin = if ($Context.ExpectedShaSource -in @('github-digest','manifest-sidecar')) {
-                $Context.ExpectedShaSource
-            } else { 'sidecar' }
-        }
     }
-    if (-not $Context.ExpectedShaSource -or $Context.ExpectedShaSource -eq 'none') {
-        # Invoke-Download always records a sidecar for app main packages, so a
-        # download with no config pin / API digest is first-seen TOFU.
-        $Context.ExpectedShaSource = 'sidecar'
-    }
-    if (-not $cache) { $Context.HashOrigin = $Context.ExpectedShaSource }
+    # Normalize the byte anchor once, then use it for both the mismatch guidance
+    # (via ExpectedShaSource) and the manifest hashOrigin. Doing this for both
+    # cache and fresh-download paths is essential: an archiveCache with a config
+    # pin previously left HashOrigin null, which Write-BuildManifest turned into
+    # "none" instead of "config" (a documented-enum violation).
+    $Context.ExpectedShaSource = Resolve-HashOrigin $Context.ExpectedShaSource
+    $Context.HashOrigin = $Context.ExpectedShaSource
     Write-Log "Verifying SHA256: $dl"
     Write-Log ("SHA256 = " + $upstreamHash)
     if ($Config.SingleFileExe) {

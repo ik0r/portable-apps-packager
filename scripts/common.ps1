@@ -223,6 +223,20 @@ function Assert-AppConfig {
     if ($shape -and -not $shape.mainExe) {
         $errors += "shape.mainExe is required"
     }
+    # (bytes.source, shape.type) must agree. The build engine derives unpack/
+    # copy behavior from bytes.source, so a mismatched shape.type would be a
+    # silent no-op (e.g. localDir + archive is still copied as a directory).
+    # Reject impossible combinations at config load instead of documenting them
+    # as if the shape dimension drove behavior.
+    if ($bytes -and $shape -and $bytes.source -and $shape.type) {
+        $shapeForSource = switch ($bytes.source) {
+            'localDir'     { @('directory') }
+            default        { @('archive','singleFile') }   # localArchive / archiveCache / download
+        }
+        if ($shapeForSource -notcontains $shape.type) {
+            $errors += "bytes.source '$($bytes.source)' is incompatible with shape.type '$($shape.type)' (expected: $($shapeForSource -join ' or '))"
+        }
+    }
 
     # Probe-specific required fields.
     if ($version -and $version.probe -eq 'github' -and
@@ -263,6 +277,14 @@ function Assert-AppConfig {
     if ($bytes -and $bytes.source -eq 'archiveCache' -and -not $bytes.path) {
         $errors += "bytes.source archiveCache requires bytes.path"
     }
+    # Stale-cache cleanup matches versioned caches by filename only. A
+    # {version} in a parent directory segment would never be cleaned up, so
+    # reject it here rather than silently accumulate old version directories.
+    if ($bytes -and $bytes.source -eq 'archiveCache' -and $bytes.path -and
+        $bytes.path -match '\{version\}' -and
+        (Split-Path -Leaf ($bytes.path -replace '/', '\')) -notmatch '\{version\}') {
+        $errors += "bytes.path {version} must be in the filename segment (stale-cache cleanup matches by filename only)"
+    }
     if ($bytes -and $bytes.source -in @('localArchive','localDir') -and -not $bytes.path) {
         $errors += "bytes.source $($bytes.source) requires bytes.path"
     }
@@ -270,6 +292,13 @@ function Assert-AppConfig {
     if ($bytes -and $bytes.PSObject.Properties['sha256'] -and $bytes.sha256 -and
         $bytes.sha256 -notmatch '^[0-9a-fA-F]{64}$') {
         $errors += "bytes.sha256 must be 64 hex characters or empty"
+    }
+    # A single-file pin can only describe a single archive's bytes. localDir
+    # sources are hashed as a directory tree (Get-DirectoryTreeSha256), so a
+    # bytes.sha256 there would be silently ignored. Reject it explicitly rather
+    # than let a "pinned" localDir lull maintainers into a false sense of safety.
+    if ($bytes -and $bytes.source -eq 'localDir' -and $bytes.sha256) {
+        $errors += "bytes.sha256 is not supported for localDir (tree hash is recorded automatically); use localArchive to pin a single ZIP"
     }
 
     if ($errors.Count -gt 0) {
@@ -410,36 +439,6 @@ function Get-SemVer {
     return $v
 }
 
-# Trim trailing .0 components from a numeric version ("5.53.0.0" -> "5.53").
-# Display versions should not gain meaningless PE build/revision fields.
-function Get-NormalizedVersion {
-    param([string]$Version)
-    $v = Get-SemVer $Version
-    while ($v -match '\.0$') { $v = $v.Substring(0, $v.Length - 2) }
-    if (-not $v) { $v = '0' }
-    return $v
-}
-
-# Comparison key that ignores PE build/revision beyond the third component.
-# Current apps use at most three display components; a PE "6.29.0.1" must
-# compare equal to the published "6.29" instead of reporting a false update.
-function Get-ComparableVersionKey {
-    param([string]$Version)
-    $parts = @((Get-SemVer $Version).Split('.'))
-    if ($parts.Count -gt 3) { $parts = $parts[0..2] }
-    $list = [System.Collections.Generic.List[string]]::new()
-    foreach ($p in $parts) { $list.Add($p) }
-    while ($list.Count -gt 1 -and $list[$list.Count - 1] -eq '0') { $list.RemoveAt($list.Count - 1) }
-    return ($list -join '.')
-}
-
-# Fallback key for legacy display spellings such as 1.04 vs PE 1.0.4: both
-# collapse to the same digit string, so the config's spelling is preserved.
-function Get-VersionDigitsKey {
-    param([string]$Version)
-    return ((Get-SemVer $Version) -replace '\D', '')
-}
-
 function ConvertTo-PackageVersion {
     param([string]$Version)
     $v = Get-SemVer $Version
@@ -449,29 +448,22 @@ function ConvertTo-PackageVersion {
     return ($parts -join '.')
 }
 
+# Normalize the byte-anchor origin into the manifest's documented enum.
+# Invoke-Download always records a sidecar for app main packages, so a byte
+# source with no config pin / API digest is first-seen TOFU ("sidecar"). The
+# other values (config / github-digest / manifest-sidecar) pass through as the
+# real anchor. Kept as a pure function so build and tests share one mapping.
+function Resolve-HashOrigin {
+    param([string]$ExpectedShaSource)
+    if (-not $ExpectedShaSource -or $ExpectedShaSource -eq 'none') { return 'sidecar' }
+    return $ExpectedShaSource
+}
+
 # Numeric dotted version comparison, tolerant of tags like "2.4-rc07".
-# Moved here from check.ps1 so both the version check and the frozen-source
-# upgrader share one implementation.
+# Moved here from check.ps1 so the version check shares one implementation.
 function Compare-Version {
     param([string]$A, [string]$B)
     try { return ([version](Get-SemVer $A)) -gt ([version](Get-SemVer $B)) } catch { return $false }
-}
-
-# Read the real version from a Windows PE executable's version resource.
-# Frozen upstreams (NirSoft, Bandisoft, ...) rarely publish a version feed,
-# but their shipped EXE carries FileVersion/ProductVersion -- a more reliable
-# anchor than scraping an HTML page. Falls back to ProductVersion; throws when
-# neither is present so callers can request an explicit version instead.
-function Get-ExecutableFileVersion {
-    param([string]$Path)
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Executable not found: $Path" }
-    $vi = (Get-Item -LiteralPath $Path).VersionInfo
-    $raw = $vi.FileVersion
-    if (-not $raw) { $raw = $vi.ProductVersion }
-    if (-not $raw -or $raw -match '^\s*$') {
-        throw "No PE version resource in $Path (pass an explicit -Version to override)"
-    }
-    return (Get-SemVer $raw)
 }
 
 # Resolve the persistent cache path for an online app's downloaded bytes.
@@ -534,7 +526,7 @@ function Remove-StaleVersionCaches {
 
 # Replace the value of one top-level JSON property by line, leaving every
 # other byte (including _note/_notes prose that mentions the field) intact.
-# Used by check.ps1 -MarkInstalled and the frozen-source upgrader.
+# Used by check.ps1 -MarkInstalled to update version.installed in place.
 function Set-ConfigJsonProperty {
     param([string]$Path, [string]$Property, [string]$Value)
     if (-not (Test-Path -LiteralPath $Path)) { throw "Config not found: $Path" }
@@ -558,6 +550,19 @@ function Set-ConfigJsonProperty {
 function Get-FileHashSHA256 {
     param([string]$Path)
     return (Get-FileHash -Path $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+
+# Verify a git-tracked source archive against its optional config pin. Local
+# sources skip Invoke-Download, so without this check bytes.sha256 would be a
+# decorative field: a replaced/corrupted ZIP would still be built silently.
+# Returns the actual lowercase hash so callers can use it as the source hash.
+function Assert-ArchiveSha256Pin {
+    param([string]$Archive, [string]$ExpectedSha256, [string]$Label = 'Archive')
+    $actual = Get-FileHashSHA256 $Archive
+    if ($ExpectedSha256 -and $actual -ne $ExpectedSha256) {
+        throw "$Label SHA256 mismatch for $Archive : expected $ExpectedSha256 (from config.json bytes.sha256), got $actual. The git-tracked ZIP may have been replaced or corrupted; restore the pinned bytes or update bytes.sha256 intentionally."
+    }
+    return $actual
 }
 
 # Hash an in-memory UTF-8 string without writing a temp file. Used by the

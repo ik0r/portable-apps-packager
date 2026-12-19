@@ -18,11 +18,6 @@ Describe 'Get-SemVer' {
     It 'normalizes comma-separated PE FileVersion values' {
         . (Join-Path $PSScriptRoot 'test-helpers.ps1')
         Assert-Equal (Get-SemVer '5, 53, 0, 0') '5.53.0.0' 'PE comma version'
-        Assert-Equal (Get-NormalizedVersion '5, 53, 0, 0') '5.53' 'normalized display version'
-        Assert-Equal (Get-ComparableVersionKey '6.29.0.1') '6.29' 'PE revision ignored'
-        Assert-Equal (Get-ComparableVersionKey '6.29') '6.29' 'display version key'
-        Assert-Equal (Get-VersionDigitsKey '1.04') '104' 'legacy digit key'
-        Assert-Equal (Get-VersionDigitsKey '1.0.4') '104' 'PE digit key'
     }
 }
 
@@ -39,6 +34,25 @@ Describe 'ConvertTo-PackageVersion' {
     }
 }
 
+Describe 'Resolve-HashOrigin' {
+    It 'maps config pin and API digests through, and TOFU to sidecar' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        Assert-Equal (Resolve-HashOrigin 'config') 'config' 'config pin keeps its origin'
+        Assert-Equal (Resolve-HashOrigin 'github-digest') 'github-digest' 'API digest passes through'
+        Assert-Equal (Resolve-HashOrigin 'manifest-sidecar') 'manifest-sidecar' 'manifest anchor passes through'
+        Assert-Equal (Resolve-HashOrigin 'none') 'sidecar' 'no anchor becomes first-seen sidecar'
+        Assert-Equal (Resolve-HashOrigin '') 'sidecar' 'empty anchor becomes sidecar'
+    }
+    It 'never emits the invalid none value for a config-pinned archiveCache' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        # Regression: an archiveCache with bytes.sha256 used to skip HashOrigin
+        # assignment entirely, so manifest wrote hashOrigin "none".
+        $origin = Resolve-HashOrigin 'config'
+        Assert-Equal ($origin -ne 'none') $true 'config pin must never degrade to none'
+        Assert-Equal $origin 'config' 'config pin origin is preserved'
+    }
+}
+
 Describe 'Compare-Version' {
     It 'compares numeric dotted versions and tolerates rc tags' {
         . (Join-Path $PSScriptRoot 'test-helpers.ps1')
@@ -47,27 +61,10 @@ Describe 'Compare-Version' {
         Assert-Equal (Compare-Version '2.52' '3.0') $false 'lower is not newer'
         Assert-Equal (Compare-Version '2.4-rc07' '2.4') $false 'rc core equals release core'
         Assert-Equal (Compare-Version '1.10.1' '1.10.0') $true 'third component'
-    }
-}
-
-Describe 'Get-ExecutableFileVersion' {
-    It 'reads the PE version from the tracked HashMyFiles.exe' {
-        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
-        $repoRoot = Split-Path -Parent $PSScriptRoot
-        $zip = Join-Path $repoRoot 'apps\hashmyfiles\files\hashmyfiles-2.52.zip'
-        $tmp = Join-Path $env:TEMP ('pap_pe_' + [guid]::NewGuid().ToString('N'))
-        New-Item -ItemType Directory -Path $tmp -Force | Out-Null
-        try {
-            Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force
-            $exe = Get-ChildItem -LiteralPath $tmp -Recurse -File -Filter 'HashMyFiles.exe' | Select-Object -First 1
-            Assert-Equal (Get-ExecutableFileVersion -Path $exe.FullName) '2.52' 'PE FileVersion'
-        } finally { Remove-TestPath $tmp }
-    }
-    It 'throws when the file is missing' {
-        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
-        $threw = $false
-        try { Get-ExecutableFileVersion -Path (Join-Path $env:TEMP 'pap_no_such_exe.exe') } catch { $threw = $true }
-        Assert-Equal $threw $true 'missing exe must throw'
+        # Leading-zero spellings (Hash 1.04) must not be mis-parsed: 1.04 < 1.10,
+        # so a published 1.10 is correctly reported as an upgrade.
+        Assert-Equal (Compare-Version '1.04' '1.10') $false '1.04 is lower than 1.10'
+        Assert-Equal (Compare-Version '1.10' '1.04') $true '1.10 is higher than 1.04'
     }
 }
 
@@ -250,6 +247,32 @@ Describe 'Read-AppConfig normalization' {
             Assert-Equal $threw $true 'illegal Category must throw'
         } finally { Remove-TestPath $tmp }
     }
+    It 'rejects bytes.source/shape.type combinations that the engine cannot honor' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $tmp = $null
+        try {
+            # localDir is copied as a directory; an "archive" shape would be a
+            # silent no-op because unpacking is driven by bytes.source.
+            $json = $baseConfig.Replace('"shape": { "type": "directory"', '"shape": { "type": "archive"')
+            $tmp = New-ConfigFixture -Json $json
+            $msg = ''
+            try { Read-AppConfig -AppDir $tmp } catch { $msg = $_.Exception.Message }
+            Assert-Equal ($msg -match 'incompatible with shape.type') $true 'localDir + archive must be rejected'
+        } finally { Remove-TestPath $tmp }
+    }
+    It 'accepts the valid localDir + directory and archiveCache + archive pairs' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $tmpA = $null; $tmpB = $null
+        try {
+            $tmpA = New-ConfigFixture -Json $baseConfig
+            try { Read-AppConfig -AppDir $tmpA } catch { throw "localDir + directory should be valid: $_" }
+            $json = $baseConfig.Replace('"source": "localDir", "path": "files"', '"source": "archiveCache", "path": "files\\fixture-{version}.zip", "url": "https://example.com/fixture.zip"')
+            $json = $json.Replace('"type": "directory"', '"type": "archive"')
+            $tmpB = New-ConfigFixture -Json $json
+            try { Read-AppConfig -AppDir $tmpB } catch { throw "archiveCache + archive should be valid: $_" }
+            Assert-Equal $true $true 'both valid pairs accepted'
+        } finally { Remove-TestPath $tmpA; Remove-TestPath $tmpB }
+    }
 }
 
 Describe 'Assert-AppConfig field validation' {
@@ -262,6 +285,18 @@ Describe 'Assert-AppConfig field validation' {
             $threw = $false
             try { Read-AppConfig -AppDir $tmp } catch { $threw = $true }
             Assert-Equal $threw $true 'malformed bytes.sha256 must throw'
+        } finally { Remove-TestPath $tmp }
+    }
+    It 'rejects a well-formed bytes.sha256 on localDir (tree hash is the anchor)' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $tmp = $null
+        try {
+            $pin = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+            $json = $baseConfig.Replace('"source": "localDir", "path": "files"', ('"source": "localDir", "path": "files", "sha256": "' + $pin + '"'))
+            $tmp = New-ConfigFixture -Json $json
+            $msg = ''
+            try { Read-AppConfig -AppDir $tmp } catch { $msg = $_.Exception.Message }
+            Assert-Equal ($msg -match 'not supported for localDir') $true 'localDir must not carry a single-file pin'
         } finally { Remove-TestPath $tmp }
     }
     It 'requires VersionUrl and VersionRegex for urlHtml/urlYaml probes' {
@@ -306,6 +341,18 @@ Describe 'Assert-AppConfig field validation' {
             $msg = ''
             try { Read-AppConfig -AppDir $tmp } catch { $msg = $_.Exception.Message }
             Assert-Equal ($msg -match 'DownloadUrlTemplate') $true 'missing urlYaml template must be rejected at config load'
+        } finally { Remove-TestPath $tmp }
+    }
+    It 'rejects {version} in a parent directory segment of archiveCache path' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $tmp = $null
+        try {
+            $json = $baseConfig.Replace('"source": "localDir", "path": "files"', '"source": "archiveCache", "path": "files\\{version}\\fixture.zip"')
+            $json = $json.Replace('"type": "directory"', '"type": "archive"')
+            $tmp = New-ConfigFixture -Json $json
+            $msg = ''
+            try { Read-AppConfig -AppDir $tmp } catch { $msg = $_.Exception.Message }
+            Assert-Equal ($msg -match 'filename segment') $true 'directory-segment {version} must be rejected'
         } finally { Remove-TestPath $tmp }
     }
 }
@@ -386,6 +433,33 @@ Describe 'Get-FileHashSHA256' {
             [System.IO.File]::WriteAllText($tmp, 'abc')
             # SHA256("abc") = ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
             Assert-Equal (Get-FileHashSHA256 $tmp) 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' 'known hash'
+        } finally { Remove-TestPath $tmp }
+    }
+}
+
+Describe 'Assert-ArchiveSha256Pin' {
+    It 'returns the actual hash and accepts a correct pin' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $tmp = $null
+        try {
+            $tmp = Join-Path $env:TEMP ('pap_pin_' + [guid]::NewGuid().ToString('N'))
+            [System.IO.File]::WriteAllText($tmp, 'abc')
+            $hash = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+            Assert-Equal (Assert-ArchiveSha256Pin -Archive $tmp -ExpectedSha256 $hash) $hash 'correct pin returns hash'
+            Assert-Equal (Assert-ArchiveSha256Pin -Archive $tmp -ExpectedSha256 '') $hash 'empty pin still returns hash'
+        } finally { Remove-TestPath $tmp }
+    }
+    It 'throws when one byte of the pinned archive is changed' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $tmp = $null
+        try {
+            $tmp = Join-Path $env:TEMP ('pap_pin_' + [guid]::NewGuid().ToString('N'))
+            [System.IO.File]::WriteAllText($tmp, 'abc')
+            $hash = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+            [System.IO.File]::WriteAllText($tmp, 'abd')
+            $threw = $false
+            try { Assert-ArchiveSha256Pin -Archive $tmp -ExpectedSha256 $hash -Label 'LocalSourceArchive' } catch { $threw = $true }
+            Assert-Equal $threw $true 'a one-byte change must throw'
         } finally { Remove-TestPath $tmp }
     }
 }

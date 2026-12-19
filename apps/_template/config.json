@@ -33,11 +33,11 @@
     "path": "",
     "_sha256Note": "Optional SHA256 pin: highest-priority integrity anchor. On mismatch update this first, then delete downloads\\<file> and downloads\\<file>.sha256 and rebuild.",
     "sha256": "",
-    "_pathNote": "For archiveCache: 'files\\MyApp-{version}.zip' is git-tracked under the app dir and keyed by version (recommended: a new release fetches fresh bytes, old versions are cleaned up); 'downloads\\MyApp-{version}.zip' or empty is gitignored. {version} is replaced with the resolved version. For localArchive/localDir: path relative to the app dir (usually 'files'). Git tracking is derived from this path: files\\ (or any non-downloads\\ app-relative path) is tracked, downloads\\ is ignored; there is no separate tracked flag."
+    "_pathNote": "For archiveCache: 'files\\MyApp-{version}.zip' is git-tracked under the app dir and keyed by version (recommended: a new release fetches fresh bytes, old versions are cleaned up); 'downloads\\MyApp-{version}.zip' or empty is gitignored. {version} is replaced with the resolved version and MUST be in the filename segment (e.g. 'files\\v{version}\\app.zip' is rejected: stale-cache cleanup matches by filename only). For localArchive/localDir: path relative to the app dir (usually 'files'). Git tracking is derived from this path: files\\ (or any non-downloads\\ app-relative path) is tracked, downloads\\ is ignored; there is no separate tracked flag."
   },
   "shape": {
     "type": "archive",
-    "_typeNote": "One of: archive (ZIP/7z unpacked at build) | directory (extracted files copied as-is) | singleFile (one self-contained EXE staged directly, e.g. Bitwarden Desktop; list its data folder in DataDirectories).",
+    "_typeNote": "One of: archive (ZIP/7z unpacked at build) | directory (extracted files copied as-is) | singleFile (one self-contained EXE staged directly, e.g. Bitwarden Desktop; list its data folder in DataDirectories). Must agree with bytes.source: localDir requires directory; localArchive/archiveCache/download require archive or singleFile. The engine derives unpack/copy behavior from bytes.source, so a mismatched shape.type is rejected at config load.",
     "mainExe": "MyApp.exe",
     "_mainExeNote": "If the exe filename embeds the version, set mainExePattern (wildcard) + launcherExe (stable name) so the launcher survives upgrades.",
     "mainExePattern": "",
