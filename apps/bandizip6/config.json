@@ -21,8 +21,7 @@
     "source": "localArchive",
     "path": "files\\BANDIZIP6-PORTABLE.ZIP",
     "url": "https://dl.bandisoft.com/bandizip.old/BANDIZIP6-PORTABLE.ZIP",
-    "sha256": "fb3f9db5e0a93aeca35f975cb54893bbc46eecedecf4d9b1088dbb1c378569b1",
-    "tracked": true
+    "sha256": "fb3f9db5e0a93aeca35f975cb54893bbc46eecedecf4d9b1088dbb1c378569b1"
   },
   "shape": {
     "type": "archive",

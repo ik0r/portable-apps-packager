@@ -20,8 +20,8 @@
                     "installed":  "1.21"
                 },
     "bytes":  {
-                  "source":  "download",
-                  "cacheByVersion":  true
+                  "source":  "archiveCache",
+                  "path":  "downloads\\coretemp-{version}.zip"
               },
     "shape":  {
                   "type":  "archive",
@@ -44,7 +44,7 @@
                          }
                      ],
     "_notes":  [
-                   "Official 'standalone' download is a fixed URL (CoreTemp64.zip) that the publisher overwrites in place on each release; there is no version in the URL or filename. CacheDownloadByVersion=true prefixes the cached download with the version so an upstream upgrade refetches instead of reusing a stale cached zip.",
+                   "Official 'standalone' download is a fixed URL (CoreTemp64.zip) that the publisher overwrites in place on each release; there is no version in the URL or filename. bytes.source=archiveCache with path 'downloads\\coretemp-{version}.zip' keeps a gitignored version-keyed cache so an upstream upgrade refetches instead of reusing a stale cached zip.",
                    "Version is read from the page text 'Core Temp 1.21:' via VersionRegex; Get-SemVer extracts the numeric part.",
                    "The standalone zip has no subfolder and no ini: Core Temp.exe sits at the root and CoreTemp.ini is generated at runtime next to the exe. DataFiles moves that single file between App\\CoreTemp and Data\\ on launch/exit (same pattern as MobaXterm.ini). No SeedDataFiles needed.",
                    "The official zip has no Languages folder; BundledFiles downloads zh-CN.lng from the Language packs section of the official Core Temp page at build time and places it at App\\CoreTemp\\Languages\\zh-CN.lng. No language file is checked into the repo. The runtime CoreTemp.ini is user data and is deliberately not packaged.",

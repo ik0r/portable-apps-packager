@@ -470,10 +470,9 @@ function Get-AppSourceRoot {
         $cache = Get-AppArchiveCachePath -Config $Config -AppDir $Context.AppDir -Tools $Context.Tools -Version $Context.Version
         $dl = $cache.Path
     } else {
+        # bytes.source=download: cache by URL leaf in gitignored downloads\.
+        # Fixed URLs that overwrite in place should use archiveCache + {version}.
         $archiveName = Split-Path $Context.Url -Leaf
-        # Fixed URLs whose content is overwritten in place need a version-qualified
-        # cache name so an upgrade never reuses stale bytes (e.g. CoreTemp64.zip).
-        if ($Config.CacheDownloadByVersion) { $archiveName = "$($Context.Version)-$archiveName" }
         $dl = Join-Path $Context.Tools.DownloadsDir $archiveName
     }
     $dlArgs = @{ Url = $Context.Url; Destination = $dl; Sidecar = $true }

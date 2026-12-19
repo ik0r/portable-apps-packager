@@ -53,9 +53,9 @@ config 把原来揉在 `VersionSource.Type` 里的三件事拆成正交的三维
 - `check.ps1` 对 `urlHtml` 只做版本提取与比较，不解析下载地址。安装新版后用 `check.ps1 -App <name> -MarkInstalled <version>` 回写 `version.installed`（只改该字段），否则 check 仍报旧版本。
 
 **维度二：`bytes`（字节从哪来）**
-- `source`：`download`（联网下载，URL 由 probe 解析）、`archiveCache`（下载到 `bytes.path` 缓存复用，`files\` git 跟踪 / `downloads\` 或空 git 忽略，`bytes.tracked` 标注）、`localArchive`（git 跟踪的官方 zip 原样，构建时解压到 `staging\...\_local_extract`、打印 SHA256 后按 `shape.mainExe` 定位）、`localDir`（git 跟踪的已解压目录，直接复制，manifest 记稳定目录树哈希）。原样存 zip 的好处是字节可校验、库里不多一份解压树；几 MB 小包直接 git 跟踪即可，GitHub >50 MiB 警告 / >100 MiB 拒 push、仓库建议 <1 GB，超大包才用 LFS（免费 10 GB）或 Release 资产（<2 GiB/个）。
-- `url`：溯源 URL。`github`/`urlYaml`/`urlHtml` 的下载 URL 每次由 probe 联网解析；`archiveCache` 源保留 `bytes.url` 作为溯源与离线回退 URL，`fixed` 离线源保留它仅作 `upstreamUrl` 溯源。
-- `path` / `tracked` / `sha256`（可选 pin）/ `cacheByVersion`（固定 URL 原地换内容时缓存名加版本前缀）。
+- `source`：`download`（联网下载，URL 由 probe 解析）、`archiveCache`（下载到 `bytes.path` 缓存复用，`files\` git 跟踪 / `downloads\` 或空 git 忽略，跟踪状态由路径派生）、`localArchive`（git 跟踪的官方 zip 原样，构建时解压到 `staging\...\_local_extract`、打印 SHA256 后按 `shape.mainExe` 定位）、`localDir`（git 跟踪的已解压目录，直接复制，manifest 记稳定目录树哈希）。原样存 zip 的好处是字节可校验、库里不多一份解压树；几 MB 小包直接 git 跟踪即可，GitHub >50 MiB 警告 / >100 MiB 拒 push、仓库建议 <1 GB，超大包才用 LFS（免费 10 GB）或 Release 资产（<2 GiB/个）。
+- `url`：溯源/离线回退 URL，可选。在线 probe（`github`/`urlYaml`/`urlHtml`）的下载 URL 每次由 probe 解析，`bytes.url` 可不填；`fixed` 离线源保留它仅作 `upstreamUrl` 溯源。
+- `path` / `sha256`（可选 pin）。版本化缓存统一用 `archiveCache` + `{version}` 路径；固定 URL 原地换内容也走这条路径（如 Core Temp `downloads\coretemp-{version}.zip`），不再有 `cacheByVersion`。
 - 官网停更的应用（Bandizip 6 / Honeyview）用 `fixed` + `localArchive`：版本冻结、完全离线，`bytes.sha256` 校验 git 跟踪 ZIP 的字节完整性（防上游换字节）。Bandizip 6 官网已到 8.02 但固定链接永远 6.29，所以不读网页版本号。
 
 **维度三：`shape`（字节怎么组装）**
@@ -68,7 +68,7 @@ config 把原来揉在 `VersionSource.Type` 里的三件事拆成正交的三维
 
 **哈希失配恢复**：改版后固定 URL 或同版本上游替换文件不再静默用旧缓存，而是 fail-closed 报 `SHA256 mismatch`。错误里的 `Anchor` 字段区分来源：sidecar 基线要同时删除缓存文件和 sidecar 再重建；`manifest-sidecar` 来自旧 manifest 回退（旧 manifest 的 `hashOrigin` 即使是 `config` / `github-digest` 也只代表当时的来源）：优先跑不带 `-NoUpdateCheck` 的普通构建重新解析 URL/digest；或核对后写显式 `bytes.sha256`（config pin 优先，manifest 仍提供 URL，通常无需删 manifest）；只有坚持 `-NoUpdateCheck` 离线重建时，先确认 manifest 里 `upstreamUrl` 指向目标版本（联网源 URL 只存在 manifest，冻结源还在 `bytes.url`），再删 manifest + 缓存 + sidecar 后重建；config pin / GitHub digest 不符先核对上游并更新预期值（删缓存不会改变锚点）；`archiveCache` 按 `{version}` 命名缓存：设了 pin 时按 pin 校验，没设 pin 时靠 sidecar；版本升级会下载新版本文件并清理旧版本缓存；工具自举与 BundledFiles 的硬编码哈希不符说明下载内容异常，不引导删缓存绕过校验。无 upstream digest 的 `urlHtml` probe（WinBox / MobaXterm / Core Temp）没有更高优先级的 digest 覆盖旧 sidecar，普通构建会先命中旧 sidecar 失配（报错正确提示删缓存 + sidecar）；想一步到位，跑普通构建前先删旧 `downloads\<file>.sha256`。旧 manifest 可能是 legacy schema（缺 `buildInputsSha256` / `verified` / `dimensions`），只读消费兼容。
 
-**固定 URL、内容原地更新的下载源**：有些发布方的下载 URL 和文件名都不带版本，每版直接覆盖同一个文件（Core Temp 的 `https://www.alcpu.com/CoreTemp/CoreTemp64.zip`）。这类源若沿用按文件名缓存会一直拿到旧缓存；设 `bytes.cacheByVersion: true` 后缓存文件名加版本前缀（`1.21-CoreTemp64.zip`），版本一变即重新下载，sidecar 随缓存名区分。对现有应用（URL 本身含版本）无影响。这类源的版本只能从页面正文抓（Core Temp 用 `version.VersionRegex: "Core Temp ([0-9.]+):"`），下载链接用 `version.DownloadUrlTemplate` 写死固定 URL。
+**固定 URL、内容原地更新的下载源**：有些发布方的下载 URL 和文件名都不带版本，每版直接覆盖同一个文件（Core Temp 的 `https://www.alcpu.com/CoreTemp/CoreTemp64.zip`）。这类源统一用 `bytes.source: archiveCache` + `bytes.path: "downloads\coretemp-{version}.zip"`；版本一变缓存文件名就变，旧缓存由 `Remove-StaleVersionCaches` 清理，sidecar 随缓存名区分。对现有应用（URL 本身含版本）无影响。这类源的版本只能从页面正文抓（Core Temp 用 `version.VersionRegex: "Core Temp ([0-9.]+):"`），下载链接用 `version.DownloadUrlTemplate` 写死固定 URL。
 
 ## 4. data 目录关联机制
 
@@ -175,7 +175,7 @@ ${EndIf}
 - [ ] 官方包外单独提供的语言包/插件用 `BundledFiles` 从 URL 下载，不复制本机文件进仓库；有官网页面版本号的软件用 `version.probe: urlHtml` + `bytes.source: archiveCache`（`bytes.path` 带 `{version}`，`files\` 跟踪或 `downloads\` 忽略），真正离线/停更的软件用 `version.probe: fixed` + `bytes.source: localDir`（已解压目录）或 `localArchive`（小 zip 原样）把官方文件 git 跟踪。
 - [ ] 需要驱动/服务/HKLM 权限的程序设 `RunAsAdmin: force`；直接点击会弹 UAC，取消则退出，无法静默提权。
 - [ ] 配置写在工作目录的程序用 `WorkingDirectory` 指向已映射的数据目录，必要时用 `CommandLineArguments` 传 `--cwd .` 或非特权端口。
-- [ ] 构建后检查 `appinfo.ini`、`Launcher\<AppId>.ini`、`installer.ini`，重点看 `[DirectoriesMove]` 与 `ProgramExecutable`；安装后更新 `InstalledVersion`。
+- [ ] 构建后检查 `appinfo.ini`、`Launcher\<AppId>.ini`、`installer.ini`，重点看 `[DirectoriesMove]` 与 `ProgramExecutable`；安装后用 `-MarkInstalled` 更新 `version.installed`。
 
 当前已配置：airplay、bandizip6、bitwarden、coretemp、deskflow、hfs2、hfs3、hash、hashmyfiles、honeyview、mobaxterm、netcatty、termark、winbox、windterm。
 
@@ -238,7 +238,7 @@ hook 是可选 PowerShell 脚本，声明 `param([hashtable]$Context)`；`$Conte
 | HashMyFiles | `urlHtml` + `archiveCache` + `{version}` 缓存（活跃维护，官网页面抓版本） | 官方 64 位 `hashmyfiles-{version}.zip` 85693 字节（v2.52 / 2026-10-30，SHA256 `892b7ce8...63261b`）git 跟踪在 `files\`，含 exe+chm+readme；补 SHA-256/384/512（Hash 1.04 与 winMd5Sum 都没有）；简中 `HashMyFiles_lng.ini`（官方 `trans/hashmyfiles_schinese1.zip`，GBK/v2.50，SHA256 `5cf6c713...` 的包）放 `resources\`、构建时覆盖进 `App\HashMyFiles\` 由程序按固定名加载（语言包是固定资源不进 `DataFiles`）；用户设置 `HashMyFiles.cfg` 走 `[FilesMove]`（首次缺失 WARN 无害）；freeware 可免费分发但不得收费/改文件，PAF 原样打包合规；与 Hash 1.04 共存互补；图标取自 `HashMyFiles.exe` 的 16x16 帧放大 |
 | Deskflow | GitHub `deskflow-{v}-win-x64-portable.zip` | 默认 conf 经 `App\DefaultData\DeskflowSettings\` 入包；`{Name,Target}` 避开保留键 `settings`；用户实测卸载旧版、清 `Data\` 后重装启动正常 |
 | Bitwarden | `github` probe + `TagPrefix=desktop-v`（避开 `/latest` 的 web 版）+ `singleFile` shape | 258 MB single EXE 原样放进 `App\Bitwarden\Bitwarden.exe`；`[DirectoriesMove] bitwarden-appdata`；包内无个人数据；全流程约 4 分 22 秒 |
-| Core Temp | `urlHtml` probe + 固定 URL + `cacheByVersion` + `BundledFiles` | 缓存名 `1.21-CoreTemp64.zip`；`[FilesMove] CoreTemp.ini` / installer 保留；`RunAsAdmin=force`；App 内仅官方 5 文件 + 官网下载 `Languages\zh-CN.lng`，无个人 ini |
+| Core Temp | `urlHtml` probe + 固定 URL + `archiveCache` + `BundledFiles` | 缓存名 `coretemp-{version}.zip`；`[FilesMove] CoreTemp.ini` / installer 保留；`RunAsAdmin=force`；App 内仅官方 5 文件 + 官网下载 `Languages\zh-CN.lng`，无个人 ini |
 | HFS 3 | GitHub `hfs-windows-x64-{v}.zip` | `--port 8080 --cwd .` + `WorkingDirectory=%PAL:AppDir%\HFS3\data`；`[DirectoriesMove] HFSData`；6 个上游插件种子进 `App\DefaultData\HFSData\plugins`；App 内无本机 config/日志 |
 | HFS 2 | fixed + `localDir`（上游冻结，完全离线） | 官方 `hfs.exe`/`hfs.lng` git 跟踪在 `files\`（与用户本地哈希一致，未复制）；中文 `hfs.lng` 为 NaitLee RC7 社区翻译（733 键与官方一致，713 行含中文，Internet Archive 获取），英文原版存 `hfs.en.lng`；`[FilesMove] hfs.ini` |
 | Honeyview | `fixed` + `localArchive` + pin（上游停更） | 官方 v5.53 ZIP（5.6 MiB，SHA256 `953a77ea...`）git 跟踪在 `files\`，构建时解压并校验；`config.ini` 不被程序改写、留 `App\`，`setting.ini` 运行时生成走 `[FilesMove]`（首次缺失 WARN 无害）；中文 `langs\Simplified_Chinese.ini` 官方自带，首次启动选择；图标取自 zip 内官方 ico；未复制本地第三方重打包文件 |
@@ -258,11 +258,11 @@ hook 是可选 PowerShell 脚本，声明 `param([hashtable]$Context)`；`$Conte
 - WinBox APPDATA 重定向、以及 Deskflow 个人配置/配对记录/TLS 证书在 `Data\DeskflowSettings\` 的真实搬入搬回；
 - 不清 `Data\` 直接覆盖安装时 DefaultData 不会补种（按 4.5 的机制推断，需实机确认）。
 - Bitwarden 的 `.paf.exe` 安装后实机启动：`bitwarden-appdata` 在 `App\Bitwarden\` 与 `Data\` 间搬移、单文件 EXE 正常自解压运行、无个人数据随包分发。
-- Core Temp 的 `.paf.exe` 安装后实机启动：直接点击经 `RunAsAdmin=force` 的 UAC 提示后驱动加载正常、`CoreTemp.ini` 在 `App\CoreTemp\` 与 `Data\` 间搬移、中文语言文件生效；以及一次真实升级循环验证固定 URL 源能靠 `bytes.cacheByVersion` 拿到新版文件。
+- Core Temp 的 `.paf.exe` 安装后实机启动：直接点击经 `RunAsAdmin=force` 的 UAC 提示后驱动加载正常、`CoreTemp.ini` 在 `App\CoreTemp\` 与 `Data\` 间搬移、中文语言文件生效；以及一次真实升级循环验证固定 URL 源能靠 `archiveCache` + `{version}` 拿到新版文件。
 - HFS 2 / HFS 3 的 `.paf.exe` 安装后实机启动：HFS 2 用种子 `hfs.ini` 在 8080 端口免提权启动、默认中文 `hfs.lng` 生效且可用 `hfs.en.lng` 回退英文、退出后 `hfs.ini` 从 `App\HFS2\` 搬回 `Data\`；HFS 3 配置/日志/插件写入 `Data\HFSData\` 并在退出后搬回，通过浏览器访问管理页，升级后配置不丢。
 - Honeyview 的 `.paf.exe` 安装后实机启动：首次启动时在语言选择框选简体中文、图片/压缩包浏览正常、退出后 `setting.ini` 从 `App\Honeyview\` 搬回 `Data\` 并在升级后保留。
 
-MobaXterm 从本地 26.4 自动检测到上游 26.7 并打包，证明 `urlHtml` + `DownloadUrlRegex` 链路可用；Deskflow 验证了 `SeedDataFiles` 与 `{Name, Target}` 的闭环（真实报错 → 查 Launcher/安装器源码 → 修复重建 → 重装验证）。Core Temp 补上了 `urlHtml` + `DownloadUrlTemplate` + `cacheByVersion` 这条"固定 URL、内容原地更新"的链路。
+MobaXterm 从本地 26.4 自动检测到上游 26.7 并打包，证明 `urlHtml` + `DownloadUrlRegex` 链路可用；Deskflow 验证了 `SeedDataFiles` 与 `{Name, Target}` 的闭环（真实报错 → 查 Launcher/安装器源码 → 修复重建 → 重装验证）。Core Temp 补上了 `urlHtml` + `DownloadUrlTemplate` + `archiveCache` + `{version}` 这条"固定 URL、内容原地更新"的链路。
 
 ## 10. 管理员权限需求评估（2026-12-17）
 

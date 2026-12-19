@@ -97,6 +97,55 @@ Describe 'Get-AppArchiveCachePath' {
     }
 }
 
+Describe '3D projection normalization' {
+    It 'derives git tracking from bytes.path and projects version.packageOverride' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $json = $baseConfig.Replace('"probe": "fixed", "installed": "1.0.0"', '"probe": "urlHtml", "VersionUrl": "https://example.com", "VersionRegex": "([0-9.]+)", "DownloadUrlTemplate": "https://example.com/fixture-{version}.zip", "installed": "1.0.0", "packageOverride": "1.0.1"')
+        $json = $json.Replace('"bytes": { "source": "localDir", "path": "files" }', '"bytes": { "source": "archiveCache", "path": "files\\fixture-{version}.zip" }')
+        $json = $json.Replace('"shape": { "type": "directory", "mainExe": "Fixture.exe" }', '"shape": { "type": "archive", "mainExe": "Fixture.exe" }')
+        $tmpA = $null
+        $tmpB = $null
+        try {
+            $tmpA = New-ConfigFixture -Json $json
+            $cfg = Read-AppConfig -AppDir $tmpA
+            Assert-Equal $cfg._dims.tracked $true 'files\\ path derives tracked=true'
+            Assert-Equal $cfg.PackageVersionOverride '1.0.1' 'version.packageOverride is projected'
+            Assert-Equal $cfg.VersionSource.Type 'UrlHtml' 'probe still maps correctly'
+
+            $ignoredJson = $json.Replace('files\\fixture-{version}.zip', 'downloads\\fixture-{version}.zip')
+            $tmpB = New-ConfigFixture -Json $ignoredJson
+            $ignoredCfg = Read-AppConfig -AppDir $tmpB
+            Assert-Equal $ignoredCfg._dims.tracked $false 'downloads\\ path derives tracked=false'
+        } finally {
+            Remove-TestPath $tmpA
+            Remove-TestPath $tmpB
+        }
+    }
+    It 'accepts online archiveCache without bytes.url when the probe provides a URL' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $json = $baseConfig.Replace('"probe": "fixed", "installed"', '"probe": "urlHtml", "VersionUrl": "https://example.com", "VersionRegex": "([0-9.]+)", "DownloadUrlTemplate": "https://example.com/fixture-{version}.zip", "installed"')
+        $json = $json.Replace('"bytes": { "source": "localDir", "path": "files" }', '"bytes": { "source": "archiveCache", "path": "downloads\\fixture-{version}.zip" }')
+        $json = $json.Replace('"shape": { "type": "directory", "mainExe": "Fixture.exe" }', '"shape": { "type": "archive", "mainExe": "Fixture.exe" }')
+        $tmp = New-ConfigFixture -Json $json
+        try {
+            $msg = ''
+            try { Read-AppConfig -AppDir $tmp } catch { $msg = $_.Exception.Message }
+            Assert-Equal $msg '' 'online probe download URL replaces bytes.url'
+        } finally { Remove-TestPath $tmp }
+    }
+    It 'still requires bytes.url when a fixed probe uses archiveCache' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $json = $baseConfig.Replace('"bytes": { "source": "localDir", "path": "files" }', '"bytes": { "source": "archiveCache", "path": "downloads\\fixture-{version}.zip" }')
+        $json = $json.Replace('"shape": { "type": "directory", "mainExe": "Fixture.exe" }', '"shape": { "type": "archive", "mainExe": "Fixture.exe" }')
+        $tmp = New-ConfigFixture -Json $json
+        try {
+            $msg = ''
+            try { Read-AppConfig -AppDir $tmp } catch { $msg = $_.Exception.Message }
+            Assert-Equal ($msg -match 'requires bytes.url') $true 'fixed probe must declare fallback URL'
+        } finally { Remove-TestPath $tmp }
+    }
+}
+
 Describe 'Resolve-VersionSource fixed probe' {
     It 'reports InstalledVersion without network for a fixed probe' {
         . (Join-Path $PSScriptRoot 'test-helpers.ps1')

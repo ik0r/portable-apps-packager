@@ -45,7 +45,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 .\scripts\build.ps1 -App all                     # 构建全部
 .\scripts\check.ps1 -RefreshHashes               # 离线合并产物到上表：同 appId 只取最新版，其它行保留
 .\scripts\check.ps1 -RefreshHashes -PruneMissing # 显式删除本地已无产物的行（空 output 会拒绝执行）
-.\scripts\check.ps1 -App winbox -MarkInstalled 4.5  # 安装后统一回写 InstalledVersion，避免多处手改
+.\scripts\check.ps1 -App winbox -MarkInstalled 4.5  # 安装后统一回写 version.installed，避免多处手改
 .\scripts\check.ps1 -App hashmyfiles              # urlHtml probe：抓官网版本号（几 KB 网页），只读不改仓库
 .\scripts\check.ps1 -FailOnUpdate                # CI/计划任务：有更新或错误时退出码 1
 .\scripts\clean.ps1                              # 预览可清理的 staging 目录（dry-run）
@@ -122,15 +122,15 @@ hook 可选，声明 `param([hashtable]$Context)`；`$Context` 含 `Name`、`Con
 
 ## 新增软件
 
-1. 复制 `apps\_template\` 为 `apps\<name>\`，填 `config.json` 的 `Id`、`Name`、`AppDirName`、`MainExe`。`Category` 必须是 PortableApps 官方合法值之一：`Accessibility` / `Development` / `Education` / `Games` / `Graphics & Pictures` / `Internet` / `Music & Video` / `Office` / `Security` / `Utilities`（大小写与 `&` 精确匹配）；写错（如 `Graphics & Media`）平台不会报错，但会把软件归到"其它"类别。看图用 `Graphics & Pictures`，SSH/终端/网络工具用 `Internet`，压缩/硬件监控用 `Utilities`，密码管理用 `Security`。
+1. 复制 `apps\_template\` 为 `apps\<name>\`，填 `config.json` 的 `Id`、`Name`、`AppDirName`、`shape.mainExe`。`Category` 必须是 PortableApps 官方合法值之一：`Accessibility` / `Development` / `Education` / `Games` / `Graphics & Pictures` / `Internet` / `Music & Video` / `Office` / `Security` / `Utilities`（大小写与 `&` 精确匹配）；写错（如 `Graphics & Media`）平台不会报错，但会把软件归到"其它"类别。看图用 `Graphics & Pictures`，SSH/终端/网络工具用 `Internet`，压缩/硬件监控用 `Utilities`，密码管理用 `Security`。
 2. 配置三维模型（`version` / `bytes` / `shape`，字段细节看 `apps\_template\config.json`）：
    - **`version.probe`**（版本怎么发现）：`github`（`Owner`/`Repo`/`AssetPattern`；monorepo 加 `TagPrefix` 按 tag 前缀选组件，如 Bitwarden 桌面版 `desktop-v`，避免 `/latest` 误指 web 版）、`urlYaml`（`latest.yml` + `VersionRegex`/`DownloadUrlTemplate`）、`urlHtml`（HTML 正则抓版本/链接，含固定直链）、`fixed`（版本冻结，取 `version.installed`，不联网）。`version.installed` 是当前/安装版本。
-   - **`bytes.source`**（字节从哪来）：`download`（联网下载，URL 由 probe 解析或 `bytes.url`）、`archiveCache`（下载到 `bytes.path` 缓存并复用；`files\` git 跟踪、`downloads\` 或空 git 忽略）、`localArchive`（git 跟踪的 ZIP，构建时解压）、`localDir`（git 跟踪的已解压目录，直接复制）。`bytes.sha256` 是可选的完整性 pin；`bytes.url` 是溯源 URL；`bytes.tracked` 标注缓存是否入库；`bytes.cacheByVersion` 用于固定 URL 原地换内容。
+   - **`bytes.source`**（字节从哪来）：`download`（联网下载到 git 忽略的 `downloads\`，URL 由 probe 解析）、`archiveCache`（下载到 `bytes.path` 缓存并复用；`files\` git 跟踪、`downloads\` 或空 git 忽略，跟踪状态由路径派生）、`localArchive`（git 跟踪的 ZIP，构建时解压）、`localDir`（git 跟踪的已解压目录，直接复制）。`bytes.sha256` 是可选的完整性 pin；`bytes.url` 仅作溯源/离线回退，在线 probe 不需要填写。固定 URL 原地换内容时用 `archiveCache` + `{version}` 路径，不再需要 `cacheByVersion`。
    - **`shape.type`**（字节怎么组装）：`archive`（ZIP/7z 解压）、`directory`（已解压文件直接复制）、`singleFile`（单个便携 EXE 直接放入 `App\<AppDir>\`）。`shape.mainExe` 是主程序；EXE 文件名带版本时用 `shape.mainExePattern` + `shape.launcherExe` 归一化；`shape.archiveRoot` 指定解压根。
 3. 按数据位置配置 `DataDirectories` / `ExternalDataDirectories` / `DataFiles` / `SeedDataFiles`（与三维无关，顶层字段）。若语言包/插件是主程序包外单独提供的，用 `BundledFiles` 配 URL 与 `App\<AppDir>\` 内目标路径，构建时下载并校验，不把本地文件复制进仓库。GitHub 单文件 50 MiB 起警告、100 MiB 硬拒、仓库建议 <1 GB，几 MB 的 zip 直接 git 跟踪即可，不需要 LFS/Release；zip 很大时才考虑 LFS（免费 10 GB 存储/月流量）或 GitHub Release 资产（单资产 <2 GiB）。若程序加载驱动/服务或写 HKLM，设 `RunAsAdmin: force`，让直接点击也通过 Launcher 弹 UAC 提权（拒绝则不启动；Windows 不允许静默绕过 UAC）。若程序把配置写在工作目录，用 `WorkingDirectory` 指向映射后的 `App\<AppDir>\<data目录>`，并用 `CommandLineArguments` 传 `--cwd .`、端口等参数（HFS 用这条链路免管理员启动）。
 4. 运行 `scripts\import_icons.ps1 -Name <name> -Exe <exe>` 生成图标；如需补丁/自定义步骤，放 `resources\` 或 `hooks\`。
 5. 跑 `scripts\check.ps1` 和 `scripts\build.ps1 -App <name>`；用 `-DryRun` 先确认版本与 URL。
-6. 安装成功后用 `.\scripts\check.ps1 -App <name> -MarkInstalled <版本>` 统一回写 `config.json` 的 `InstalledVersion` 并合并 README 状态表，否则 `check.ps1` 仍报旧版本。
+6. 安装成功后用 `.\scripts\check.ps1 -App <name> -MarkInstalled <版本>` 统一回写 `config.json` 的 `version.installed` 并合并 README 状态表，否则 `check.ps1` 仍报旧版本。
 
 删除软件直接删 `apps\<name>\` 目录，引擎和其它软件不受影响。完整检查清单见[实现说明](docs/IMPLEMENTATION_NOTES.md#6-新增软件检查清单)。
 

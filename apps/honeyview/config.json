@@ -21,8 +21,7 @@
     "source": "localArchive",
     "path": "files\\HONEYVIEW-PORTABLE.ZIP",
     "url": "https://bandisoft.app/honeyview/HONEYVIEW-PORTABLE.ZIP",
-    "sha256": "953a77eab404711c0503f379237a5bdbc90c2e1718f04ca5c5d2e7eff19eab9e",
-    "tracked": true
+    "sha256": "953a77eab404711c0503f379237a5bdbc90c2e1718f04ca5c5d2e7eff19eab9e"
   },
   "shape": {
     "type": "archive",

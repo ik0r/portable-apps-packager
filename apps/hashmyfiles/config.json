@@ -22,9 +22,7 @@
   },
   "bytes": {
     "source": "archiveCache",
-    "path": "files\\hashmyfiles-{version}.zip",
-    "url": "https://www.nirsoft.net/utils/hashmyfiles-x64.zip",
-    "tracked": true
+    "path": "files\\hashmyfiles-{version}.zip"
   },
   "shape": {
     "type": "archive",

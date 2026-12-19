@@ -122,6 +122,8 @@ function Expand-ConfigDimensions {
     }
     Set-Internal $Config 'VersionSource' ([pscustomobject]$vs)
     if ($version.PSObject.Properties['installed']) { Set-Internal $Config 'InstalledVersion' ([string]$version.installed) }
+    $packageOverride = if ($version.PSObject.Properties['packageOverride']) { [string]$version.packageOverride } else { '' }
+    Set-Internal $Config 'PackageVersionOverride' $packageOverride
 
     # --- bytes dimension -> download URL / pin / local source / cache ---
     $url = if ($bytes.PSObject.Properties['url']) { [string]$bytes.url } else { '' }
@@ -131,9 +133,6 @@ function Expand-ConfigDimensions {
     Set-Internal $Config 'LocalSourceArchive' ''
     Set-Internal $Config 'LocalSourceDir' ''
     Set-Internal $Config 'ArchiveCachePath' ''
-    $cacheByVersion = $false
-    if ($bytes.PSObject.Properties['cacheByVersion']) { $cacheByVersion = [bool]$bytes.cacheByVersion }
-    Set-Internal $Config 'CacheDownloadByVersion' $cacheByVersion
     switch ($bytes.source) {
         'download'     { }
         'archiveCache' {
@@ -157,8 +156,14 @@ function Expand-ConfigDimensions {
 
     # Remember the authored 3D shape for manifest provenance without changing
     # algorithms: manifest can now name the real dimension values.
-    $tracked = $false
-    if ($bytes.PSObject.Properties['tracked']) { $tracked = [bool]$bytes.tracked }
+    $dimPath = if ($bytes.PSObject.Properties['path']) { [string]$bytes.path } else { '' }
+    $normalizedDimPath = $dimPath -replace '/', '\'
+    $tracked = switch ([string]$bytes.source) {
+        'localArchive' { $true }
+        'localDir'     { $true }
+        'archiveCache' { $normalizedDimPath -ne '' -and $normalizedDimPath -notmatch '^downloads\\' }
+        default        { $false }
+    }
     Set-Internal $Config '_dims' ([pscustomobject]@{
         probe = $probe
         source = [string]$bytes.source
@@ -242,12 +247,18 @@ function Assert-AppConfig {
         $bytes -and $bytes.source -notin @('download','archiveCache')) {
         $errors += "online version.probe requires bytes.source download or archiveCache"
     }
-    # archiveCache needs a fetchable URL: online probes normally resolve it at
-    # runtime, but a static bytes.url is required when the probe does not carry
-    # one (e.g. urlHtml with a fixed download link). Either way a cache path is
-    # mandatory so the versioned-file name is predictable.
-    if ($version -and $version.probe -ne 'fixed' -and $bytes -and $bytes.source -eq 'archiveCache' -and -not $bytes.url) {
-        $errors += "bytes.source archiveCache with an online probe requires bytes.url"
+    # Online probes resolve the real download URL at build time; bytes.url is
+    # only a fallback when the probe cannot produce one (fixed probe + cache).
+    $probeHasUrl = $false
+    if ($version) {
+        switch ($version.probe) {
+            'github'  { $probeHasUrl = [bool]$version.AssetPattern }
+            'urlYaml' { $probeHasUrl = [bool]$version.DownloadUrlTemplate }
+            'urlHtml' { $probeHasUrl = [bool]($version.DownloadUrlRegex -or $version.DownloadUrlTemplate) }
+        }
+    }
+    if ($bytes -and $bytes.source -eq 'archiveCache' -and -not $bytes.url -and -not $probeHasUrl) {
+        $errors += "bytes.source archiveCache requires bytes.url when version.probe does not provide a download URL"
     }
     if ($bytes -and $bytes.source -eq 'archiveCache' -and -not $bytes.path) {
         $errors += "bytes.source archiveCache requires bytes.path"
@@ -271,7 +282,7 @@ function Assert-AppConfig {
         'version','bytes','shape',
         'AppDirName','CommandLineArguments','WorkingDirectory','BundledFiles',
         'DataFiles','DataDirectories','ExternalDataDirectories','SeedDataFiles',
-        'RunAsAdmin','ExcludePaths','PackageVersionOverride')
+        'RunAsAdmin','ExcludePaths')
     $actual = @($Config.PSObject.Properties.Name | Where-Object { $_ -notlike '_*' })
     foreach ($k in $actual) {
         if ($known -notcontains $k) { Write-Log "[$label] unknown config field '$k' (check for typos)" 'WARN' }

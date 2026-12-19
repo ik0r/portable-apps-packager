@@ -23,9 +23,7 @@
   "bytes": {
     "source": "archiveCache",
     "path": "files\\hash-{version}.zip",
-    "url": "https://keir.net/download/hash.zip",
-    "sha256": "33a09e669c70216e1cf30b0194127a59b9cfc1d342984c9d98bcaf91601e9110",
-    "tracked": true
+    "sha256": "33a09e669c70216e1cf30b0194127a59b9cfc1d342984c9d98bcaf91601e9110"
   },
   "shape": {
     "type": "archive",

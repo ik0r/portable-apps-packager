@@ -22,19 +22,18 @@
     "VersionRegex": "",
     "DownloadUrlTemplate": "",
     "FallbackUrlTemplate": "",
-    "DownloadUrlRegex": ""
+    "DownloadUrlRegex": "",
+    "packageOverride": null,
+    "_packageOverrideNote": "Optional packaged version when upstream version text cannot be padded directly (e.g. '2.4.0' for '2.4-rc07'). Leave null to derive from version.installed."
   },
   "bytes": {
     "source": "download",
-    "_sourceNote": "One of: download (online fetch into gitignored downloads\\; URL from the version probe or bytes.url) | archiveCache (fetch into a persistent cache at bytes.path, tracked or ignored) | localArchive (git-tracked ZIP in app dir, unpacked at build) | localDir (git-tracked extracted folder, copied as-is). Online probes (github/urlYaml/urlHtml) need download or archiveCache.",
+    "_sourceNote": "One of: download (online fetch into gitignored downloads\\; URL from the version probe) | archiveCache (fetch into a persistent cache at bytes.path; files\\ = tracked, downloads\\ = ignored) | localArchive (git-tracked ZIP in app dir, unpacked at build) | localDir (git-tracked extracted folder, copied as-is). Online probes (github/urlYaml/urlHtml) need download or archiveCache. bytes.url is optional provenance/fallback; online probes resolve the real download URL at build time.",
     "url": "",
     "path": "",
-    "tracked": false,
     "_sha256Note": "Optional SHA256 pin: highest-priority integrity anchor. On mismatch update this first, then delete downloads\\<file> and downloads\\<file>.sha256 and rebuild.",
     "sha256": "",
-    "_cacheByVersionNote": "Set true when the URL/filename carry no version and the publisher overwrites the same file in place (e.g. CoreTemp64.zip); cached downloads are named '<version>-<filename>' so upgrades refetch.",
-    "cacheByVersion": false,
-    "_pathNote": "For archiveCache: 'files\\MyApp-{version}.zip' is git-tracked under the app dir and keyed by version (recommended: a new release fetches fresh bytes, old versions are cleaned up); 'downloads\\MyApp-{version}.zip' or empty is gitignored. {version} is replaced with the resolved version. For localArchive/localDir: path relative to the app dir (usually 'files')."
+    "_pathNote": "For archiveCache: 'files\\MyApp-{version}.zip' is git-tracked under the app dir and keyed by version (recommended: a new release fetches fresh bytes, old versions are cleaned up); 'downloads\\MyApp-{version}.zip' or empty is gitignored. {version} is replaced with the resolved version. For localArchive/localDir: path relative to the app dir (usually 'files'). Git tracking is derived from this path: files\\ (or any non-downloads\\ app-relative path) is tracked, downloads\\ is ignored; there is no separate tracked flag."
   },
   "shape": {
     "type": "archive",
@@ -60,7 +59,5 @@
   "_BundledFilesNote": "Optional: extra files fetched from a URL at build time and copied into App\\<AppDirName>\\ (entries: {Url, Destination, Sha256?, CacheByVersion?}; Destination is app-root-relative). Use for official language packs/add-ons missing from the main archive. With Sha256 the cached copy is verified and refetched on mismatch; update the hash when upstream changes the file. CacheByVersion prefixes the cached filename with the app version for fixed URLs updated in place.",
   "BundledFiles": [],
   "_ExcludePathsNote": "Optional: app-relative read-only dirs with over-long paths that NSIS File cannot open (e.g. deep command libraries).",
-  "ExcludePaths": [],
-  "ArchiveRoot": "auto",
-  "PackageVersionOverride": null
+  "ExcludePaths": []
 }
