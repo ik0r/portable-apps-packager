@@ -3,17 +3,38 @@
     "appId":  "DeskflowPortable",
     "name":  "Deskflow Portable",
     "version":  "1.27.0",
-    "buildTime":  "2026-12-18T12:33:46.1566745+08:00",
+    "buildTime":  "2026-12-19T07:14:41.4782970+00:00",
     "sourceKind":  "downloaded",
     "upstreamUrl":  "https://github.com/deskflow/deskflow/releases/download/v1.27.0/deskflow-1.27.0-win-x64-portable.zip",
     "upstreamSha256":  "8d19004cc3625623489d96580c1b58fd13ee78185689907fd4478595f93fab9a",
-    "hashOrigin":  "asset-digest-or-sidecar",
-    "configDownloadUrl":  "https://github.com/deskflow/deskflow/releases/download/v1.27.0/deskflow-1.27.0-win-x64-portable.zip",
+    "sourceSha256":  "8d19004cc3625623489d96580c1b58fd13ee78185689907fd4478595f93fab9a",
+    "hashOrigin":  "github-digest",
+    "configDownloadUrl":  "",
+    "dimensions":  {
+                       "probe":  "github",
+                       "source":  "download",
+                       "tracked":  false,
+                       "shape":  "archive"
+                   },
     "packageFile":  "DeskflowPortable_1.27.0.paf.exe",
-    "packageSha256":  "bd07eaa71dc1ce91e1c3218b7566200132fa2d767251d30fede59975f6db9174",
+    "packageSha256":  "72843e8a328f41a5afe62ff34e508df7772e737e7c8305c5807936f7553718b7",
     "toolchainSha256":  {
-                            "build.ps1":  "1fb8a470a3f42cc176f2f3c86ff3aa48b1c7e34fb8a92ac7ef3164f5443a6f51",
-                            "common.ps1":  "11705c2420ba73483f79738141fa4e9b4a0024d6db1c6c093261f7bd1d6a16af",
-                            "7z.exe":  "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76"
-                        }
+                            "build.ps1":  "83c6d91b25a5c0a0832537089cf2fb1a1b1f3e499f28bb163a3f9cc01c49265a",
+                            "common.ps1":  "a26c089bfcb68c5a95cb57dae66921bac2c711faac356bb9664a85aaae1cde98",
+                            "7z.exe":  "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76",
+                            "LauncherPackageSha256":  "7bc93e47b885d5e953fa2082a2e65169ae98128026ac4d747f774a23bd01345b",
+                            "LauncherKeySha256":  "29dd8077d33dabff79fcb4356e66d4b27f2a561c9ef53537430e7e847c8dd1a0",
+                            "InstallerPackageSha256":  "819cf1edd6203255804125849ef2444e431624c42d9d44daff2cb135ba3f26aa",
+                            "InstallerKeySha256":  "af7a9386b5cca1538fa501f0416eb0946686f5dc1bfdef6b6a21eed23687878e",
+                            "TemplatePackageSha256":  "8aaf17a33b3cc8e9bf759578e8664f15fbd0b08d4643abf003f7efa7021369f6",
+                            "TemplateKeySha256":  "e020042a9fa6c88fc1f9b1b0ae0c596fbe364b80b995179e8d67f6e778e30450"
+                        },
+    "buildInputsSha256":  {
+                              "configSha256":  "e65032ab8b17d284841d6efe828d67a92ce5ae2114fdebfe83929c1014365bda",
+                              "resourcesSha256":  null,
+                              "hooksSha256":  null,
+                              "iconsSha256":  "bb2ebc82f33b0b6b1468ace5e4d2915d89a58fb81ffbb11e5f31fb2d538d0153"
+                          },
+    "verified":  true,
+    "verifiedAt":  "2026-12-19T07:14:41.6470426+00:00"
 }

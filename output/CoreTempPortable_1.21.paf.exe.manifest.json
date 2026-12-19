@@ -1,17 +1,40 @@
 {
     "schema":  1,
-    "backfilled":  true,
     "appId":  "CoreTempPortable",
     "name":  "Core Temp Portable",
     "version":  "1.21",
-    "buildTime":  "2026-12-17T14:02:22.8715171+08:00",
-    "sourceKind":  "unknown",
+    "buildTime":  "2026-12-19T07:14:15.2666984+00:00",
+    "sourceKind":  "downloads-archive-cache",
     "upstreamUrl":  "https://www.alcpu.com/CoreTemp/CoreTemp64.zip",
-    "upstreamSha256":  null,
-    "hashOrigin":  "none",
+    "upstreamSha256":  "407a5dffbcaf43098200b7f6ae7875974cb7f1891b535837055de09a1f3d154f",
+    "sourceSha256":  "407a5dffbcaf43098200b7f6ae7875974cb7f1891b535837055de09a1f3d154f",
+    "hashOrigin":  "sidecar",
+    "configDownloadUrl":  "",
+    "dimensions":  {
+                       "probe":  "urlHtml",
+                       "source":  "archiveCache",
+                       "tracked":  false,
+                       "shape":  "archive"
+                   },
     "packageFile":  "CoreTempPortable_1.21.paf.exe",
-    "packageSha256":  "bb9679a3933e2465f76e8b09f7b68de2781b0a041075418abe6ef9421320c970",
+    "packageSha256":  "533d05de9e41c00274610a5acf4557183c978abc43e5e6ff0568dfbc63d73d0d",
     "toolchainSha256":  {
-
-                        }
+                            "build.ps1":  "83c6d91b25a5c0a0832537089cf2fb1a1b1f3e499f28bb163a3f9cc01c49265a",
+                            "common.ps1":  "a26c089bfcb68c5a95cb57dae66921bac2c711faac356bb9664a85aaae1cde98",
+                            "7z.exe":  "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76",
+                            "LauncherPackageSha256":  "7bc93e47b885d5e953fa2082a2e65169ae98128026ac4d747f774a23bd01345b",
+                            "LauncherKeySha256":  "29dd8077d33dabff79fcb4356e66d4b27f2a561c9ef53537430e7e847c8dd1a0",
+                            "InstallerPackageSha256":  "819cf1edd6203255804125849ef2444e431624c42d9d44daff2cb135ba3f26aa",
+                            "InstallerKeySha256":  "af7a9386b5cca1538fa501f0416eb0946686f5dc1bfdef6b6a21eed23687878e",
+                            "TemplatePackageSha256":  "8aaf17a33b3cc8e9bf759578e8664f15fbd0b08d4643abf003f7efa7021369f6",
+                            "TemplateKeySha256":  "e020042a9fa6c88fc1f9b1b0ae0c596fbe364b80b995179e8d67f6e778e30450"
+                        },
+    "buildInputsSha256":  {
+                              "configSha256":  "6d2b02a71308dfaece0fa2f303e1d07901d1a9400015fde0020be9ac7d8d7e80",
+                              "resourcesSha256":  null,
+                              "hooksSha256":  null,
+                              "iconsSha256":  "c8b4de14f2b94fc3309b7f99522acb791c18b37f3ad321a72221e8f8f157f7fa"
+                          },
+    "verified":  true,
+    "verifiedAt":  "2026-12-19T07:14:15.3818401+00:00"
 }

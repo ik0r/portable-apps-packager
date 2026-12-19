@@ -1,17 +1,40 @@
 {
     "schema":  1,
-    "backfilled":  true,
     "appId":  "WindTermPortable",
     "name":  "WindTerm Portable",
     "version":  "2.7.0",
-    "buildTime":  "2026-12-16T19:25:40.9287593+08:00",
-    "sourceKind":  "unknown",
+    "buildTime":  "2026-12-19T07:26:17.9247929+00:00",
+    "sourceKind":  "downloaded",
     "upstreamUrl":  "https://github.com/kingToolbox/WindTerm/releases/download/2.7.0/WindTerm_2.7.0_Windows_Portable_x86_64.zip",
-    "upstreamSha256":  null,
-    "hashOrigin":  "none",
+    "upstreamSha256":  "b05c3c7371340ff1302967247ffcd3a3ba27b237f72010e9157086143c453e50",
+    "sourceSha256":  "b05c3c7371340ff1302967247ffcd3a3ba27b237f72010e9157086143c453e50",
+    "hashOrigin":  "sidecar",
+    "configDownloadUrl":  "",
+    "dimensions":  {
+                       "probe":  "github",
+                       "source":  "download",
+                       "tracked":  false,
+                       "shape":  "archive"
+                   },
     "packageFile":  "WindTermPortable_2.7.0.paf.exe",
-    "packageSha256":  "7b404f14bc512248fab50f0489c7e996f345a95daacbc9d19a7234bab085dc98",
+    "packageSha256":  "5d4a2dd9453b0cf98d55fe75c677539ed29b30c42882d4d39ed2a0d8c03bd225",
     "toolchainSha256":  {
-
-                        }
+                            "build.ps1":  "83c6d91b25a5c0a0832537089cf2fb1a1b1f3e499f28bb163a3f9cc01c49265a",
+                            "common.ps1":  "a26c089bfcb68c5a95cb57dae66921bac2c711faac356bb9664a85aaae1cde98",
+                            "7z.exe":  "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76",
+                            "LauncherPackageSha256":  "7bc93e47b885d5e953fa2082a2e65169ae98128026ac4d747f774a23bd01345b",
+                            "LauncherKeySha256":  "29dd8077d33dabff79fcb4356e66d4b27f2a561c9ef53537430e7e847c8dd1a0",
+                            "InstallerPackageSha256":  "819cf1edd6203255804125849ef2444e431624c42d9d44daff2cb135ba3f26aa",
+                            "InstallerKeySha256":  "af7a9386b5cca1538fa501f0416eb0946686f5dc1bfdef6b6a21eed23687878e",
+                            "TemplatePackageSha256":  "8aaf17a33b3cc8e9bf759578e8664f15fbd0b08d4643abf003f7efa7021369f6",
+                            "TemplateKeySha256":  "e020042a9fa6c88fc1f9b1b0ae0c596fbe364b80b995179e8d67f6e778e30450"
+                        },
+    "buildInputsSha256":  {
+                              "configSha256":  "038ae9cf23fbeb1cf0c201cdf9adcbfe4be14d95b35d5f2098982fa0e782eb15",
+                              "resourcesSha256":  null,
+                              "hooksSha256":  null,
+                              "iconsSha256":  "69c93f94018dbbf66ce2b720f1e27e8ddd5f0877557dd53e50523e7e2e47eb97"
+                          },
+    "verified":  true,
+    "verifiedAt":  "2026-12-19T07:26:18.2401754+00:00"
 }

@@ -3,17 +3,38 @@
     "appId":  "AirPlayPortable",
     "name":  "AirPlay Portable",
     "version":  "20130401",
-    "buildTime":  "2026-12-18T12:34:27.2535179+08:00",
+    "buildTime":  "2026-12-19T07:11:30.3209300+00:00",
     "sourceKind":  "git-tracked-dir",
-    "upstreamUrl":  "https://github.com/Nigh/Airplay-win32-player-binary-Archive/releases/download/Archive01/AIRPLAY-20130401.exe",
+    "upstreamUrl":  null,
     "upstreamSha256":  null,
-    "hashOrigin":  "git-tracked",
+    "sourceSha256":  "9e508aea8790cfaa21fa746738fc48fd09d3b658815d1fcdaa85c0d3a76e50c9",
+    "hashOrigin":  "git-tracked-dir-tree",
     "configDownloadUrl":  "https://github.com/Nigh/Airplay-win32-player-binary-Archive/releases/download/Archive01/AIRPLAY-20130401.exe",
+    "dimensions":  {
+                       "probe":  "fixed",
+                       "source":  "localDir",
+                       "tracked":  true,
+                       "shape":  "directory"
+                   },
     "packageFile":  "AirPlayPortable_20130401.paf.exe",
-    "packageSha256":  "d14da6ea6fccc09a1a4512a6a7b48a11cc6415fe4f4e25920b28cfe6ebcfca98",
+    "packageSha256":  "9ad2e7ba07ea13be36b91da92cfbfd09ac11e59dec42ed5a50c62a3924051613",
     "toolchainSha256":  {
-                            "build.ps1":  "1fb8a470a3f42cc176f2f3c86ff3aa48b1c7e34fb8a92ac7ef3164f5443a6f51",
-                            "common.ps1":  "11705c2420ba73483f79738141fa4e9b4a0024d6db1c6c093261f7bd1d6a16af",
-                            "7z.exe":  "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76"
-                        }
+                            "build.ps1":  "83c6d91b25a5c0a0832537089cf2fb1a1b1f3e499f28bb163a3f9cc01c49265a",
+                            "common.ps1":  "a26c089bfcb68c5a95cb57dae66921bac2c711faac356bb9664a85aaae1cde98",
+                            "7z.exe":  "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76",
+                            "LauncherPackageSha256":  "7bc93e47b885d5e953fa2082a2e65169ae98128026ac4d747f774a23bd01345b",
+                            "LauncherKeySha256":  "29dd8077d33dabff79fcb4356e66d4b27f2a561c9ef53537430e7e847c8dd1a0",
+                            "InstallerPackageSha256":  "819cf1edd6203255804125849ef2444e431624c42d9d44daff2cb135ba3f26aa",
+                            "InstallerKeySha256":  "af7a9386b5cca1538fa501f0416eb0946686f5dc1bfdef6b6a21eed23687878e",
+                            "TemplatePackageSha256":  "8aaf17a33b3cc8e9bf759578e8664f15fbd0b08d4643abf003f7efa7021369f6",
+                            "TemplateKeySha256":  "e020042a9fa6c88fc1f9b1b0ae0c596fbe364b80b995179e8d67f6e778e30450"
+                        },
+    "buildInputsSha256":  {
+                              "configSha256":  "3f245579d89d2159fb5fc1e0720d9abb8863a78c32caef947ae6f67f96fe1028",
+                              "resourcesSha256":  null,
+                              "hooksSha256":  null,
+                              "iconsSha256":  "4e3556454d9e07a370341f27530d14ccabe73eedb176363b50b6f1fc340fbc60"
+                          },
+    "verified":  true,
+    "verifiedAt":  "2026-12-19T07:11:30.5451482+00:00"
 }
