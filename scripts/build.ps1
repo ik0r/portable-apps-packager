@@ -23,6 +23,10 @@
 .PARAMETER CleanStage
   Remove this build's staging tree on success (failures are kept for inspection).
   Off by default; clean.ps1 can also be run separately.
+.PARAMETER NoPruneStale
+  Keep older-version manifests/installers of the rebuilt app in output\ instead
+  of removing them after a successful build. On by default (prune runs); GitHub
+  Releases hold the historical versions.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$App,
@@ -31,7 +35,8 @@ param(
     [switch]$NoUpdateCheck,
     [switch]$DryRun,
     [switch]$Verify,
-    [switch]$CleanStage
+    [switch]$CleanStage,
+    [switch]$NoPruneStale
 )
 
 $ErrorActionPreference = 'Stop'
@@ -776,6 +781,16 @@ foreach ($appDir in $appDirs) {
         if ($CleanStage -and $ctx.StageRoot -and (Test-Path -LiteralPath $ctx.StageRoot)) {
             Remove-Item -LiteralPath $ctx.StageRoot -Recurse -Force
             Write-Log "Removed staging: $($ctx.StageRoot)"
+        }
+
+        # One version per app in output\: after a successful build, prune this
+        # app's older-version manifests + installers. Releases hold history.
+        # Skipped apps are left untouched (their manifest is already current).
+        if (-not $NoPruneStale) {
+            $pruned = Remove-StaleVersionArtifacts -OutputDir $tools.OutputDir -AppId $ctx.Config.Id -KeepVersion $ctx.Version
+            if ($pruned -and $pruned.Count -gt 0) {
+                Write-Log "Pruned stale artifacts of $($ctx.Config.Id): $($pruned -join ', ')"
+            }
         }
 
         Write-Log "DONE: $($ctx.Config.Id) $($ctx.Version)" 'OK'

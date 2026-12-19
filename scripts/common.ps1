@@ -528,6 +528,55 @@ function Remove-StaleVersionCaches {
 }
 
 
+# After a successful build of AppId@KeepVersion, delete build manifests and
+# paired installers of the SAME app with a strictly older version. This keeps
+# the git-tracked output\ tree at one version per app; the GitHub Releases are
+# the historical record. appId/version are read from manifest CONTENT, not the
+# filename, so a renamed file cannot be misclassified. Only strictly older
+# versions are pruned: rebuilding an old version must never erase a newer one.
+# Unreadable manifests are skipped (conservative). Returns the removed names.
+function Remove-StaleVersionArtifacts {
+    param(
+        [string]$OutputDir,
+        [string]$AppId,
+        [string]$KeepVersion
+    )
+    if (-not $OutputDir -or -not $AppId -or -not $KeepVersion) { return @() }
+    if (-not (Test-Path -LiteralPath $OutputDir)) { return @() }
+    $removed = @()
+    $manifests = @(Get-ChildItem -LiteralPath $OutputDir -File -Filter '*.paf.exe.manifest.json' -ErrorAction SilentlyContinue)
+    foreach ($mf in $manifests) {
+        $recordedAppId = $null
+        $recordedVersion = $null
+        try {
+            $obj = Get-Content -LiteralPath $mf.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+            $recordedAppId = [string]$obj.appId
+            $recordedVersion = [string]$obj.version
+        } catch {
+            Write-Log "Skipping unreadable manifest $($mf.Name): $_" 'WARN'
+            continue
+        }
+        if ($recordedAppId -ne $AppId) { continue }
+        if ($recordedVersion -eq $KeepVersion) { continue }
+        if (-not (Compare-Version -A $KeepVersion -B $recordedVersion)) {
+            Write-Log "Keeping newer manifest $($mf.Name) (keep=$KeepVersion found=$recordedVersion)" 'WARN'
+            continue
+        }
+        # Derive the installer path from the manifest filename so the pair
+        # always matches, even if the manifest content was edited by hand.
+        $pkg = $mf.FullName -replace '\.manifest\.json$', ''
+        Remove-Item -LiteralPath $mf.FullName -Force
+        $removed += $mf.Name
+        if (Test-Path -LiteralPath $pkg) {
+            Remove-Item -LiteralPath $pkg -Force
+            $removed += (Split-Path $pkg -Leaf)
+        }
+        Write-Log "Removed stale older artifact: $($mf.Name) (kept $AppId $KeepVersion)"
+    }
+    return $removed
+}
+
+
 # Replace the value of one top-level JSON property by line, leaving every
 # other byte (including _note/_notes prose that mentions the field) intact.
 # Used by check.ps1 -MarkInstalled to update version.installed in place.

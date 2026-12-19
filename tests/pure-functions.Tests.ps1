@@ -175,6 +175,59 @@ Describe 'Remove-StaleVersionCaches' {
     }
 }
 
+Describe 'Remove-StaleVersionArtifacts' {
+    It 'deletes older-version manifest + installer of the same app, keeps current' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $tmp = Join-Path $env:TEMP ('pap_prune_' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $tmp -Force | Out-Null
+        try {
+            $fx = [pscustomobject]@{ Tools = [pscustomobject]@{ OutputDir = $tmp } }
+            New-FakePackage -Fixture $fx -AppId 'BitwardenPortable' -Name 'Bitwarden' -Version '2026.11.2' | Out-Null
+            New-FakePackage -Fixture $fx -AppId 'BitwardenPortable' -Name 'Bitwarden' -Version '2026.11.1' | Out-Null
+
+            $removed = @(Remove-StaleVersionArtifacts -OutputDir $tmp -AppId 'BitwardenPortable' -KeepVersion '2026.11.2')
+
+            Assert-Equal (Test-Path (Join-Path $tmp 'BitwardenPortable_2026.11.2.paf.exe')) $true 'current installer kept'
+            Assert-Equal (Test-Path (Join-Path $tmp 'BitwardenPortable_2026.11.2.paf.exe.manifest.json')) $true 'current manifest kept'
+            Assert-Equal (Test-Path (Join-Path $tmp 'BitwardenPortable_2026.11.1.paf.exe')) $false 'older installer removed'
+            Assert-Equal (Test-Path (Join-Path $tmp 'BitwardenPortable_2026.11.1.paf.exe.manifest.json')) $false 'older manifest removed'
+            Assert-Equal ($removed.Count -ge 2) $true 'reports both removed files'
+        } finally { Remove-TestPath $tmp }
+    }
+    It 'leaves other apps and newer versions untouched' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $tmp = Join-Path $env:TEMP ('pap_prune_' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $tmp -Force | Out-Null
+        try {
+            $fx = [pscustomobject]@{ Tools = [pscustomobject]@{ OutputDir = $tmp } }
+            New-FakePackage -Fixture $fx -AppId 'TermarkPortable' -Name 'Termark' -Version '1.10.0' | Out-Null
+            New-FakePackage -Fixture $fx -AppId 'TermarkPortable' -Name 'Termark' -Version '1.10.1' | Out-Null
+            New-FakePackage -Fixture $fx -AppId 'OtherPortable' -Name 'Other' -Version '1.0.0' | Out-Null
+
+            # Rebuilding an OLD version must not delete a newer one, nor other apps.
+            Remove-StaleVersionArtifacts -OutputDir $tmp -AppId 'TermarkPortable' -KeepVersion '1.10.0' | Out-Null
+
+            Assert-Equal (Test-Path (Join-Path $tmp 'TermarkPortable_1.10.1.paf.exe.manifest.json')) $true 'newer manifest kept on old rebuild'
+            Assert-Equal (Test-Path (Join-Path $tmp 'TermarkPortable_1.10.0.paf.exe.manifest.json')) $true 'rebuilt version kept'
+            Assert-Equal (Test-Path (Join-Path $tmp 'OtherPortable_1.0.0.paf.exe.manifest.json')) $true 'other app untouched'
+        } finally { Remove-TestPath $tmp }
+    }
+    It 'skips unreadable manifests instead of deleting them' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $tmp = Join-Path $env:TEMP ('pap_prune_' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $tmp -Force | Out-Null
+        try {
+            [System.IO.File]::WriteAllText((Join-Path $tmp 'BitwardenPortable_2026.11.1.paf.exe.manifest.json'), '{ not json')
+            [System.IO.File]::WriteAllText((Join-Path $tmp 'BitwardenPortable_2026.11.1.paf.exe'), 'x')
+
+            Remove-StaleVersionArtifacts -OutputDir $tmp -AppId 'BitwardenPortable' -KeepVersion '2026.11.2' | Out-Null
+
+            Assert-Equal (Test-Path (Join-Path $tmp 'BitwardenPortable_2026.11.1.paf.exe.manifest.json')) $true 'corrupt manifest left for inspection'
+            Assert-Equal (Test-Path (Join-Path $tmp 'BitwardenPortable_2026.11.1.paf.exe')) $true 'its installer left too'
+        } finally { Remove-TestPath $tmp }
+    }
+}
+
 Describe 'Set-ConfigJsonProperty' {
     It 'MarkInstalled updates version.installed in a 3D config' {
         . (Join-Path $PSScriptRoot 'test-helpers.ps1')
