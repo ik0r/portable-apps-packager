@@ -3,7 +3,7 @@
     "appId":  "PixPinPortable",
     "name":  "PixPin Portable",
     "version":  "3.7.4.8",
-    "buildTime":  "2026-12-20T00:34:16.9130022+08:00",
+    "buildTime":  "2026-12-19T16:56:03.2495205+00:00",
     "sourceKind":  "downloaded",
     "upstreamUrl":  "https://download.pixpinapp.com/PixPin_win_3.7.4.8.zip",
     "upstreamSha256":  "8b7dc241811cc79013dc0802571fc016b8a151c81a90c7990a3cf2696344a67a",
@@ -17,10 +17,10 @@
                        "shape":  "archive"
                    },
     "packageFile":  "PixPinPortable_3.7.4.8.paf.exe",
-    "packageSha256":  "a9af8ac7a4f84f2553fc3ba8d97cc4906d3acb124b1d7e56d2e10a6ec823b307",
+    "packageSha256":  "940e5c2619c0ce2467ce19dcfca1be7652c57b21a47985f415a9e4c041b0e389",
     "toolchainSha256":  {
-                            "build.ps1":  "58bd1d10707396bb877caadcf50bfd63c194a5cbf7b3a9f54342ae132d996ac7",
-                            "common.ps1":  "6cf95f86c1539dd191df4a42c66f8e9a87485a5cafea9626c8aaab4c247e6d1a",
+                            "build.ps1":  "83c6d91b25a5c0a0832537089cf2fb1a1b1f3e499f28bb163a3f9cc01c49265a",
+                            "common.ps1":  "a26c089bfcb68c5a95cb57dae66921bac2c711faac356bb9664a85aaae1cde98",
                             "7z.exe":  "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76",
                             "LauncherPackageSha256":  "7bc93e47b885d5e953fa2082a2e65169ae98128026ac4d747f774a23bd01345b",
                             "LauncherKeySha256":  "29dd8077d33dabff79fcb4356e66d4b27f2a561c9ef53537430e7e847c8dd1a0",
@@ -30,11 +30,11 @@
                             "TemplateKeySha256":  "e020042a9fa6c88fc1f9b1b0ae0c596fbe364b80b995179e8d67f6e778e30450"
                         },
     "buildInputsSha256":  {
-                              "configSha256":  "641c46cb77a5c6a25ff821a52a8d08e1ef9191cfad705c06ffd59db49a6c9dd1",
-                              "resourcesSha256":  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                              "hooksSha256":  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                              "configSha256":  "a45bba8ee425b1f5cd137f8ecea63cd4956dfb428568c3875d35dbf448a44a65",
+                              "resourcesSha256":  null,
+                              "hooksSha256":  null,
                               "iconsSha256":  "71a844c204ad44d8bfd86220ec9e206784bc7e79e4415adcdd421843dc4e15a3"
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-20T00:34:54.0000000+08:00"
+    "verifiedAt":  "2026-12-19T16:56:03.4869646+00:00"
 }
