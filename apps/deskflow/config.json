@@ -16,7 +16,6 @@
   },
 
   "InstalledVersion": "1.27.0",
-  "CurrentDownloadUrl": "https://github.com/deskflow/deskflow/releases/download/v1.27.0/deskflow-1.27.0-win-x64-portable.zip",
 
   "AppDirName": "Deskflow",
   "MainExe": "deskflow.exe",

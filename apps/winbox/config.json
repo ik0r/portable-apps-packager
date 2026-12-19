@@ -16,7 +16,6 @@
   },
 
   "InstalledVersion": "4.5",
-  "CurrentDownloadUrl": "https://download.mikrotik.com/routeros/winbox/4.5/WinBox_Windows.zip",
 
   "AppDirName": "WinBox",
   "MainExe": "WinBox.exe",

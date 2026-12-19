@@ -16,7 +16,6 @@
   },
 
   "InstalledVersion": "1.2.3",
-  "CurrentDownloadUrl": "https://github.com/binaricat/Netcatty/releases/download/v1.2.3/Netcatty-1.2.3-win-x64.zip",
 
   "AppDirName": "Netcatty",
   "MainExe": "Netcatty.exe",

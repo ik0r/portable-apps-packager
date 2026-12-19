@@ -16,7 +16,6 @@
   },
 
   "InstalledVersion": "3.4.3",
-  "CurrentDownloadUrl": "https://github.com/rejetto/hfs/releases/download/v3.4.3/hfs-windows-x64-3.4.3.zip",
 
   "AppDirName": "HFS3",
   "MainExe": "hfs.exe",

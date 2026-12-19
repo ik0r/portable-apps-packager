@@ -153,7 +153,7 @@ Describe 'Get-DownloadMismatchMessage' {
         Assert-Equal ($msg -match 'build manifest') $true 'manifest anchor'
         Assert-Equal ($msg -match 'normal build without -NoUpdateCheck') $true 'prefer normal build to re-resolve URL/digest'
         Assert-Equal ($msg -match 'explicit ExpectedSha256 in config\.json') $true 'explicit pin alternative'
-        Assert-Equal ($msg -match 'CurrentDownloadUrl') $true 'offline rebuild must verify the configured URL'
+        Assert-Equal ($msg -match "manifest's upstreamUrl") $true 'offline rebuild must verify the URL recorded in the manifest'
         Assert-Equal ($msg -match 'delete the manifest') $true 'offline rebuild must remove the old manifest'
         Assert-Equal ($msg -match "cache \('C:\\cache\\app\.zip'\)") $true 'cache must be removed'
         Assert-Equal ($msg -match 'config\.json ExpectedSha256 pin') $false 'must not claim a config pin'

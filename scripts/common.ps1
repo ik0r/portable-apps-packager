@@ -426,7 +426,7 @@ function Get-DownloadMismatchMessage {
             "Downloaded bytes are not the official pinned tool. Check the URL or proxy; do NOT delete the cache to bypass a hard-coded official hash."
         }
         'manifest-sidecar' {
-            "This version's build manifest$manifestText recorded the previous upstream hash. Preferred recovery: run a normal build without -NoUpdateCheck so the URL and digest are resolved again. Or, after verification, set an explicit ExpectedSha256 in config.json; the config pin wins and the manifest can still supply the URL, so deleting it is unnecessary. Only if you must rebuild offline with -NoUpdateCheck, confirm CurrentDownloadUrl in config.json still points to the intended version, then delete the manifest$manifestText, the cache ('$Destination') and its sidecar ('$SidecarPath') before rebuilding."
+            "This version's build manifest$manifestText recorded the previous upstream hash. Preferred recovery: run a normal build without -NoUpdateCheck so the URL and digest are resolved again. Or, after verification, set an explicit ExpectedSha256 in config.json; the config pin wins and the manifest can still supply the URL, so deleting it is unnecessary. Only if you must rebuild offline with -NoUpdateCheck, confirm the manifest's upstreamUrl still points to the intended version (network-sourced apps only keep the URL in the manifest; frozen apps keep it in config.json), then delete the manifest$manifestText, the cache ('$Destination') and its sidecar ('$SidecarPath') before rebuilding."
         }
         default {
             "If upstream replaced the file intentionally, remove BOTH the cache ('$Destination') and its sidecar ('$SidecarPath'), then rebuild to record a new baseline."

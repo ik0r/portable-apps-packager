@@ -17,7 +17,6 @@
   },
 
   "InstalledVersion": "2026.11.2",
-  "CurrentDownloadUrl": "https://github.com/bitwarden/clients/releases/download/desktop-v2026.11.1/bit-Bitwarden-Portable-2026.11.1.exe",
 
   "AppDirName": "Bitwarden",
   "MainExe": "Bitwarden.exe",
