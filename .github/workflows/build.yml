@@ -76,7 +76,7 @@ jobs:
           # exists; this also avoids the top-level-array ConvertFrom-Json trap.
           $prevEap = $ErrorActionPreference
           $ErrorActionPreference = 'Continue'
-          try { gh release view $tag 2>$null | Out-Null } catch { }
+          try { gh release view $tag 2>&1 | Out-Null } catch { }
           $exists = ($LASTEXITCODE -eq 0)
           $ErrorActionPreference = $prevEap
 
@@ -98,6 +98,14 @@ jobs:
           # PowerShell 5.1 >> operator emits UTF-16 and breaks output parsing.
           $out = "tag=$tag`nshould_build=$shouldBuild`n"
           [System.IO.File]::AppendAllText($env:GITHUB_OUTPUT, $out, (New-Object System.Text.UTF8Encoding($false)))
+
+          # The gh probes above leave a non-zero $LASTEXITCODE and stderr
+          # ErrorRecords behind. On the runner that made the whole step exit 1
+          # even though the output was written correctly. State travels via
+          # GITHUB_OUTPUT, so end explicitly with success.
+          $global:LASTEXITCODE = 0
+          $Error.Clear()
+          exit 0
 
       - name: Verify / bootstrap PortableApps tools
         if: steps.detect.outputs.should_build == 'true'
