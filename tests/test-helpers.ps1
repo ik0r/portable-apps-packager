@@ -23,13 +23,11 @@ $baseConfig = @'
   "Id": "FixturePortable",
   "Name": "Fixture",
   "AppDirName": "Fixture",
-  "MainExe": "Fixture.exe",
   "Category": "Utilities",
   "License": { "Shareable": true, "OpenSource": false, "Freeware": true, "CommercialUse": true },
-  "VersionSource": { "Type": "Manual" },
-  "InstalledVersion": "1.0.0",
-  "CurrentDownloadUrl": "",
-  "ExpectedSha256": ""
+  "version": { "probe": "fixed", "installed": "1.0.0" },
+  "bytes": { "source": "localDir", "path": "files" },
+  "shape": { "type": "directory", "mainExe": "Fixture.exe" }
 }
 '@
 

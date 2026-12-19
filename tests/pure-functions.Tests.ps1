@@ -15,6 +15,15 @@ Describe 'Get-SemVer' {
         . (Join-Path $PSScriptRoot 'test-helpers.ps1')
         Assert-Equal (Get-SemVer '1.10.0') '1.10.0' 'plain version'
     }
+    It 'normalizes comma-separated PE FileVersion values' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        Assert-Equal (Get-SemVer '5, 53, 0, 0') '5.53.0.0' 'PE comma version'
+        Assert-Equal (Get-NormalizedVersion '5, 53, 0, 0') '5.53' 'normalized display version'
+        Assert-Equal (Get-ComparableVersionKey '6.29.0.1') '6.29' 'PE revision ignored'
+        Assert-Equal (Get-ComparableVersionKey '6.29') '6.29' 'display version key'
+        Assert-Equal (Get-VersionDigitsKey '1.04') '104' 'legacy digit key'
+        Assert-Equal (Get-VersionDigitsKey '1.0.4') '104' 'PE digit key'
+    }
 }
 
 Describe 'ConvertTo-PackageVersion' {
@@ -30,12 +39,139 @@ Describe 'ConvertTo-PackageVersion' {
     }
 }
 
+Describe 'Compare-Version' {
+    It 'compares numeric dotted versions and tolerates rc tags' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        Assert-Equal (Compare-Version '2.52' '2.51') $true '2.52 > 2.51'
+        Assert-Equal (Compare-Version '2.52' '2.52') $false 'equal is not newer'
+        Assert-Equal (Compare-Version '2.52' '3.0') $false 'lower is not newer'
+        Assert-Equal (Compare-Version '2.4-rc07' '2.4') $false 'rc core equals release core'
+        Assert-Equal (Compare-Version '1.10.1' '1.10.0') $true 'third component'
+    }
+}
+
+Describe 'Get-ExecutableFileVersion' {
+    It 'reads the PE version from the tracked HashMyFiles.exe' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $repoRoot = Split-Path -Parent $PSScriptRoot
+        $zip = Join-Path $repoRoot 'apps\hashmyfiles\files\hashmyfiles-2.52.zip'
+        $tmp = Join-Path $env:TEMP ('pap_pe_' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $tmp -Force | Out-Null
+        try {
+            Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force
+            $exe = Get-ChildItem -LiteralPath $tmp -Recurse -File -Filter 'HashMyFiles.exe' | Select-Object -First 1
+            Assert-Equal (Get-ExecutableFileVersion -Path $exe.FullName) '2.52' 'PE FileVersion'
+        } finally { Remove-TestPath $tmp }
+    }
+    It 'throws when the file is missing' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $threw = $false
+        try { Get-ExecutableFileVersion -Path (Join-Path $env:TEMP 'pap_no_such_exe.exe') } catch { $threw = $true }
+        Assert-Equal $threw $true 'missing exe must throw'
+    }
+}
+
+Describe 'Get-AppArchiveCachePath' {
+    It 'treats files\ paths as tracked and downloads\ paths as ignored' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $tools = Get-ToolPaths
+        $appDir = Join-Path $tools.AppsDir 'hashmyfiles'
+        $cfg = [pscustomobject]@{
+            ArchiveCachePath = 'files\hashmyfiles-{version}.zip'
+            CurrentDownloadUrl = 'https://www.nirsoft.net/utils/hashmyfiles-x64.zip'
+        }
+        $tracked = Get-AppArchiveCachePath -Config $cfg -AppDir $appDir -Tools $tools -Version '2.52'
+        Assert-Equal $tracked.Path (Join-Path $appDir 'files\hashmyfiles-2.52.zip') 'versioned tracked cache path'
+        Assert-Equal $tracked.Tracked $true 'files\ cache is git-tracked'
+        Assert-Equal $tracked.Versioned $true 'template is version-keyed'
+
+        $cfg.ArchiveCachePath = 'downloads\hashmyfiles-{version}.zip'
+        $ignored = Get-AppArchiveCachePath -Config $cfg -AppDir $appDir -Tools $tools -Version '2.60'
+        Assert-Equal $ignored.Path (Join-Path $tools.DownloadsDir 'hashmyfiles-2.60.zip') 'versioned downloads cache path'
+        Assert-Equal $ignored.Tracked $false 'downloads\ cache is gitignored'
+
+        $cfg.ArchiveCachePath = ''
+        $default = Get-AppArchiveCachePath -Config $cfg -AppDir $appDir -Tools $tools -Version '2.52'
+        Assert-Equal $default.Path (Join-Path $tools.DownloadsDir 'hashmyfiles-x64.zip') 'default cache path'
+        Assert-Equal $default.Tracked $false 'default cache is gitignored'
+    }
+}
+
+Describe 'Resolve-VersionSource fixed probe' {
+    It 'reports InstalledVersion without network for a fixed probe' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $tools = Get-ToolPaths
+        $cfg = Read-AppConfig -AppDir (Join-Path $tools.AppsDir 'bandizip6')
+        Assert-Equal $cfg.VersionSource.Type 'Manual' 'fixed probe maps to Manual'
+        $info = Resolve-VersionSource -Config $cfg -VersionOnly
+        Assert-Equal $info.Version $cfg.InstalledVersion 'fixed check reports InstalledVersion'
+        Assert-Equal $info.ExpectedShaSource 'config' 'fixed app keeps its pin as the byte anchor'
+    }
+}
+
+Describe 'Remove-StaleVersionCaches' {
+    It 'deletes other-version caches and sidecars but keeps the current one' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $tmp = Join-Path $env:TEMP ('pap_stale_' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $tmp -Force | Out-Null
+        try {
+            foreach ($n in @('hashmyfiles-2.52.zip','hashmyfiles-2.52.zip.sha256','hashmyfiles-2.60.zip','hashmyfiles-2.60.zip.sha256','other.txt')) {
+                [System.IO.File]::WriteAllText((Join-Path $tmp $n), 'x')
+            }
+            $cache = @{ Versioned = $true; Template = 'hashmyfiles-{version}.zip'; Path = (Join-Path $tmp 'hashmyfiles-2.60.zip') }
+            Remove-StaleVersionCaches -Cache $cache -KeepPath (Join-Path $tmp 'hashmyfiles-2.60.zip')
+            Assert-Equal (Test-Path (Join-Path $tmp 'hashmyfiles-2.60.zip')) $true 'current cache kept'
+            Assert-Equal (Test-Path (Join-Path $tmp 'hashmyfiles-2.60.zip.sha256')) $true 'current sidecar kept'
+            Assert-Equal (Test-Path (Join-Path $tmp 'hashmyfiles-2.52.zip')) $false 'old cache removed'
+            Assert-Equal (Test-Path (Join-Path $tmp 'hashmyfiles-2.52.zip.sha256')) $false 'old sidecar removed'
+            Assert-Equal (Test-Path (Join-Path $tmp 'other.txt')) $true 'unrelated file kept'
+        } finally { Remove-TestPath $tmp }
+    }
+}
+
+Describe 'Set-ConfigJsonProperty' {
+    It 'MarkInstalled updates version.installed in a 3D config' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $tmp = $null
+        try {
+            $tmp = New-ConfigFixture -Json $baseConfig
+            $appDir = Split-Path $tmp -Parent
+            $fixtureRoot = Join-Path $env:TEMP ('pap_mark_' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path (Join-Path $fixtureRoot 'apps\FixturePortable') -Force | Out-Null
+            Copy-Item -LiteralPath (Join-Path $tmp 'config.json') -Destination (Join-Path $fixtureRoot 'apps\FixturePortable\config.json') -Force
+            $tools = [pscustomobject]@{ AppsDir = (Join-Path $fixtureRoot 'apps') }
+            Set-InstalledVersion -AppName 'FixturePortable' -Version '2.0' -Tools $tools
+            $c = Read-AppConfig -AppDir (Join-Path $fixtureRoot 'apps\FixturePortable')
+            Assert-Equal $c.version.installed '2.0' '3D version.installed updated'
+        } finally { Remove-TestPath $tmp; Remove-TestPath $fixtureRoot }
+    }
+    It 'changes only the target property line, not a note mentioning it' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $tmp = Join-Path $env:TEMP ('pap_prop_' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $tmp -Force | Out-Null
+        try {
+            $cfg = Join-Path $tmp 'config.json'
+            $json = @'
+{
+  "_notes": "old InstalledVersion was \"9.9\" in a note",
+  "InstalledVersion": "1.0"
+}
+'@
+            [System.IO.File]::WriteAllText($cfg, $json)
+            Set-ConfigJsonProperty -Path $cfg -Property 'InstalledVersion' -Value '2.0'
+            $text = [System.IO.File]::ReadAllText($cfg)
+            if ($text -notmatch '(?m)^\s*"InstalledVersion": "2\.0"$') { throw "property not updated: $text" }
+            if ($text -notmatch '9\.9') { throw "note text was modified: $text" }
+        } finally { Remove-TestPath $tmp }
+    }
+}
+
 Describe 'Read-AppConfig normalization' {
     It 'normalizes shorthand DataDirectories to {Name, Target}' {
         . (Join-Path $PSScriptRoot 'test-helpers.ps1')
         $tmp = $null
         try {
-            $json = $baseConfig.Replace('"ExpectedSha256": ""', '"DataDirectories": ["data"], "ExpectedSha256": ""')
+            $json = $baseConfig.Replace('"shape":', '"DataDirectories": ["data"], "shape":')
             $tmp = New-ConfigFixture -Json $json
             $cfg = Read-AppConfig -AppDir $tmp
             Assert-Equal $cfg.DataDirectories.Count 1 'one mapping'
@@ -47,7 +183,7 @@ Describe 'Read-AppConfig normalization' {
         . (Join-Path $PSScriptRoot 'test-helpers.ps1')
         $tmp = $null
         try {
-            $json = $baseConfig.Replace('"ExpectedSha256": ""', '"SeedDataFiles": ["settings\\Deskflow.conf"], "ExpectedSha256": ""')
+            $json = $baseConfig.Replace('"shape":', '"SeedDataFiles": ["settings\\Deskflow.conf"], "shape":')
             $tmp = New-ConfigFixture -Json $json
             $cfg = Read-AppConfig -AppDir $tmp
             Assert-Equal $cfg.SeedDataFiles[0].From 'settings\Deskflow.conf' 'seed source'
@@ -68,59 +204,59 @@ Describe 'Read-AppConfig normalization' {
 }
 
 Describe 'Assert-AppConfig field validation' {
-    It 'rejects a malformed ExpectedSha256 before any download' {
+    It 'rejects a malformed bytes.sha256 before any download' {
         . (Join-Path $PSScriptRoot 'test-helpers.ps1')
         $tmp = $null
         try {
-            $json = $baseConfig.Replace('"ExpectedSha256": ""', '"ExpectedSha256": "abc123"')
+            $json = $baseConfig.Replace('"source": "localDir", "path": "files"', '"source": "localDir", "path": "files", "sha256": "abc123"')
             $tmp = New-ConfigFixture -Json $json
             $threw = $false
             try { Read-AppConfig -AppDir $tmp } catch { $threw = $true }
-            Assert-Equal $threw $true 'malformed ExpectedSha256 must throw'
+            Assert-Equal $threw $true 'malformed bytes.sha256 must throw'
         } finally { Remove-TestPath $tmp }
     }
-    It 'requires VersionUrl and VersionRegex for UrlHtml/UrlYaml sources' {
+    It 'requires VersionUrl and VersionRegex for urlHtml/urlYaml probes' {
         . (Join-Path $PSScriptRoot 'test-helpers.ps1')
         $tmp = $null
         try {
-            $json = $baseConfig.Replace('"VersionSource": { "Type": "Manual" }', '"VersionSource": { "Type": "UrlHtml" }')
+            $json = $baseConfig.Replace('"probe": "fixed", "installed"', '"probe": "urlHtml", "installed"')
             $tmp = New-ConfigFixture -Json $json
             $threw = $false
             try { Read-AppConfig -AppDir $tmp } catch { $threw = $true }
             Assert-Equal $threw $true 'missing VersionUrl/VersionRegex must throw'
         } finally { Remove-TestPath $tmp }
     }
-    It 'rejects a VersionSource without Type' {
+    It 'rejects a version object without probe' {
         . (Join-Path $PSScriptRoot 'test-helpers.ps1')
         $tmp = $null
         try {
-            $json = $baseConfig.Replace('"VersionSource": { "Type": "Manual" }', '"VersionSource": {}')
+            $json = $baseConfig.Replace('"probe": "fixed", "installed": "1.0.0"', '"installed": "1.0.0"')
             $tmp = New-ConfigFixture -Json $json
             $msg = ''
             try { Read-AppConfig -AppDir $tmp } catch { $msg = $_.Exception.Message }
-            Assert-Equal ($msg -match 'VersionSource\.Type is required') $true 'missing Type must be rejected at config load'
+            Assert-Equal ($msg -match 'version\.probe is required') $true 'missing probe must be rejected at config load'
         } finally { Remove-TestPath $tmp }
     }
-    It 'requires a UrlHtml download URL pattern' {
+    It 'requires a urlHtml download URL pattern' {
         . (Join-Path $PSScriptRoot 'test-helpers.ps1')
         $tmp = $null
         try {
-            $json = $baseConfig.Replace('"VersionSource": { "Type": "Manual" }', '"VersionSource": { "Type": "UrlHtml", "VersionUrl": "https://example.com", "VersionRegex": "([0-9.]+)" }')
+            $json = $baseConfig.Replace('"probe": "fixed", "installed"', '"probe": "urlHtml", "VersionUrl": "https://example.com", "VersionRegex": "([0-9.]+)", "installed"')
             $tmp = New-ConfigFixture -Json $json
             $msg = ''
             try { Read-AppConfig -AppDir $tmp } catch { $msg = $_.Exception.Message }
-            Assert-Equal ($msg -match 'DownloadUrlRegex or DownloadUrlTemplate') $true 'missing UrlHtml download pattern must be rejected at config load'
+            Assert-Equal ($msg -match 'DownloadUrlRegex or DownloadUrlTemplate') $true 'missing urlHtml download pattern must be rejected at config load'
         } finally { Remove-TestPath $tmp }
     }
-    It 'requires a UrlYaml download URL template' {
+    It 'requires a urlYaml download URL template' {
         . (Join-Path $PSScriptRoot 'test-helpers.ps1')
         $tmp = $null
         try {
-            $json = $baseConfig.Replace('"VersionSource": { "Type": "Manual" }', '"VersionSource": { "Type": "UrlYaml", "VersionUrl": "https://example.com", "VersionRegex": "([0-9.]+)" }')
+            $json = $baseConfig.Replace('"probe": "fixed", "installed"', '"probe": "urlYaml", "VersionUrl": "https://example.com", "VersionRegex": "([0-9.]+)", "installed"')
             $tmp = New-ConfigFixture -Json $json
             $msg = ''
             try { Read-AppConfig -AppDir $tmp } catch { $msg = $_.Exception.Message }
-            Assert-Equal ($msg -match 'DownloadUrlTemplate') $true 'missing UrlYaml template must be rejected at config load'
+            Assert-Equal ($msg -match 'DownloadUrlTemplate') $true 'missing urlYaml template must be rejected at config load'
         } finally { Remove-TestPath $tmp }
     }
 }

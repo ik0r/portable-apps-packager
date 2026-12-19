@@ -1,30 +1,46 @@
 {
-  "Id": "WinBoxPortable",
-  "Name": "WinBox Portable",
-  "Publisher": "MikroTik",
-  "Homepage": "https://mikrotik.com/download",
-  "Category": "Internet",
-  "Description": "RouterOS management utility",
-  "Language": "English",
-  "License": { "Shareable": true, "OpenSource": false, "Freeware": true, "CommercialUse": true },
+    "Id":  "WinBoxPortable",
+    "Name":  "WinBox Portable",
+    "Publisher":  "MikroTik",
+    "Homepage":  "https://mikrotik.com/download",
+    "Category":  "Internet",
+    "Description":  "RouterOS management utility",
+    "Language":  "English",
+    "License":  {
+                    "Shareable":  true,
+                    "OpenSource":  false,
+                    "Freeware":  true,
+                    "CommercialUse":  true
+                },
+    "version":  {
+                    "probe":  "urlHtml",
+                    "VersionUrl":  "https://mikrotik.com/download/winbox.exe",
+                    "VersionRegex":  "winbox/([0-9.]+)/WinBox_Windows\\.zip",
+                    "DownloadUrlRegex":  "(https://download\\.mikrotik\\.com/routeros/winbox/[0-9.]+/WinBox_Windows\\.zip)",
+                    "installed":  "4.5"
+                },
+    "bytes":  {
+                  "source":  "download"
+              },
+    "shape":  {
+                  "type":  "archive",
+                  "mainExe":  "WinBox.exe"
+              },
+    "AppDirName":  "WinBox",
+    "DataDirectories":  [
 
-  "VersionSource": {
-    "Type": "UrlHtml",
-    "VersionUrl": "https://mikrotik.com/download/winbox.exe",
-    "VersionRegex": "winbox/([0-9.]+)/WinBox_Windows\\.zip",
-    "DownloadUrlRegex": "(https://download\\.mikrotik\\.com/routeros/winbox/[0-9.]+/WinBox_Windows\\.zip)"
-  },
+                        ],
+    "ExternalDataDirectories":  [
+                                    {
+                                        "Name":  "WinBoxAppData",
+                                        "Target":  "%APPDATA%\\MikroTik\\WinBox"
+                                    },
+                                    {
+                                        "Name":  "WinBoxCache",
+                                        "Target":  "%LOCALAPPDATA%\\MikroTik\\WinBox"
+                                    }
+                                ],
+    "DataFiles":  [
 
-  "InstalledVersion": "4.5",
-
-  "AppDirName": "WinBox",
-  "MainExe": "WinBox.exe",
-  "MainExePattern": "WinBox.exe",
-  "LauncherExe": null,
-  "DataDirectories": [],
-  "ExternalDataDirectories": [
-    { "Name": "WinBoxAppData", "Target": "%APPDATA%\\MikroTik\\WinBox" },
-    { "Name": "WinBoxCache", "Target": "%LOCALAPPDATA%\\MikroTik\\WinBox" }
-  ],
-  "DataFiles": []
+                  ]
 }

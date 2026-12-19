@@ -354,6 +354,11 @@ function Initialize-BuildContext {
         $ctx.ExpectedShaSource = if ($Config.ExpectedSha256) { 'config' } else { $info.ExpectedShaSource }
         Write-Log "Latest version: $($ctx.Version)  URL: $($ctx.Url)  hash source: $($ctx.ExpectedShaSource)"
         Write-Log "Installed version: $($Config.InstalledVersion)"
+
+        # Byte acquisition is unified in Get-AppSourceRoot: every online app
+        # resolves a version then a URL, and its bytes are cached at a
+        # version-keyed path (bytes.path for archiveCache, downloads\ otherwise).
+        # Invoke-Download handles hit-vs-fetch + pin/sidecar verification there.
     }
     Invoke-AppHook -AppDir $AppDir.FullName -HookName 'pre-build' -Context $ctx
 
@@ -457,11 +462,20 @@ function Get-AppSourceRoot {
         $Context.UpstreamSha256 = $null
         return $appRoot
     }
-    $archiveName = Split-Path $Context.Url -Leaf
-    # Fixed URLs whose content is overwritten in place need a version-qualified
-    # cache name so an upgrade never reuses stale bytes (e.g. CoreTemp64.zip).
-    if ($Config.CacheDownloadByVersion) { $archiveName = "$($Context.Version)-$archiveName" }
-    $dl = Join-Path $Context.Tools.DownloadsDir $archiveName
+    $cache = $null
+    if ($Config.ArchiveCachePath) {
+        # bytes.source=archiveCache: cache at the configured version-keyed path.
+        # Invoke-Download reuses it when the hash matches, so a cache hit skips
+        # the network entirely ("no version change / bytes already present").
+        $cache = Get-AppArchiveCachePath -Config $Config -AppDir $Context.AppDir -Tools $Context.Tools -Version $Context.Version
+        $dl = $cache.Path
+    } else {
+        $archiveName = Split-Path $Context.Url -Leaf
+        # Fixed URLs whose content is overwritten in place need a version-qualified
+        # cache name so an upgrade never reuses stale bytes (e.g. CoreTemp64.zip).
+        if ($Config.CacheDownloadByVersion) { $archiveName = "$($Context.Version)-$archiveName" }
+        $dl = Join-Path $Context.Tools.DownloadsDir $archiveName
+    }
     $dlArgs = @{ Url = $Context.Url; Destination = $dl; Sidecar = $true }
     if ($Context.ExpectedSha256) {
         $dlArgs['Sha256'] = $Context.ExpectedSha256
@@ -493,12 +507,25 @@ function Get-AppSourceRoot {
     $Context.UpstreamSha256 = $upstreamHash
     $Context.SourceSha256 = $upstreamHash
     $Context.UpstreamUrl = $usedUrl
+    if ($cache) {
+        # Version-keyed cache: keep only the current version's bytes.
+        Remove-StaleVersionCaches -Cache $cache -KeepPath $dl
+        $Context.SourceKind = if ($cache.Tracked) { 'git-tracked-archive-cache' } else { 'downloads-archive-cache' }
+        Write-Log "Using versioned archive cache: $dl (tracked=$($cache.Tracked))"
+        if (-not $Config.ExpectedSha256) {
+            # No explicit pin: bytes are anchored by the sidecar recorded on
+            # first fetch (hash myfiles) or by the publisher's API digest.
+            $Context.HashOrigin = if ($Context.ExpectedShaSource -in @('github-digest','manifest-sidecar')) {
+                $Context.ExpectedShaSource
+            } else { 'sidecar' }
+        }
+    }
     if (-not $Context.ExpectedShaSource -or $Context.ExpectedShaSource -eq 'none') {
         # Invoke-Download always records a sidecar for app main packages, so a
         # download with no config pin / API digest is first-seen TOFU.
         $Context.ExpectedShaSource = 'sidecar'
     }
-    $Context.HashOrigin = $Context.ExpectedShaSource
+    if (-not $cache) { $Context.HashOrigin = $Context.ExpectedShaSource }
     Write-Log "Verifying SHA256: $dl"
     Write-Log ("SHA256 = " + $upstreamHash)
     if ($Config.SingleFileExe) {
@@ -663,6 +690,7 @@ function Write-BuildManifest {
         sourceSha256      = $Context.SourceSha256
         hashOrigin        = $hashOrigin
         configDownloadUrl = $Config.CurrentDownloadUrl   # provenance hint only
+        dimensions        = $Config._dims                # authored 3D model (probe/source/shape/tracked)
         packageFile       = Split-Path $PackagePath -Leaf
         packageSha256     = Get-FileHashSHA256 $PackagePath
         verified          = $null                   # patched by -Verify after build

@@ -6,28 +6,42 @@
   "Category": "Utilities",
   "Description": "Calculate MD5, SHA1, CRC32, SHA-256, SHA-384 and SHA-512 hashes of files",
   "Language": "Multilingual",
-  "License": { "Shareable": true, "OpenSource": false, "Freeware": true, "CommercialUse": true },
-
-  "VersionSource": {
-    "Type": "Manual",
-    "_note": "HashMyFiles is actively maintained (v2.52, 2026-10-30), but NirSoft has no machine-readable version feed. Version is pinned to the git-tracked official ZIP so builds stay reproducible/offline and hash-verifiable; bump InstalledVersion + replace the ZIP when upgrading."
+  "License": {
+    "Shareable": true,
+    "OpenSource": false,
+    "Freeware": true,
+    "CommercialUse": true
   },
-  "InstalledVersion": "2.52",
-  "CurrentDownloadUrl": "https://www.nirsoft.net/utils/hashmyfiles-x64.zip",
-  "LocalSourceArchive": "files\\hashmyfiles-x64.zip",
-
+  "version": {
+    "probe": "urlHtml",
+    "installed": "2.52",
+    "VersionUrl": "https://www.nirsoft.net/utils/hash_my_files.html",
+    "VersionRegex": "\\bHashMyFiles\\s+v(\\d+(?:\\.\\d+)+)\\b",
+    "DownloadUrlTemplate": "https://www.nirsoft.net/utils/hashmyfiles-x64.zip",
+    "_note": "NirSoft publishes a plain-text version in the page title ('HashMyFiles vX.YY'). check fetches that page (a few KB) to detect updates; build downloads the official ZIP only when the version-keyed cache is missing. The cached ZIP is git-tracked and named with its version, so upgrades fetch fresh bytes and builds stay reproducible."
+  },
+  "bytes": {
+    "source": "archiveCache",
+    "path": "files\\hashmyfiles-{version}.zip",
+    "url": "https://www.nirsoft.net/utils/hashmyfiles-x64.zip",
+    "tracked": true
+  },
+  "shape": {
+    "type": "archive",
+    "mainExe": "HashMyFiles.exe"
+  },
   "AppDirName": "HashMyFiles",
-  "MainExe": "HashMyFiles.exe",
   "CommandLineArguments": null,
   "WorkingDirectory": null,
-  "DataFiles": ["HashMyFiles.cfg"],
+  "DataFiles": [
+    "HashMyFiles.cfg"
+  ],
   "DataDirectories": [],
   "ExternalDataDirectories": [],
   "SeedDataFiles": [],
-
   "_notes": [
     "HashMyFiles (NirSoft, v2.52, 64-bit) computes MD5/SHA1/CRC32/SHA-256/SHA-384/SHA-512 for files/folders; supports drag-and-drop, wildcards, clipboard copy and TXT/HTML/XML/CSV export. Unlike the frozen Hash 1.04 (MD5/SHA1/CRC32 only) and winMd5Sum (MD5 only), it covers the modern SHA-2 family and is actively maintained.",
-    "Official 64-bit ZIP https://www.nirsoft.net/utils/hashmyfiles-x64.zip is 85693 bytes, SHA256=892b7ce8d40e50bcfa2619110828eb76b2733145f5f3dd392d6e1fc97563261b, contains HashMyFiles.exe + HashMyFiles.chm + readme.txt (PE date 2026-10-30, FileVersion=2.52, Machine=0x8664). Git-tracked as-is; LocalSourceArchive unpacks it at build time, fully offline.",
+    "Official 64-bit ZIP https://www.nirsoft.net/utils/hashmyfiles-x64.zip is 85693 bytes, SHA256=892b7ce8d40e50bcfa2619110828eb76b2733145f5f3dd392d6e1fc97563261b, contains HashMyFiles.exe + HashMyFiles.chm + readme.txt (PE date 2026-10-30, FileVersion=2.52, Machine=0x8664). Cached in files\\ and git-tracked; build refreshes it only when upstream bytes change.",
     "LICENSE: the official page states 'This utility is released as freeware. You are allowed to freely distribute this utility via floppy disk, CD-ROM, Internet, or in any other way, as long as you don't charge anything for this. If you distribute this utility, you must include all files in the distribution package, without any modification!' PAF packaging adds a launcher around the untouched files and charges nothing, so this is compliant; the bundled help/readme files are kept intact.",
     "CONFIG PERSISTENCE: NirSoft writes settings (window size/position, enabled hash columns, sort order) to HashMyFiles.cfg in the EXE folder. DataFiles maps it through launcher [FilesMove]/installer [FilesToPreserve] so it survives re-installs in Data\\; the file does not ship in the ZIP and is created on first run, so a fresh install emits a harmless WARN (same as Bandizip.ini / CoreTemp.ini). Explorer context-menu integration is left untouched (it is opt-in inside the app and would need a registry write, which a portable app avoids).",
     "LANGUAGE: Simplified Chinese pack downloaded from the official translation zip https://www.nirsoft.net/utils/trans/hashmyfiles_schinese1.zip (TranslatorName=DaiXQ021, Version=2.50, SHA256 of zip=5cf6c713d9b99832c58b7db644dc8efa05cc38dbd4d675ccb6ecac4e4b1a302e), placed in resources\\ and copied to App\\HashMyFiles\\HashMyFiles_lng.ini at build time. NirSoft auto-loads that exact filename from the EXE folder. The file is GBK-encoded and v2.50 while the EXE is v2.52 (translation strings are stable; new v2.52 strings simply show in English) -- this is the newest official Simplified Chinese pack on the page. Being a fixed app resource (not user data), it is not in DataFiles.",

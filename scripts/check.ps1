@@ -27,13 +27,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'common.ps1')
 
-function Compare-Version {
-    param([string]$A, [string]$B)
-    # Normalize to numeric dotted form before [version]: raw tags like
-    # "2.4-rc07" cannot be cast to [version] (throws -> silently "no update").
-    # Get-SemVer extracts "2.4" so rc/nightly tags compare by their numeric core.
-    try { return ([version](Get-SemVer $A)) -gt ([version](Get-SemVer $B)) } catch { return $false }
-}
+# Compare-Version now lives in common.ps1 (shared with the version resolvers).
 
 function Get-VersionSortKey {
     param([string]$Version)
@@ -44,19 +38,16 @@ function Set-InstalledVersion {
     param([string]$AppName, [string]$Version, [object]$Tools)
     $cfgPath = Join-Path $Tools.AppsDir "$AppName\config.json"
     if (-not (Test-Path -LiteralPath $cfgPath)) { throw "App config not found: $cfgPath" }
-    $text = [System.IO.File]::ReadAllText($cfgPath, (New-Object System.Text.UTF8Encoding($false)))
-    # Anchor to a JSON property line: a note string mentioning the field name
-    # must never be mistaken for the real top-level property.
-    $pattern = '(?m)^(\s*"InstalledVersion"\s*:\s*")[^"]*(")'
-    if (-not [regex]::IsMatch($text, $pattern)) { throw "InstalledVersion field not found in $cfgPath" }
-    # Instance overload: Replace(input, evaluator, 1) really means "at most one".
-    # The static [regex]::Replace had no count overload; its trailing 1 bound to
-    # RegexOptions.IgnoreCase instead (worked by accident for a single field).
-    $rx = [regex]::new($pattern)
-    $newText = $rx.Replace($text, { param($m) $m.Groups[1].Value + $Version + $m.Groups[2].Value }, 1)
-    if ($newText -eq $text) { Write-Log "InstalledVersion already $Version for $AppName"; return }
-    Write-Utf8NoBom $cfgPath $newText
-    Write-Log "InstalledVersion for $AppName set to $Version" 'OK'
+    # 3D config stores the version at version.installed (nested). Fall back to
+    # the legacy top-level InstalledVersion for old checkouts so -MarkInstalled
+    # keeps working during a mixed migration.
+    $raw = Get-Content -LiteralPath $cfgPath -Raw -Encoding UTF8
+    $dimCfg = $raw | ConvertFrom-Json
+    if ($dimCfg.PSObject.Properties['version']) {
+        Set-ConfigJsonProperty -Path $cfgPath -Property 'installed' -Value $Version
+    } else {
+        Set-ConfigJsonProperty -Path $cfgPath -Property 'InstalledVersion' -Value $Version
+    }
 }
 
 function Get-StatusTableBounds {
@@ -157,12 +148,14 @@ function Update-ReadmeStatus {
     if (-not (Test-Path -LiteralPath $readme)) { throw "README not found: $readme" }
 
     # app id -> config (display name, provenance) for manifest fallback/backfill.
+    # Read-AppConfig expands the 3D fields so provenance readers below see the
+    # same CurrentDownloadUrl / ExpectedSha256 the build engine uses.
     $cfgById = @{}
     foreach ($d in (Get-ChildItem -LiteralPath $Tools.AppsDir -Directory)) {
         $cfgPath = Join-Path $d.FullName 'config.json'
         if (Test-Path -LiteralPath $cfgPath) {
             try {
-                $c = Get-Content -LiteralPath $cfgPath -Raw -Encoding UTF8 | ConvertFrom-Json
+                $c = Read-AppConfig -AppDir $d.FullName
                 if ($c.Id) { $cfgById[$c.Id] = $c }
             } catch { }
         }

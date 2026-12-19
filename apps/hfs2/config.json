@@ -1,37 +1,53 @@
 {
-  "Id": "HFS2Portable",
-  "Name": "HFS 2 Portable",
-  "Publisher": "Massimo Melina",
-  "Homepage": "https://www.rejetto.com/hfs/",
-  "Category": "Internet",
-  "Description": "Classic native Windows HTTP file server for sharing files from your PC",
-  "Language": "Multilingual",
-  "License": { "Shareable": true, "OpenSource": true, "Freeware": true, "CommercialUse": true },
+    "Id":  "HFS2Portable",
+    "Name":  "HFS 2 Portable",
+    "Publisher":  "Massimo Melina",
+    "Homepage":  "https://www.rejetto.com/hfs/",
+    "Category":  "Internet",
+    "Description":  "Classic native Windows HTTP file server for sharing files from your PC",
+    "Language":  "Multilingual",
+    "License":  {
+                    "Shareable":  true,
+                    "OpenSource":  true,
+                    "Freeware":  true,
+                    "CommercialUse":  true
+                },
+    "version":  {
+                    "probe":  "fixed",
+                    "installed":  "2.4-rc07",
+                    "_note":  "HFS 2 is no longer maintained. The last official release is v2.4-rc07 (2020-08-02); its two files are checked into apps\\hfs2\\files\\ so the build never depends on upstream availability."
+                },
+    "bytes":  {
+                  "source":  "localDir",
+                  "path":  "files",
+                  "url":  "https://github.com/rejetto/hfs2/releases/tag/v2.4-rc07"
+              },
+    "shape":  {
+                  "type":  "directory",
+                  "mainExe":  "hfs.exe"
+              },
+    "AppDirName":  "HFS2",
+    "CommandLineArguments":  null,
+    "WorkingDirectory":  null,
+    "DataFiles":  [
+                      "hfs.ini"
+                  ],
+    "DataDirectories":  [
 
-  "VersionSource": {
-    "Type": "Manual",
-    "_note": "HFS 2 is no longer maintained. The last official release is v2.4-rc07 (2020-08-02); its two files are checked into apps\\hfs2\\files\\ so the build never depends on upstream availability."
-  },
-  "InstalledVersion": "2.4-rc07",
-  "CurrentDownloadUrl": "https://github.com/rejetto/hfs2/releases/tag/v2.4-rc07",
-  "LocalSourceDir": "files",
+                        ],
+    "ExternalDataDirectories":  [
 
-  "AppDirName": "HFS2",
-  "MainExe": "hfs.exe",
-  "CommandLineArguments": null,
-  "WorkingDirectory": null,
-  "DataFiles": ["hfs.ini"],
-  "DataDirectories": [],
-  "ExternalDataDirectories": [],
-  "SeedDataFiles": [],
+                                ],
+    "SeedDataFiles":  [
 
-  "_notes": [
-    "HFS 2 is the classic single-EXE Windows program (Delphi), packaged separately from HFS 3 (Node.js web app) in apps\\hfs3 so both UIs remain available.",
-    "The official v2.4-rc07 release publishes hfs.exe and hfs.lng as two separate assets rather than a zip. Both were downloaded from https://github.com/rejetto/hfs2/releases/tag/v2.4-rc07 and are git-tracked in files\\ (SHA256 hfs.exe=42d14f9efe83cd9d695d0796232bd6e12d276c1262b6cf39d31cfcf64e128f11, official English language file kept as hfs.en.lng SHA256=045f853112ebe4f1a9d7130276955ae87fffc7bd195be12a7f6baae540ea9a0e).",
-    "Official HFS 2 ships only an ENGLISH hfs.lng. The Chinese UI is a community translation by NaitLee ('hfs.rc7.lng', rejetto forum topic 13290 attach 10199, explicitly made for v2.4-rc07); the forum attachment is behind anti-bot redirects, so it was retrieved from the Internet Archive snapshot at https://web.archive.org/web/2021id_/http://rejetto.com/forum/index.php?action=dlattach%3Btopic%3D13290.0%3Battach%3D10199 (raw SHA256 c40482d3abb44fbce4696331e3f61db86f0ef7da46ef8af039a74df2c31ffb2c).",
-    "To avoid the known 'wrong lng version -> endless error popups' problem, the community values were merged onto the official RC7 hfs.lng key set: 733/733 section+key entries identical to upstream, 713 lines contain Chinese, final files\\hfs.lng SHA256=bd2f58106dda5dc992b87b926af3a051084d9a6499f303de839931bf19a6a897. A few technical strings remain English. To revert to the stock English UI, rename hfs.en.lng over hfs.lng.",
-    "files\\hfs.ini is a minimal default config (active=yes, port=8080) so HFS starts its server on a non-privileged port and does not show the first-run shell-integration prompt. DataFiles moves hfs.ini between Data\\ and App\\HFS2\\ so user changes survive upgrades.",
-    "SECURITY: the official HFS site states versions 2.3-2.4 have an unpatched remote-code-execution vulnerability with no official fix. Use HFS 2 only on a trusted network; prefer HFS 3 for untrusted exposure.",
-    "HFS 2 writes hfs.ini next to hfs.exe by default; no extra data directories are needed. Auto-saved .vfs files, if the user enables VFS mode, also land in the exe folder and are not currently moved to Data\\."
-  ]
+                      ],
+    "_notes":  [
+                   "HFS 2 is the classic single-EXE Windows program (Delphi), packaged separately from HFS 3 (Node.js web app) in apps\\hfs3 so both UIs remain available.",
+                   "The official v2.4-rc07 release publishes hfs.exe and hfs.lng as two separate assets rather than a zip. Both were downloaded from https://github.com/rejetto/hfs2/releases/tag/v2.4-rc07 and are git-tracked in files\\ (SHA256 hfs.exe=42d14f9efe83cd9d695d0796232bd6e12d276c1262b6cf39d31cfcf64e128f11, official English language file kept as hfs.en.lng SHA256=045f853112ebe4f1a9d7130276955ae87fffc7bd195be12a7f6baae540ea9a0e).",
+                   "Official HFS 2 ships only an ENGLISH hfs.lng. The Chinese UI is a community translation by NaitLee ('hfs.rc7.lng', rejetto forum topic 13290 attach 10199, explicitly made for v2.4-rc07); the forum attachment is behind anti-bot redirects, so it was retrieved from the Internet Archive snapshot at https://web.archive.org/web/2021id_/http://rejetto.com/forum/index.php?action=dlattach%3Btopic%3D13290.0%3Battach%3D10199 (raw SHA256 c40482d3abb44fbce4696331e3f61db86f0ef7da46ef8af039a74df2c31ffb2c).",
+                   "To avoid the known 'wrong lng version -\u003e endless error popups' problem, the community values were merged onto the official RC7 hfs.lng key set: 733/733 section+key entries identical to upstream, 713 lines contain Chinese, final files\\hfs.lng SHA256=bd2f58106dda5dc992b87b926af3a051084d9a6499f303de839931bf19a6a897. A few technical strings remain English. To revert to the stock English UI, rename hfs.en.lng over hfs.lng.",
+                   "files\\hfs.ini is a minimal default config (active=yes, port=8080) so HFS starts its server on a non-privileged port and does not show the first-run shell-integration prompt. DataFiles moves hfs.ini between Data\\ and App\\HFS2\\ so user changes survive upgrades.",
+                   "SECURITY: the official HFS site states versions 2.3-2.4 have an unpatched remote-code-execution vulnerability with no official fix. Use HFS 2 only on a trusted network; prefer HFS 3 for untrusted exposure.",
+                   "HFS 2 writes hfs.ini next to hfs.exe by default; no extra data directories are needed. Auto-saved .vfs files, if the user enables VFS mode, also land in the exe folder and are not currently moved to Data\\."
+               ]
 }

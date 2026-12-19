@@ -1,38 +1,55 @@
 {
-  "Id": "AirPlayPortable",
-  "Name": "AirPlay Portable",
-  "Publisher": "Shanghai Xiangdong Network Technology Co.,Ltd",
-  "Homepage": "https://github.com/Nigh/Airplay-win32-player-binary-Archive",
-  "Category": "Music & Video",
-  "Description": "Classic lightweight local music player with crystal UI and lossless audio support",
-  "Language": "SimpChinese",
-  "License": { "Shareable": true, "OpenSource": false, "Freeware": true, "CommercialUse": true },
+    "Id":  "AirPlayPortable",
+    "Name":  "AirPlay Portable",
+    "Publisher":  "Shanghai Xiangdong Network Technology Co.,Ltd",
+    "Homepage":  "https://github.com/Nigh/Airplay-win32-player-binary-Archive",
+    "Category":  "Music \u0026 Video",
+    "Description":  "Classic lightweight local music player with crystal UI and lossless audio support",
+    "Language":  "SimpChinese",
+    "License":  {
+                    "Shareable":  true,
+                    "OpenSource":  false,
+                    "Freeware":  true,
+                    "CommercialUse":  true
+                },
+    "version":  {
+                    "probe":  "fixed",
+                    "installed":  "20130401",
+                    "_note":  "AIRPLAY (feile, the Chinese music player) is frozen upstream: final AP3-Class build 20130401. Original site airplay3.com is now a game-private-server site, so the original EXE is git-tracked in files\\ and the build is fully offline."
+                },
+    "bytes":  {
+                  "source":  "localDir",
+                  "path":  "files",
+                  "url":  "https://github.com/Nigh/Airplay-win32-player-binary-Archive/releases/download/Archive01/AIRPLAY-20130401.exe"
+              },
+    "shape":  {
+                  "type":  "directory",
+                  "mainExe":  "AIRPLAY.exe"
+              },
+    "AppDirName":  "AirPlay",
+    "CommandLineArguments":  null,
+    "WorkingDirectory":  null,
+    "DataDirectories":  [
 
-  "VersionSource": {
-    "Type": "Manual",
-    "_note": "AIRPLAY (feile, the Chinese music player) is frozen upstream: final AP3-Class build 20130401. Original site airplay3.com is now a game-private-server site, so the original EXE is git-tracked in files\\ and the build is fully offline."
-  },
-  "InstalledVersion": "20130401",
-  "CurrentDownloadUrl": "https://github.com/Nigh/Airplay-win32-player-binary-Archive/releases/download/Archive01/AIRPLAY-20130401.exe",
-  "LocalSourceDir": "files",
+                        ],
+    "ExternalDataDirectories":  [
+                                    {
+                                        "Name":  "AirPlayConfig",
+                                        "Target":  "%APPDATA%\\AIRPLAY"
+                                    }
+                                ],
+    "DataFiles":  [
 
-  "AppDirName": "AirPlay",
-  "MainExe": "AIRPLAY.exe",
-  "CommandLineArguments": null,
-  "WorkingDirectory": null,
-  "DataDirectories": [],
-  "ExternalDataDirectories": [
-    { "Name": "AirPlayConfig", "Target": "%APPDATA%\\AIRPLAY" }
-  ],
-  "DataFiles": [],
-  "SeedDataFiles": [],
+                  ],
+    "SeedDataFiles":  [
 
-  "_notes": [
-    "NOT Apple AirPlay. This is AIRPLAY (Chinese name 飞乐), a green single-file music player by Fan Yipeng, later operated by Shanghai Xiangdong Network Technology / Shengli Information Technology (Shanghai), acquired by Shengda Capital in 2011. Company is marked 停止运营; no updates after AP3-Class 2013-04-01.",
-    "The tracked files\\AIRPLAY.exe is byte-identical to the community archive asset AIRPLAY-20130401.exe: 1932240 bytes, SHA256 f8a6962027c25ac83120bc17c38e99e4a3908fbb2d18c4a14cadde5a28bff04d, MD5 b4b21b50086f97b1d31dd68314b34ab9. It carries a valid VeriSign code signature from Shanghai Xiangdong Network Technology Co.,Ltd (2011-2013) and is UPX-packed; PE build timestamp 2012-07-30.",
-    "Empirical probe (isolated APPDATA/USERPROFILE, 8-second launch): the EXE creates %APPDATA%\\AIRPLAY\\ with subfolders CACHE\\IMAGE, CACHE\\LYRIC, IMAGE\\ALBUM, IMAGE\\ARTIST, LOCAL, LYRIC, SYSTEM and a FIND.ME JSON marker recording the absolute exe path. Nothing is written next to the EXE and no HKCU\\Software\\AIRPLAY registry key is created. ExternalDataDirectories maps that whole tree into PAF Data\\AirPlayConfig so playlists, lyrics, cover cache and settings survive upgrades and stay off the host profile.",
-    "The app has an in-UI 'config file location' setting with an option for '<exe dir>\\AIRPLAY_CONFIG', but no command-line/env override was found; the standard launcher DirectoriesMove mapping is used instead of forcing that hidden setting.",
-    "Online services (restful.airplayme.com, lyric.airplayme.com, liveupdate.json) are long dead; AP3-Class removed online features anyway. Local decoding, CUE, archive reading and shortcuts remain functional. Ignore any 'update available' strings left in the binary.",
-    "Icons were generated from the EXE's own .rsrc icon group with scripts\\import_icons.ps1; no third-party repack assets were used."
-  ]
+                      ],
+    "_notes":  [
+                   "NOT Apple AirPlay. This is AIRPLAY (Chinese name 飞乐), a green single-file music player by Fan Yipeng, later operated by Shanghai Xiangdong Network Technology / Shengli Information Technology (Shanghai), acquired by Shengda Capital in 2011. Company is marked 停止运营; no updates after AP3-Class 2013-04-01.",
+                   "The tracked files\\AIRPLAY.exe is byte-identical to the community archive asset AIRPLAY-20130401.exe: 1932240 bytes, SHA256 f8a6962027c25ac83120bc17c38e99e4a3908fbb2d18c4a14cadde5a28bff04d, MD5 b4b21b50086f97b1d31dd68314b34ab9. It carries a valid VeriSign code signature from Shanghai Xiangdong Network Technology Co.,Ltd (2011-2013) and is UPX-packed; PE build timestamp 2012-07-30.",
+                   "Empirical probe (isolated APPDATA/USERPROFILE, 8-second launch): the EXE creates %APPDATA%\\AIRPLAY\\ with subfolders CACHE\\IMAGE, CACHE\\LYRIC, IMAGE\\ALBUM, IMAGE\\ARTIST, LOCAL, LYRIC, SYSTEM and a FIND.ME JSON marker recording the absolute exe path. Nothing is written next to the EXE and no HKCU\\Software\\AIRPLAY registry key is created. ExternalDataDirectories maps that whole tree into PAF Data\\AirPlayConfig so playlists, lyrics, cover cache and settings survive upgrades and stay off the host profile.",
+                   "The app has an in-UI 'config file location' setting with an option for '\u003cexe dir\u003e\\AIRPLAY_CONFIG', but no command-line/env override was found; the standard launcher DirectoriesMove mapping is used instead of forcing that hidden setting.",
+                   "Online services (restful.airplayme.com, lyric.airplayme.com, liveupdate.json) are long dead; AP3-Class removed online features anyway. Local decoding, CUE, archive reading and shortcuts remain functional. Ignore any 'update available' strings left in the binary.",
+                   "Icons were generated from the EXE's own .rsrc icon group with scripts\\import_icons.ps1; no third-party repack assets were used."
+               ]
 }

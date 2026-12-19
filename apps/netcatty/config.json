@@ -1,24 +1,36 @@
 {
-  "Id": "NetcattyPortable",
-  "Name": "Netcatty Portable",
-  "Publisher": "binaricat",
-  "Homepage": "https://github.com/binaricat/Netcatty",
-  "Category": "Internet",
-  "Description": "SSH workspace, SFTP and terminals in one",
-  "Language": "Multilingual",
-  "License": { "Shareable": true, "OpenSource": true, "Freeware": true, "CommercialUse": true },
+    "Id":  "NetcattyPortable",
+    "Name":  "Netcatty Portable",
+    "Publisher":  "binaricat",
+    "Homepage":  "https://github.com/binaricat/Netcatty",
+    "Category":  "Internet",
+    "Description":  "SSH workspace, SFTP and terminals in one",
+    "Language":  "Multilingual",
+    "License":  {
+                    "Shareable":  true,
+                    "OpenSource":  true,
+                    "Freeware":  true,
+                    "CommercialUse":  true
+                },
+    "version":  {
+                    "probe":  "github",
+                    "Owner":  "binaricat",
+                    "Repo":  "Netcatty",
+                    "AssetPattern":  "Netcatty-{version}-win-x64.zip",
+                    "installed":  "1.2.3"
+                },
+    "bytes":  {
+                  "source":  "download"
+              },
+    "shape":  {
+                  "type":  "archive",
+                  "mainExe":  "Netcatty.exe"
+              },
+    "AppDirName":  "Netcatty",
+    "DataDirectories":  [
+                            "data"
+                        ],
+    "DataFiles":  [
 
-  "VersionSource": {
-    "Type": "GitHub",
-    "Owner": "binaricat",
-    "Repo": "Netcatty",
-    "AssetPattern": "Netcatty-{version}-win-x64.zip"
-  },
-
-  "InstalledVersion": "1.2.3",
-
-  "AppDirName": "Netcatty",
-  "MainExe": "Netcatty.exe",
-  "DataDirectories": ["data"],
-  "DataFiles": []
+                  ]
 }

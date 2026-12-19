@@ -10,45 +10,43 @@
   "Language": "Multilingual",
   "License": { "Shareable": true, "OpenSource": false, "Freeware": true, "CommercialUse": true },
 
-  "VersionSource": {
-    "Type": "GitHub",
+  "_3DModelNote": "Config is split into three orthogonal dimensions: version (how the version is discovered), bytes (where the binary bytes come from), shape (how those bytes are assembled). Each dimension has its own _*Note below.",
+  "version": {
+    "probe": "github",
+    "installed": "1.0.0",
+    "_probeNote": "One of: github | urlYaml | urlHtml | fixed. github: needs Owner/Repo/AssetPattern (+ optional TagPrefix for monorepos). urlYaml: needs VersionUrl/VersionRegex/DownloadUrlTemplate (+ optional FallbackUrlTemplate). urlHtml: needs VersionUrl/VersionRegex plus DownloadUrlRegex or DownloadUrlTemplate (a fixed link with no {version} is fine). fixed: version is frozen, InstalledVersion is used as-is; no network lookup. Every online probe first resolves the version, then the byte cache is checked by version before any download.",
     "Owner": "owner",
     "Repo": "repo",
     "AssetPattern": "MyApp-{version}-win-x64.zip",
-    "_TagPrefixNote": "Optional: for monorepos publishing several components under distinct tag prefixes (e.g. bitwarden/clients desktop-v*), set TagPrefix to pick that component; /releases/latest otherwise points at an unrelated component."
-  },
-  "_VersionSourceAlt1": {
-    "Type": "UrlYaml",
-    "VersionUrl": "https://example.com/latest.yml",
-    "VersionRegex": "version:\\s*([0-9.]+)",
-    "DownloadUrlTemplate": "https://example.com/MyApp-{version}-portable-x64.zip",
+    "VersionUrl": "",
+    "VersionRegex": "",
+    "DownloadUrlTemplate": "",
     "FallbackUrlTemplate": "",
-    "_note": "For apps with a frozen upstream, set Type=Manual + LocalSourceDir (see below); InstalledVersion is the final version and files are git-tracked. No -NoUpdateCheck needed."
+    "DownloadUrlRegex": ""
   },
-  "_VersionSourceAlt2": {
-    "Type": "UrlHtml",
-    "VersionUrl": "https://example.com/download.html",
-    "VersionRegex": "MyApp v([0-9.]+)",
-    "DownloadUrlRegex": "(https://example.com/[^\"]*MyApp-{version}.zip)",
-    "_note": "Use DownloadUrlRegex when the URL contains a random segment; otherwise use DownloadUrlTemplate with {version}."
+  "bytes": {
+    "source": "download",
+    "_sourceNote": "One of: download (online fetch into gitignored downloads\\; URL from the version probe or bytes.url) | archiveCache (fetch into a persistent cache at bytes.path, tracked or ignored) | localArchive (git-tracked ZIP in app dir, unpacked at build) | localDir (git-tracked extracted folder, copied as-is). Online probes (github/urlYaml/urlHtml) need download or archiveCache.",
+    "url": "",
+    "path": "",
+    "tracked": false,
+    "_sha256Note": "Optional SHA256 pin: highest-priority integrity anchor. On mismatch update this first, then delete downloads\\<file> and downloads\\<file>.sha256 and rebuild.",
+    "sha256": "",
+    "_cacheByVersionNote": "Set true when the URL/filename carry no version and the publisher overwrites the same file in place (e.g. CoreTemp64.zip); cached downloads are named '<version>-<filename>' so upgrades refetch.",
+    "cacheByVersion": false,
+    "_pathNote": "For archiveCache: 'files\\MyApp-{version}.zip' is git-tracked under the app dir and keyed by version (recommended: a new release fetches fresh bytes, old versions are cleaned up); 'downloads\\MyApp-{version}.zip' or empty is gitignored. {version} is replaced with the resolved version. For localArchive/localDir: path relative to the app dir (usually 'files')."
   },
-
-  "InstalledVersion": "1.0.0",
-  "_ExpectedSha256Note": "Optional explicit SHA256 pin for the main download. Highest-priority integrity anchor: wins over GitHub asset digest, cached sidecar, and any older build manifest. Useful when an upstream replaces a file in place; update this value first, then delete downloads\\<file> and downloads\\<file>.sha256 and rebuild.",
-  "ExpectedSha256": "",
-  "_LocalSourceNote": "Optional: for frozen/no-longer-updated apps set VersionSource.Type=Manual and use ONE of: LocalSourceDir = in-repo folder copied as-is (build.ps1 copies it straight into App\\<AppDirName>\\), or LocalSourceArchive = in-repo ZIP (7z-supported) unpacked at build time then auto-located by MainExe. Prefer LocalSourceArchive when the official ZIP is small enough to git-track: original bytes stay hash-verifiable and no extracted tree is duplicated. Keep empty for apps with a live upstream. Both modes build fully offline.",
-  "LocalSourceDir": "",
-  "LocalSourceArchive": "",
-  "_CacheDownloadByVersionNote": "Optional: set true when the download URL and filename carry no version and the publisher overwrites the same file in place on each release (e.g. CoreTemp64.zip). Cached downloads are then named '<version>-<filename>' so an upgrade refetches instead of reusing stale bytes. Leave false for URLs that already embed the version.",
-  "CacheDownloadByVersion": false,
+  "shape": {
+    "type": "archive",
+    "_typeNote": "One of: archive (ZIP/7z unpacked at build) | directory (extracted files copied as-is) | singleFile (one self-contained EXE staged directly, e.g. Bitwarden Desktop; list its data folder in DataDirectories).",
+    "mainExe": "MyApp.exe",
+    "_mainExeNote": "If the exe filename embeds the version, set mainExePattern (wildcard) + launcherExe (stable name) so the launcher survives upgrades.",
+    "mainExePattern": "",
+    "launcherExe": "",
+    "archiveRoot": "auto"
+  },
 
   "AppDirName": "MyApp",
-  "MainExe": "MyApp.exe",
-  "_MainExeNote": "If the exe filename embeds the version, set MainExePattern (wildcard) + LauncherExe (stable name) so the launcher survives upgrades.",
-  "_SingleFileExeNote": "Optional: set true when the upstream download is a single self-contained portable EXE that cannot be extracted into a file tree (e.g. Bitwarden Desktop). build.ps1 stages that EXE directly in App\\<AppDir>\\ under the MainExe name instead of extracting. Its data folder is typically written next to the EXE, so list it in DataDirectories.",
-  "SingleFileExe": false,
-  "MainExePattern": "",
-  "LauncherExe": "",
   "_RunAsAdminNote": "Optional: force / try / compile-force. force self-elevates on a direct launch (UAC prompt) and aborts if cancelled; use for apps that load drivers/services or write HKLM. try warns but continues with reduced features when elevation is denied. compile-force sets NSIS RequestExecutionLevel admin instead of self-elevating; only use when force breaks environment variables. Windows UAC cannot be bypassed silently.",
   "RunAsAdmin": null,
   "_LaunchArgsNote": "Optional: CommandLineArguments is passed verbatim to MainExe in [Launch]; WorkingDirectory sets [Launch]:WorkingDirectory (e.g. %PAL:AppDir%\\<AppDir>\\data). Useful for apps that must write config into their cwd.",

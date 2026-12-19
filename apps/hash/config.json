@@ -6,28 +6,41 @@
   "Category": "Utilities",
   "Description": "Small GUI tool to compute MD5, SHA1 and CRC32 hashes for files",
   "Language": "English",
-  "License": { "Shareable": true, "OpenSource": false, "Freeware": true, "CommercialUse": true },
-
-  "VersionSource": {
-    "Type": "Manual",
-    "_note": "Hash 1.04 (2006-10-14) is the final and only modern release from keir.net; the site itself notes many of these utilities are now obsolete. Frozen upstream, so the tiny official ZIP is git-tracked and builds stay fully offline."
+  "License": {
+    "Shareable": true,
+    "OpenSource": false,
+    "Freeware": true,
+    "CommercialUse": true
   },
-  "InstalledVersion": "1.04",
-  "CurrentDownloadUrl": "https://keir.net/download/hash.zip",
-  "LocalSourceArchive": "files\\hash.zip",
-
+  "version": {
+    "probe": "urlHtml",
+    "installed": "1.04",
+    "VersionUrl": "https://keir.net/hash.html",
+    "VersionRegex": "\\bVersion\\s+(\\d+(?:\\.\\d+)+)\\b",
+    "DownloadUrlTemplate": "https://keir.net/download/hash.zip",
+    "_note": "keir.net/hash.html lists 'Version 1.04' in plain text. check fetches that page to detect updates (rare: 1.04 is from 2006); build downloads the official ZIP only when the version-keyed cache is missing. The SHA256 pin keeps this historical version immutable."
+  },
+  "bytes": {
+    "source": "archiveCache",
+    "path": "files\\hash-{version}.zip",
+    "url": "https://keir.net/download/hash.zip",
+    "sha256": "33a09e669c70216e1cf30b0194127a59b9cfc1d342984c9d98bcaf91601e9110",
+    "tracked": true
+  },
+  "shape": {
+    "type": "archive",
+    "mainExe": "Hash.exe"
+  },
   "AppDirName": "Hash",
-  "MainExe": "Hash.exe",
   "CommandLineArguments": null,
   "WorkingDirectory": null,
   "DataFiles": [],
   "DataDirectories": [],
   "ExternalDataDirectories": [],
   "SeedDataFiles": [],
-
   "_notes": [
     "Hash is a tiny Win32 GUI (Robin Keir, keir.net) that computes MD5/SHA1/CRC32 for files; supports multi-file browse, drag-and-drop, wildcard/command-line input, copies results to clipboard or saves to a text file, and can be hooked into Explorer's SendTo menu. It is 32-bit (PE timestamp 2006-10-14) and runs fine on 64-bit Windows.",
-    "Official ZIP https://keir.net/download/hash.zip is only 15584 bytes (~15 KB) and contains exactly one file, Hash.exe (29184 bytes), SHA256 of ZIP=33a09e669c70216e1cf30b0194127a59b9cfc1d342984c9d98bcaf91601e9110. Git-tracking the ZIP is trivially safe; LocalSourceArchive unpacks it at build time. Version 1.04 is the last entry in the site's changelog (Updated Oct 14th 2006).",
+    "Official ZIP https://keir.net/download/hash.zip is only 15584 bytes (~15 KB) and contains exactly one file, Hash.exe (29184 bytes), SHA256 of ZIP=33a09e669c70216e1cf30b0194127a59b9cfc1d342984c9d98bcaf91601e9110 (pinned in ExpectedSha256). Git-tracking the ZIP is trivially safe; build unpacks the cached ZIP at build time. Version 1.04 is the last entry in the site's changelog (Updated Oct 14th 2006).",
     "The program is fully portable: the ZIP ships only the EXE, there are no .ini/registry/config writes, so no DataFiles/DataDirectories mapping is needed. Results are copied to clipboard or saved to a user-chosen text file, not to a fixed app-relative path.",
     "LICENSE: keir.net/software.html states these hobby utilities are 'released as freeware'. The same author's winMd5Sum already ships as an official PortableApps PAF with Shareable/OpenSource/Freeware/CommercialUse all true; matched that license here.",
     "Category=Utilities (valid PortableApps value), consistent with the author's official winMd5SumPortable (Utilities). This tool overlaps partly with winMd5Sum (MD5 only) but adds SHA1/CRC32 and multi-file/batch handling, so it is packaged separately.",

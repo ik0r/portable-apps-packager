@@ -62,7 +62,109 @@ function Read-AppConfig {
         })
     }
     Assert-AppConfig -Config $cfg -Path $path
+    Expand-ConfigDimensions -Config $cfg
     return $cfg
+}
+
+# Config is authored in three orthogonal dimensions:
+#   version.probe  = github | urlYaml | urlHtml | fixed
+#   bytes.source   = download | localArchive | localDir | archiveCache
+#   shape.type     = archive | directory | singleFile
+# The rest of the engine historically consumed a flat set of fields. This
+# function is the ONE translation point: after it runs, every consumer reads
+# the same flat fields regardless of how the config grouped them. Keeping the
+# projection here (rather than at each call site) means the integrity/sidecar/
+# manifest algorithms are written once against a stable internal shape.
+function Expand-ConfigDimensions {
+    param([object]$Config)
+
+    $version = $Config.version
+    $bytes = $Config.bytes
+    $shape = $Config.shape
+    if (-not $version -or -not $bytes -or -not $shape) {
+        throw "$($Config.Id): config needs version / bytes / shape objects (run the 3D migration)"
+    }
+
+    # --- version dimension -> VersionSource + InstalledVersion ---
+    # Resolve-VersionSource matches Type case-sensitively against the legacy
+    # names, so map the lower-camel probe values back to those exact names.
+    $probe = $version.probe
+    $typeName = switch ($probe) {
+        'github'   { 'GitHub' }
+        'urlYaml'  { 'UrlYaml' }
+        'urlHtml'  { 'UrlHtml' }
+        'fixed'    { 'Manual' }
+        default    { throw "$($Config.Id): unknown version.probe '$probe'" }
+    }
+    $vs = [ordered]@{ Type = $typeName }
+    switch ($probe) {
+        'github' {
+            foreach ($k in @('Owner','Repo','AssetPattern','TagPrefix')) {
+                if ($version.PSObject.Properties[$k]) { $vs[$k] = $version.$k }
+            }
+        }
+        'urlYaml' {
+            foreach ($k in @('VersionUrl','VersionRegex','DownloadUrlTemplate','FallbackUrlTemplate')) {
+                if ($version.PSObject.Properties[$k]) { $vs[$k] = $version.$k }
+            }
+        }
+        'urlHtml' {
+            foreach ($k in @('VersionUrl','VersionRegex','DownloadUrlRegex','DownloadUrlTemplate')) {
+                if ($version.PSObject.Properties[$k]) { $vs[$k] = $version.$k }
+            }
+        }
+    }
+    # PSCustomObject has no setter for new properties: Add-Member -Force is the
+    # reliable way to project computed fields onto the deserialized config.
+    function Set-Internal([object]$Obj, [string]$Name, $Value) {
+        $Obj.PSObject.Properties.Remove($Name)
+        $Obj | Add-Member -NotePropertyName $Name -NotePropertyValue $Value
+    }
+    Set-Internal $Config 'VersionSource' ([pscustomobject]$vs)
+    if ($version.PSObject.Properties['installed']) { Set-Internal $Config 'InstalledVersion' ([string]$version.installed) }
+
+    # --- bytes dimension -> download URL / pin / local source / cache ---
+    $url = if ($bytes.PSObject.Properties['url']) { [string]$bytes.url } else { '' }
+    $pin = if ($bytes.PSObject.Properties['sha256']) { [string]$bytes.sha256 } else { '' }
+    Set-Internal $Config 'CurrentDownloadUrl' $url
+    Set-Internal $Config 'ExpectedSha256' $pin
+    Set-Internal $Config 'LocalSourceArchive' ''
+    Set-Internal $Config 'LocalSourceDir' ''
+    Set-Internal $Config 'ArchiveCachePath' ''
+    $cacheByVersion = $false
+    if ($bytes.PSObject.Properties['cacheByVersion']) { $cacheByVersion = [bool]$bytes.cacheByVersion }
+    Set-Internal $Config 'CacheDownloadByVersion' $cacheByVersion
+    switch ($bytes.source) {
+        'download'     { }
+        'archiveCache' {
+            $cachePath = if ($bytes.PSObject.Properties['path']) { [string]$bytes.path } else { '' }
+            Set-Internal $Config 'ArchiveCachePath' $cachePath
+        }
+        'localArchive' { Set-Internal $Config 'LocalSourceArchive' ([string]$bytes.path) }
+        'localDir'     { Set-Internal $Config 'LocalSourceDir' ([string]$bytes.path) }
+        default { throw "$($Config.Id): unknown bytes.source '$($bytes.source)'" }
+    }
+
+    # --- shape dimension -> main exe / extraction / single-file ---
+    if ($shape.PSObject.Properties['mainExe']) { Set-Internal $Config 'MainExe' ([string]$shape.mainExe) }
+    $pattern = if ($shape.PSObject.Properties['mainExePattern']) { [string]$shape.mainExePattern } else { '' }
+    $launcher = if ($shape.PSObject.Properties['launcherExe']) { [string]$shape.launcherExe } else { '' }
+    $root = if ($shape.PSObject.Properties['archiveRoot']) { [string]$shape.archiveRoot } else { 'auto' }
+    Set-Internal $Config 'MainExePattern' $pattern
+    Set-Internal $Config 'LauncherExe' $launcher
+    Set-Internal $Config 'ArchiveRoot' $root
+    Set-Internal $Config 'SingleFileExe' ([string]$shape.type -eq 'singleFile')
+
+    # Remember the authored 3D shape for manifest provenance without changing
+    # algorithms: manifest can now name the real dimension values.
+    $tracked = $false
+    if ($bytes.PSObject.Properties['tracked']) { $tracked = [bool]$bytes.tracked }
+    Set-Internal $Config '_dims' ([pscustomobject]@{
+        probe = $probe
+        source = [string]$bytes.source
+        tracked = $tracked
+        shape = [string]$shape.type
+    })
 }
 
 # Validate config so a typo (e.g. DataDirectoris) fails loudly instead of
@@ -74,7 +176,7 @@ function Assert-AppConfig {
     $label = Split-Path $Path -Parent | Split-Path -Leaf
     $errors = @()
 
-    foreach ($req in @('Id', 'Name', 'AppDirName', 'MainExe', 'Category', 'License', 'VersionSource')) {
+    foreach ($req in @('Id', 'Name', 'AppDirName', 'Category', 'License', 'version', 'bytes', 'shape')) {
         if (-not $Config.PSObject.Properties[$req] -or $null -eq $Config.$req -or $Config.$req -eq '') {
             $errors += "missing required field '$req'"
         }
@@ -86,38 +188,77 @@ function Assert-AppConfig {
     if ($Config.RunAsAdmin -and @('force','try','compile-force') -notcontains $Config.RunAsAdmin) {
         $errors += "RunAsAdmin '$($Config.RunAsAdmin)' must be one of: force, try, compile-force"
     }
-    $vsTypes = @('GitHub', 'UrlYaml', 'UrlHtml', 'Manual')
-    $vs = $Config.VersionSource
-    if ($vs -and -not $vs.Type) {
-        $errors += "VersionSource.Type is required"
-    } elseif ($vs -and $vsTypes -notcontains $vs.Type) {
-        $errors += "VersionSource.Type '$($vs.Type)' must be one of: $($vsTypes -join ', ')"
+
+    # --- three-dimensional schema validation ---
+    $version = $Config.version
+    $bytes = $Config.bytes
+    $shape = $Config.shape
+    $probes = @('github','urlYaml','urlHtml','fixed')
+    $sources = @('download','archiveCache','localArchive','localDir')
+    $shapes = @('archive','directory','singleFile')
+
+    if ($version -and -not $version.probe) {
+        $errors += "version.probe is required"
+    } elseif ($version -and $probes -notcontains $version.probe) {
+        $errors += "version.probe '$($version.probe)' must be one of: $($probes -join ', ')"
     }
-    if ($vs -and $vs.Type -eq 'Manual' -and -not $Config.InstalledVersion) {
-        $errors += "Manual VersionSource requires InstalledVersion"
+    if ($version -and -not $version.installed) {
+        $errors += "version.installed is required"
     }
-    if ($vs -and $vs.Type -eq 'GitHub' -and (-not $vs.Owner -or -not $vs.Repo -or -not $vs.AssetPattern)) {
-        $errors += "GitHub VersionSource requires Owner, Repo and AssetPattern"
+    if ($bytes -and -not $bytes.source) {
+        $errors += "bytes.source is required"
+    } elseif ($bytes -and $sources -notcontains $bytes.source) {
+        $errors += "bytes.source '$($bytes.source)' must be one of: $($sources -join ', ')"
     }
-    # Catch missing build-time fields here; Resolve-VersionSource would only
-    # discover them later (or, for UrlHtml, fail while matching the download).
-    if ($vs -and $vs.Type -eq 'UrlYaml' -and
-        (-not $vs.VersionUrl -or -not $vs.VersionRegex -or -not $vs.DownloadUrlTemplate)) {
-        $errors += "UrlYaml VersionSource requires VersionUrl, VersionRegex and DownloadUrlTemplate"
+    if ($shape -and -not $shape.type) {
+        $errors += "shape.type is required"
+    } elseif ($shape -and $shapes -notcontains $shape.type) {
+        $errors += "shape.type '$($shape.type)' must be one of: $($shapes -join ', ')"
     }
-    if ($vs -and $vs.Type -eq 'UrlHtml') {
-        if (-not $vs.VersionUrl -or -not $vs.VersionRegex) {
-            $errors += "UrlHtml VersionSource requires VersionUrl and VersionRegex"
+    if ($shape -and -not $shape.mainExe) {
+        $errors += "shape.mainExe is required"
+    }
+
+    # Probe-specific required fields.
+    if ($version -and $version.probe -eq 'github' -and
+        (-not $version.Owner -or -not $version.Repo -or -not $version.AssetPattern)) {
+        $errors += "version.probe github requires Owner, Repo and AssetPattern"
+    }
+    if ($version -and $version.probe -eq 'urlYaml' -and
+        (-not $version.VersionUrl -or -not $version.VersionRegex -or -not $version.DownloadUrlTemplate)) {
+        $errors += "version.probe urlYaml requires VersionUrl, VersionRegex and DownloadUrlTemplate"
+    }
+    if ($version -and $version.probe -eq 'urlHtml') {
+        if (-not $version.VersionUrl -or -not $version.VersionRegex) {
+            $errors += "version.probe urlHtml requires VersionUrl and VersionRegex"
         }
-        if (-not $vs.DownloadUrlRegex -and -not $vs.DownloadUrlTemplate) {
-            $errors += "UrlHtml VersionSource requires DownloadUrlRegex or DownloadUrlTemplate"
+        if (-not $version.DownloadUrlRegex -and -not $version.DownloadUrlTemplate) {
+            $errors += "version.probe urlHtml requires DownloadUrlRegex or DownloadUrlTemplate"
         }
     }
-    # Fail at config load instead of surfacing a confusing "SHA256 mismatch"
-    # deep inside the download step. Empty string means "no pin" (template).
-    if ($Config.PSObject.Properties['ExpectedSha256'] -and $Config.ExpectedSha256 -and
-        $Config.ExpectedSha256 -notmatch '^[0-9a-fA-F]{64}$') {
-        $errors += "ExpectedSha256 must be 64 hex characters or empty"
+    # Online probes need a byte source that can actually fetch: download or
+    # archiveCache. A fixed probe pairs with a local/ cached source.
+    if ($version -and $version.probe -in @('github','urlYaml','urlHtml') -and
+        $bytes -and $bytes.source -notin @('download','archiveCache')) {
+        $errors += "online version.probe requires bytes.source download or archiveCache"
+    }
+    # archiveCache needs a fetchable URL: online probes normally resolve it at
+    # runtime, but a static bytes.url is required when the probe does not carry
+    # one (e.g. urlHtml with a fixed download link). Either way a cache path is
+    # mandatory so the versioned-file name is predictable.
+    if ($version -and $version.probe -ne 'fixed' -and $bytes -and $bytes.source -eq 'archiveCache' -and -not $bytes.url) {
+        $errors += "bytes.source archiveCache with an online probe requires bytes.url"
+    }
+    if ($bytes -and $bytes.source -eq 'archiveCache' -and -not $bytes.path) {
+        $errors += "bytes.source archiveCache requires bytes.path"
+    }
+    if ($bytes -and $bytes.source -in @('localArchive','localDir') -and -not $bytes.path) {
+        $errors += "bytes.source $($bytes.source) requires bytes.path"
+    }
+    # Fail at config load instead of surfacing a confusing "SHA256 mismatch".
+    if ($bytes -and $bytes.PSObject.Properties['sha256'] -and $bytes.sha256 -and
+        $bytes.sha256 -notmatch '^[0-9a-fA-F]{64}$') {
+        $errors += "bytes.sha256 must be 64 hex characters or empty"
     }
 
     if ($errors.Count -gt 0) {
@@ -127,10 +268,10 @@ function Assert-AppConfig {
     # Spell-check known keys against the schema; unknown non-note keys are a
     # warning so a single-character typo is visible without blocking builds.
     $known = @('Id','Name','Publisher','Homepage','Category','Description','Language','License',
-        'VersionSource','InstalledVersion','CurrentDownloadUrl','ExpectedSha256','LocalSourceArchive','LocalSourceDir',
-        'AppDirName','MainExe','MainExePattern','LauncherExe','CommandLineArguments','WorkingDirectory',
-        'DataFiles','DataDirectories','ExternalDataDirectories','SeedDataFiles','BundledFiles',
-        'RunAsAdmin','SingleFileExe','CacheDownloadByVersion','ExcludePaths','PackageVersionOverride','ArchiveRoot')
+        'version','bytes','shape',
+        'AppDirName','CommandLineArguments','WorkingDirectory','BundledFiles',
+        'DataFiles','DataDirectories','ExternalDataDirectories','SeedDataFiles',
+        'RunAsAdmin','ExcludePaths','PackageVersionOverride')
     $actual = @($Config.PSObject.Properties.Name | Where-Object { $_ -notlike '_*' })
     foreach ($k in $actual) {
         if ($known -notcontains $k) { Write-Log "[$label] unknown config field '$k' (check for typos)" 'WARN' }
@@ -249,10 +390,43 @@ function Read-IniSection {
 
 function Get-SemVer {
     param([string]$Version)
-    # Extract digits: "v1.2.3" / "1.10.0" -> "1.10.0"
-    $m = [regex]::Match($Version, '(\d+(?:\.\d+)*)')
+    # Extract digits: "v1.2.3" / "1.10.0" / "5, 53, 0, 0" (PE FileVersion)
+    # all become dotted numeric form. Comma-separated PE versions otherwise
+    # stopped at the first number ("5"), which silently hid real upgrades.
+    $m = [regex]::Match($Version, '\d+(?:\s*[,.]\s*\d+)*')
     if (-not $m.Success) { throw "Cannot parse version from '$Version'" }
-    return $m.Groups[1].Value
+    $v = $m.Value -replace '\s*,\s*', '.' -replace '\s+', ''
+    return $v
+}
+
+# Trim trailing .0 components from a numeric version ("5.53.0.0" -> "5.53").
+# Display versions should not gain meaningless PE build/revision fields.
+function Get-NormalizedVersion {
+    param([string]$Version)
+    $v = Get-SemVer $Version
+    while ($v -match '\.0$') { $v = $v.Substring(0, $v.Length - 2) }
+    if (-not $v) { $v = '0' }
+    return $v
+}
+
+# Comparison key that ignores PE build/revision beyond the third component.
+# Current apps use at most three display components; a PE "6.29.0.1" must
+# compare equal to the published "6.29" instead of reporting a false update.
+function Get-ComparableVersionKey {
+    param([string]$Version)
+    $parts = @((Get-SemVer $Version).Split('.'))
+    if ($parts.Count -gt 3) { $parts = $parts[0..2] }
+    $list = [System.Collections.Generic.List[string]]::new()
+    foreach ($p in $parts) { $list.Add($p) }
+    while ($list.Count -gt 1 -and $list[$list.Count - 1] -eq '0') { $list.RemoveAt($list.Count - 1) }
+    return ($list -join '.')
+}
+
+# Fallback key for legacy display spellings such as 1.04 vs PE 1.0.4: both
+# collapse to the same digit string, so the config's spelling is preserved.
+function Get-VersionDigitsKey {
+    param([string]$Version)
+    return ((Get-SemVer $Version) -replace '\D', '')
 }
 
 function ConvertTo-PackageVersion {
@@ -262,6 +436,112 @@ function ConvertTo-PackageVersion {
     while ($parts.Count -lt 4) { $parts += '0' }
     if ($parts.Count -gt 4) { $parts = $parts[0..3] }
     return ($parts -join '.')
+}
+
+# Numeric dotted version comparison, tolerant of tags like "2.4-rc07".
+# Moved here from check.ps1 so both the version check and the frozen-source
+# upgrader share one implementation.
+function Compare-Version {
+    param([string]$A, [string]$B)
+    try { return ([version](Get-SemVer $A)) -gt ([version](Get-SemVer $B)) } catch { return $false }
+}
+
+# Read the real version from a Windows PE executable's version resource.
+# Frozen upstreams (NirSoft, Bandisoft, ...) rarely publish a version feed,
+# but their shipped EXE carries FileVersion/ProductVersion -- a more reliable
+# anchor than scraping an HTML page. Falls back to ProductVersion; throws when
+# neither is present so callers can request an explicit version instead.
+function Get-ExecutableFileVersion {
+    param([string]$Path)
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Executable not found: $Path" }
+    $vi = (Get-Item -LiteralPath $Path).VersionInfo
+    $raw = $vi.FileVersion
+    if (-not $raw) { $raw = $vi.ProductVersion }
+    if (-not $raw -or $raw -match '^\s*$') {
+        throw "No PE version resource in $Path (pass an explicit -Version to override)"
+    }
+    return (Get-SemVer $raw)
+}
+
+# Resolve the persistent cache path for an online app's downloaded bytes.
+# - ArchiveCachePath starting with "downloads\" lives under the repo's
+#   gitignored downloads\ tree (not tracked).
+# - Any other relative path lives under the app directory (usually files\,
+#   git-tracked). An empty path defaults to downloads\<url leaf>, also untracked.
+# - "{version}" in the path is replaced with the resolved version, so a cache
+#   is keyed by version: a new release fetches fresh bytes instead of reusing a
+#   stale file from a fixed-name URL.
+# Returns @{ Path; Tracked; Versioned; Template } so build can report provenance
+# and remove stale versioned caches after an upgrade.
+function Get-AppArchiveCachePath {
+    param([object]$Config, [string]$AppDir, [object]$Tools, [string]$Version)
+    $configured = [string]$Config.ArchiveCachePath
+    $versioned = $configured -match '\{version\}'
+    if (-not $configured) {
+        $leaf = Split-Path ([string]$Config.CurrentDownloadUrl) -Leaf
+        if (-not $leaf) { throw "Cannot derive cache filename from '$($Config.CurrentDownloadUrl)'" }
+        return @{ Path = (Join-Path $Tools.DownloadsDir $leaf); Tracked = $false; Versioned = $false; Template = '' }
+    }
+    $normalized = $configured -replace '/', '\'
+    $expanded = if ($versioned) { $normalized -replace '\{version\}', $Version } else { $normalized }
+    if ($normalized -match '^downloads\\(.+)$') {
+        return @{ Path = (Join-Path $Tools.Root $expanded); Tracked = $false; Versioned = $versioned; Template = $normalized }
+    }
+    return @{ Path = (Join-Path $AppDir $expanded); Tracked = $true; Versioned = $versioned; Template = $normalized }
+}
+
+# After a versioned cache write, delete sibling caches of other versions so
+# only the current one remains (user choice: keep repo small, no rollback copies).
+# Matches the literal template with {version} replaced by a version-like token.
+function Remove-StaleVersionCaches {
+    param([object]$Cache, [string]$KeepPath)
+    if (-not $Cache.Versioned -or -not $Cache.Template) { return }
+    $dir = Split-Path -Parent $Cache.Path
+    if (-not (Test-Path -LiteralPath $dir)) { return }
+    $leaf = Split-Path -Leaf $Cache.Template
+    # Split on the literal {version} token, escape each side, then join with a
+    # version-like token pattern. Avoids relying on [regex]::Escape's handling
+    # of braces (it escapes '{' but not '}', which makes a post-escape replace
+    # of '\{version\}' fragile).
+    $parts = $leaf -split '\{version\}', 2
+    $pattern = '^' + [regex]::Escape($parts[0]) + '[0-9][0-9A-Za-z._-]*'
+    if ($parts.Count -gt 1) { $pattern += [regex]::Escape($parts[1]) }
+    $pattern += '(\.sha256)?$'
+    # Protect the current cache AND its sidecar: the sidecar records the hash
+    # anchor for the bytes we just fetched, so deleting it would silently turn
+    # the next run into a first-seen (TOFU) cache again.
+    $keepSidecar = "$KeepPath.sha256"
+    foreach ($f in (Get-ChildItem -LiteralPath $dir -File)) {
+        if ($f.FullName -eq $KeepPath -or $f.FullName -eq $keepSidecar) { continue }
+        if ($f.Name -match $pattern) {
+            Remove-Item -LiteralPath $f.FullName -Force
+            Write-Log "Removed stale versioned cache: $($f.FullName)"
+        }
+    }
+}
+
+
+# Replace the value of one top-level JSON property by line, leaving every
+# other byte (including _note/_notes prose that mentions the field) intact.
+# Used by check.ps1 -MarkInstalled and the frozen-source upgrader.
+function Set-ConfigJsonProperty {
+    param([string]$Path, [string]$Property, [string]$Value)
+    if (-not (Test-Path -LiteralPath $Path)) { throw "Config not found: $Path" }
+    $text = [System.IO.File]::ReadAllText($Path, (New-Object System.Text.UTF8Encoding($false)))
+    # Anchor to a JSON property boundary: the property name must be preceded
+    # by { or , (optionally with whitespace/newlines), so a note string that
+    # merely mentions the name is never mistaken for the real property. This
+    # also matches nested 3D fields written on one line (e.g.
+    # "version": { "probe": "fixed", "installed": "1.0.0" }).
+    $esc = [regex]::Escape($Property)
+    $pattern = '([{,]\s*"' + $esc + '"\s*:\s*")[^"]*(")'
+    if (-not [regex]::IsMatch($text, $pattern)) { throw "$Property field not found in $Path" }
+    # Instance overload: Replace(input, evaluator, 1) really means "at most one".
+    $rx = [regex]::new($pattern)
+    $newText = $rx.Replace($text, { param($m) $m.Groups[1].Value + $Value + $m.Groups[2].Value }, 1)
+    if ($newText -eq $text) { Write-Log "$Property already $Value in $Path"; return }
+    Write-Utf8NoBom $Path $newText
+    Write-Log "$Property in $(Split-Path $Path -Leaf) set to $Value" 'OK'
 }
 
 function Get-FileHashSHA256 {

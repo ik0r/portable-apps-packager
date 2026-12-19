@@ -6,28 +6,40 @@
   "Category": "Utilities",
   "Description": "Fast, lightweight archiver supporting 30+ formats (final ad-free release)",
   "Language": "Multilingual",
-  "License": { "Shareable": true, "OpenSource": false, "Freeware": true, "CommercialUse": false },
-
-  "VersionSource": {
-    "Type": "Manual",
-    "_note": "Bandizip 6.29 (2020-09-14) is the final ad-free release; v7+ shows ads in the free build. The official old-portable download page (dl.php?old-portable) now returns 'Error.', but the CDN direct link still serves the original ZIP. Frozen upstream, so the ZIP is git-tracked and builds stay fully offline."
+  "License": {
+    "Shareable": true,
+    "OpenSource": false,
+    "Freeware": true,
+    "CommercialUse": false
   },
-  "InstalledVersion": "6.29",
-  "CurrentDownloadUrl": "https://dl.bandisoft.com/bandizip.old/BANDIZIP6-PORTABLE.ZIP",
-  "LocalSourceArchive": "files\\BANDIZIP6-PORTABLE.ZIP",
-
+  "version": {
+    "probe": "fixed",
+    "installed": "6.29",
+    "_note": "Bandizip 6.29 is the final ad-free release; v7+ ads are avoided by keeping this separate app id. The publisher no longer maintains v6, so this app is fully offline: the official ZIP is git-tracked and the SHA256 pin locks the bytes to 6.29 so an upstream replacement is an error, not an upgrade."
+  },
+  "bytes": {
+    "source": "localArchive",
+    "path": "files\\BANDIZIP6-PORTABLE.ZIP",
+    "url": "https://dl.bandisoft.com/bandizip.old/BANDIZIP6-PORTABLE.ZIP",
+    "sha256": "fb3f9db5e0a93aeca35f975cb54893bbc46eecedecf4d9b1088dbb1c378569b1",
+    "tracked": true
+  },
+  "shape": {
+    "type": "archive",
+    "mainExe": "Bandizip64.exe"
+  },
   "AppDirName": "Bandizip6",
-  "MainExe": "Bandizip64.exe",
   "CommandLineArguments": null,
   "WorkingDirectory": null,
-  "DataFiles": ["Bandizip.ini"],
+  "DataFiles": [
+    "Bandizip.ini"
+  ],
   "DataDirectories": [],
   "ExternalDataDirectories": [],
   "SeedDataFiles": [],
-
   "_notes": [
     "App id/name is 'Bandizip 6 Portable' on purpose: v6.29 is a frozen, ad-free classic and must stay separate from any future v7 (ad-supported free / paid) packaging.",
-    "Official portable ZIP downloaded from the CDN direct link https://dl.bandisoft.com/bandizip.old/BANDIZIP6-PORTABLE.ZIP (the old dl.php?old-portable front-end now returns 'Error.'), 5510661 bytes (~5.25 MiB), SHA256=fb3f9db5e0a93aeca35f975cb54893bbc46eecedecf4d9b1088dbb1c378569b1 (matches Scoop's bandizip6 6.29 hash). 5.25 MiB is far below GitHub's 50 MiB warn / 100 MiB hard-limit, so plain git tracking is safe; LocalSourceArchive unpacks it at build time rather than tracking the ~18 MB extracted tree.",
+    "Official portable ZIP downloaded from the CDN direct link https://dl.bandisoft.com/bandizip.old/BANDIZIP6-PORTABLE.ZIP (the old dl.php?old-portable front-end now returns 'Error.'), 5510661 bytes (~5.25 MiB), SHA256=fb3f9db5e0a93aeca35f975cb54893bbc46eecedecf4d9b1088dbb1c378569b1 (matches Scoop's bandizip6 6.29 hash; pinned in ExpectedSha256). 5.25 MiB is far below GitHub's 50 MiB warn / 100 MiB hard-limit, so plain git tracking is safe; build unpacks the cached ZIP rather than tracking the ~18 MB extracted tree.",
     "ZIP is a flat tree: Bandizip64.exe + Bandizip32.exe at root, Ark*.dll, bdzsfx.sfx, config.ini, VersionNo.ini (BuildNo=27175), data\\, icons\\, langs\\ (46 languages incl. Simplified_Chinese.ini), shellicons\\. MainExe=Bandizip64.exe (64-bit). Bandizip32.exe is kept for 32-bit hosts; no LauncherExe rename needed.",
     "DISABLE AUTO-UPDATE: Bandizip is a Bandisoft product (same family as Honeyview). Its static template config.ini ships an [UPDATER] section (URL_VERSIONINFO, URL_VERSIONINFO.BETA, URL_UPDATEINFO, URL_UPDATEINFO.BETA, URL_COUNTER) and an ad URL (URL_AD). resources\\config.ini overrides the ZIP copy at build time: show_update_always=0 and every [UPDATER]/URL_AD value blanked, so the running app has no update endpoint to contact and never prompts. User-selectable settings live in Bandizip.ini (Scoop persists exactly this file), which is listed in DataFiles and moved between Data\\ and App\\Bandizip6\\ so language/UI choices survive re-installs. Help URLs and homepage are left intact. The registry key HKCU\\Software\\Bandizip\\bCheckUpdate=0 is the installer's alternative switch, but a portable app must not touch the registry, so config.ini is the correct lever here.",
     "config.ini is fixed app configuration (not user data) and stays under App\\; if a future build changes the override, rebuild with -Force. Bandizip.ini does not ship inside the ZIP and is created on first run, so the Data\\ copy is absent on a fresh install and emits a harmless WARN, same as CoreTemp.ini / Honeyview setting.ini.",

@@ -43,22 +43,32 @@
 
 工具链版本与 SHA256 以 `common.ps1` 的 `Get-BootstrapToolSpecs`（Launcher/Installer/Template，供 bootstrap 与 manifest 共用）、`common.ps1`（`Ensure-SevenZip`）、`import_icons.ps1`（IrfanView 常量）内的值为准，不在文档重复；换机器重跑 `bootstrap.ps1` 即可。
 
-## 3. 版本源处理
+## 3. 三维配置模型
 
-四种 `VersionSource`（字段细节以 `apps\_template\config.json` 为准）：
+config 把原来揉在 `VersionSource.Type` 里的三件事拆成正交的三维（字段细节以 `apps\_template\config.json` 为准）。`Read-AppConfig` 里的 `Expand-ConfigDimensions` 是唯一转换点：把三维投影成引擎内部的扁平字段，哈希/缓存/溯源算法对三维无感——既彻底统一了配置模型，又不推翻前几轮 review 积累的完整性逻辑。
 
-- **GitHub**：`releases/latest` + `AssetPattern`；`{version}` 会替换为去掉 `v` 前缀的版本号。可选 `TagPrefix`：monorepo 多组件发布时（如 `bitwarden/clients` 同时发 `web-v*` / `desktop-v*` / `cli-v*`），`/latest` 会指向任意组件，设 `TagPrefix: "desktop-v"` 后改为拉取 releases 列表、取 tag 以该前缀开头的最新一个。`check.ps1` 与 `build.ps1` 都遵循此字段。
-- **UrlYaml**：读 `latest.yml` 的 `version:`，再按模板拼便携包 URL。`latest.yml` 里的资产多为 installer exe，只取版本字段；备用 CDN 自动 fallback。PowerShell 5.1 下 `Invoke-WebRequest.Content` 可能是 `byte[]`，`check.ps1` 已做 UTF-8 解码兼容。
-- **UrlHtml**：从官网 HTML 正则抓版本和下载地址。URL 含随机段（MobaXterm 的 `download.mobatek.net/<随机数字>/...zip`）时只能用 `DownloadUrlRegex` 整条抓；URL 有规律时用 `DownloadUrlTemplate`。**更稳的做法是让 `VersionRegex` 与 `DownloadUrlRegex` 锚定同一条下载链接**——WinBox 页面标题与版本号之间隔着 HTML 标签，早期正则误抓到单独的 `.`，改为匹配 `winbox/([0-9.]+)/WinBox_Windows\.zip` 后解决。
-- **Manual**：上游已冻结，不查网络，`InstalledVersion` 即最终版本；`check.ps1` 显示 `Latest == Installed`。两种离线取源方式，都不依赖上游是否仍在线：① `LocalSourceDir`：把官方**已解压**文件 git 跟踪在 `apps\<name>\files\`，`build.ps1` 直接从该目录组装（HFS 2.4-rc07）；② `LocalSourceArchive`：把官方 **zip 原样** git 跟踪，`build.ps1` 解压到 `staging\...\_local_extract`、打印 SHA256 后按 `MainExe` 定位（Honeyview 5.53、Bandizip 6.29、Hash 1.04、HashMyFiles 2.52）。原样存 zip 的好处是原始字节可校验、库里不会多一份解压树；适合几 MB 的小包。GitHub 限制：单文件 >50 MiB 警告、>100 MiB 拒绝 push、仓库建议 <1 GB；小 zip 直接跟踪即可，超大包才用 Git LFS（免费 10 GB）或 Release 资产（<2 GiB/个）。
+**维度一：`version`（版本怎么发现）**
+- `probe`：`github`（`releases/latest` + `AssetPattern`，`{version}` 去掉 `v` 前缀；可选 `TagPrefix` 供 monorepo 多组件发布按 tag 前缀选组件，如 Bitwarden `desktop-v`，避免 `/latest` 误指 web 版）、`urlYaml`（读 `latest.yml` 的 `version:`，按模板拼 URL，备用 CDN fallback；PS 5.1 下 `Content` 可能是 `byte[]`，已做 UTF-8 解码）、`urlHtml`（HTML 正则抓版本/链接；随机段 URL 如 MobaXterm 用 `DownloadUrlRegex` 整条抓，规律 URL 用 `DownloadUrlTemplate`；更稳的做法是让 `VersionRegex` 与 `DownloadUrlRegex` 锚定同一条链接——WinBox 早期误抓到单独的 `.`，改为匹配 `winbox/([0-9.]+)/WinBox_Windows\.zip` 后解决）、`fixed`（上游冻结，取 `version.installed`，不联网）。四种 probe 中前三种联网、先抓版本，`fixed` 不联网；没有 `archivePE`——NirSoft / keir.net 这类固定直链的官方页面有纯文本版本号，直接用 `urlHtml` 抓即可，比读 EXE 的 PE 版本更简单统一。
+- `installed`：当前/安装版本。
+- `check.ps1` 对 `urlHtml` 只做版本提取与比较，不解析下载地址。安装新版后用 `check.ps1 -App <name> -MarkInstalled <version>` 回写 `version.installed`（只改该字段），否则 check 仍报旧版本。
 
-`check.ps1` 对 UrlHtml 只做版本提取与比较，不解析下载地址。安装新版后用 `check.ps1 -App <name> -MarkInstalled <version>` 统一回写 `config.json` 的 `InstalledVersion`（只改该字段），否则 check 仍报旧版本。联网源的下载 URL 由 `VersionSource` 每次联网解析，config 不存 `CurrentDownloadUrl`（避免升级后 URL 过期）；只有冻结源（`Manual`）保留该字段作离线溯源的 `upstreamUrl`。`InstalledVersion`、README 状态表、本文档清单不再是三份手工状态：README 表由 `-RefreshHashes` 从产物 + manifest **增量合并**，`-NoUpdateCheck` 只在 config 没有显式 pin 时从 manifest 读 URL/哈希。
+**维度二：`bytes`（字节从哪来）**
+- `source`：`download`（联网下载，URL 由 probe 解析）、`archiveCache`（下载到 `bytes.path` 缓存复用，`files\` git 跟踪 / `downloads\` 或空 git 忽略，`bytes.tracked` 标注）、`localArchive`（git 跟踪的官方 zip 原样，构建时解压到 `staging\...\_local_extract`、打印 SHA256 后按 `shape.mainExe` 定位）、`localDir`（git 跟踪的已解压目录，直接复制，manifest 记稳定目录树哈希）。原样存 zip 的好处是字节可校验、库里不多一份解压树；几 MB 小包直接 git 跟踪即可，GitHub >50 MiB 警告 / >100 MiB 拒 push、仓库建议 <1 GB，超大包才用 LFS（免费 10 GB）或 Release 资产（<2 GiB/个）。
+- `url`：溯源 URL。`github`/`urlYaml`/`urlHtml` 的下载 URL 每次由 probe 联网解析；`archiveCache` 源保留 `bytes.url` 作为溯源与离线回退 URL，`fixed` 离线源保留它仅作 `upstreamUrl` 溯源。
+- `path` / `tracked` / `sha256`（可选 pin）/ `cacheByVersion`（固定 URL 原地换内容时缓存名加版本前缀）。
+- 官网停更的应用（Bandizip 6 / Honeyview）用 `fixed` + `localArchive`：版本冻结、完全离线，`bytes.sha256` 校验 git 跟踪 ZIP 的字节完整性（防上游换字节）。Bandizip 6 官网已到 8.02 但固定链接永远 6.29，所以不读网页版本号。
 
-**上游完整性校验**：主程序下载按优先级取 SHA256 锚点 —— config `ExpectedSha256` > GitHub Release asset 的 `digest`（API 返回 `sha256:<hex>`）> 缓存 sidecar。`Invoke-Download -Sidecar` 首次下载/命中旧缓存时写入 `downloads\<file>.sha256`，之后命中缓存先校验，防止上游同名覆盖或缓存损坏；显式哈希不符则删除重下并再次校验。各来源的可信度不同，清单用 `hashOrigin` 明确记录：`config` / `github-digest` 是本次配置或上游接口背书，`sidecar` 只是首次见到的 TOFU 基线，`manifest-sidecar` 表示本次锚点复用了历史构建清单里的基线（不是本次从上游或配置取得）。冻结源另记 `git-tracked-archive`（原 ZIP 哈希）或 `git-tracked-dir-tree`（按相对路径排序的稳定树哈希），显式 `-InstalledSource` 记 `installed-source-tree` 且 `upstreamUrl`/`upstreamSha256` 为 `null`，不把 config 里的 URL 冒充本地目录的事实来源。工具链（bootstrap/IrfanView/7-Zip）始终用写死的官方 SHA256。
+**维度三：`shape`（字节怎么组装）**
+- `type`：`archive`（ZIP/7z 解压）、`directory`（已解压文件直接复制）、`singleFile`（单个便携 EXE 直接放入 `App\<AppDir>\`，数据目录通常写在 EXE 同级，配进 `DataDirectories`）。
+- `mainExe` / `mainExePattern` + `launcherExe`（EXE 名带版本时归一化，以官方 zip 内实际文件名为准）/ `archiveRoot`。
 
-**哈希失配恢复**：改版后固定 URL 或同版本上游替换文件不再静默用旧缓存，而是 fail-closed 报 `SHA256 mismatch`。错误里的 `Anchor` 字段区分来源：sidecar 基线要同时删除缓存文件和 sidecar 再重建；`manifest-sidecar` 来自旧 manifest 回退（旧 manifest 的 `hashOrigin` 即使是 `config` / `github-digest` 也只代表当时的来源）：优先跑不带 `-NoUpdateCheck` 的普通构建重新解析 URL/digest；或核对后写显式 `ExpectedSha256`（config pin 优先，manifest 仍提供 URL，通常无需删 manifest）；只有坚持 `-NoUpdateCheck` 离线重建时，先确认 manifest 里 `upstreamUrl` 指向目标版本（联网源 URL 只存在 manifest，冻结源还在 config 的 `CurrentDownloadUrl`），再删 manifest + 缓存 + sidecar 后重建；config pin / GitHub digest 不符先核对上游并更新预期值（删缓存不会改变锚点）；工具自举与 BundledFiles 的硬编码哈希不符说明下载内容异常，不引导删缓存绕过校验。无 upstream digest 的 `UrlHtml` 源（WinBox / MobaXterm / Core Temp）没有更高优先级的 digest 覆盖旧 sidecar，普通构建会先命中旧 sidecar 失配（报错正确提示删缓存 + sidecar）；想一步到位，跑普通构建前先删旧 `downloads\<file>.sha256`。旧 manifest 可能是 legacy schema（缺 `buildInputsSha256` / `verified`），只读消费兼容。
+`version.installed`、README 状态表、本文档清单不再是三份手工状态：README 表由 `-RefreshHashes` 从产物 + manifest **增量合并**，`-NoUpdateCheck` 只在 config 没有显式 pin 时从 manifest 读 URL/哈希。
 
-**固定 URL、内容原地更新的下载源**：有些发布方的下载 URL 和文件名都不带版本，每版直接覆盖同一个文件（Core Temp 的 `https://www.alcpu.com/CoreTemp/CoreTemp64.zip`）。这类源若沿用按文件名缓存会一直拿到旧缓存；设 `CacheDownloadByVersion: true` 后缓存文件名加版本前缀（`1.21-CoreTemp64.zip`），版本一变即重新下载，sidecar 随缓存名区分。对现有应用（URL 本身含版本）无影响。这类源的版本只能从页面正文抓（Core Temp 用 `VersionRegex: "Core Temp ([0-9.]+):"`），下载链接用 `DownloadUrlTemplate` 写死固定 URL。
+**上游完整性校验**：主程序下载按优先级取 SHA256 锚点 —— config `bytes.sha256` > GitHub Release asset 的 `digest`（API 返回 `sha256:<hex>`）> 缓存 sidecar。`Invoke-Download -Sidecar` 首次下载/命中旧缓存时写入 `downloads\<file>.sha256`，之后命中缓存先校验，防止上游同名覆盖或缓存损坏；显式哈希不符则删除重下并再次校验。各来源的可信度不同，清单用 `hashOrigin` 明确记录：`config` / `github-digest` 是本次配置或上游接口背书，`sidecar` 只是首次见到的 TOFU 基线，`manifest-sidecar` 表示本次锚点复用了历史构建清单里的基线（不是本次从上游或配置取得）。`archiveCache` 无 pin 时记 `sidecar`（版本来自官网页面、字节由首次记录的 sidecar 背书），有 pin 时为 `config`；缓存字节哈希记为 `upstreamSha256`，`sourceKind` 区分 `git-tracked-archive-cache` / `downloads-archive-cache`。离线源另记 `git-tracked-archive`（原 ZIP 哈希）、`git-tracked-dir-tree`（按相对路径排序的稳定树哈希）；显式 `-InstalledSource` 记 `installed-source-tree` 且 `upstreamUrl`/`upstreamSha256` 为 `null`，不把 config 里的 URL 冒充本地目录的事实来源。manifest 的 `dimensions` 字段记录本次构建的三维值（`probe` / `source` / `shape` / `tracked`）。工具链（bootstrap/IrfanView/7-Zip）始终用写死的官方 SHA256。
+
+**哈希失配恢复**：改版后固定 URL 或同版本上游替换文件不再静默用旧缓存，而是 fail-closed 报 `SHA256 mismatch`。错误里的 `Anchor` 字段区分来源：sidecar 基线要同时删除缓存文件和 sidecar 再重建；`manifest-sidecar` 来自旧 manifest 回退（旧 manifest 的 `hashOrigin` 即使是 `config` / `github-digest` 也只代表当时的来源）：优先跑不带 `-NoUpdateCheck` 的普通构建重新解析 URL/digest；或核对后写显式 `bytes.sha256`（config pin 优先，manifest 仍提供 URL，通常无需删 manifest）；只有坚持 `-NoUpdateCheck` 离线重建时，先确认 manifest 里 `upstreamUrl` 指向目标版本（联网源 URL 只存在 manifest，冻结源还在 `bytes.url`），再删 manifest + 缓存 + sidecar 后重建；config pin / GitHub digest 不符先核对上游并更新预期值（删缓存不会改变锚点）；`archiveCache` 按 `{version}` 命名缓存：设了 pin 时按 pin 校验，没设 pin 时靠 sidecar；版本升级会下载新版本文件并清理旧版本缓存；工具自举与 BundledFiles 的硬编码哈希不符说明下载内容异常，不引导删缓存绕过校验。无 upstream digest 的 `urlHtml` probe（WinBox / MobaXterm / Core Temp）没有更高优先级的 digest 覆盖旧 sidecar，普通构建会先命中旧 sidecar 失配（报错正确提示删缓存 + sidecar）；想一步到位，跑普通构建前先删旧 `downloads\<file>.sha256`。旧 manifest 可能是 legacy schema（缺 `buildInputsSha256` / `verified` / `dimensions`），只读消费兼容。
+
+**固定 URL、内容原地更新的下载源**：有些发布方的下载 URL 和文件名都不带版本，每版直接覆盖同一个文件（Core Temp 的 `https://www.alcpu.com/CoreTemp/CoreTemp64.zip`）。这类源若沿用按文件名缓存会一直拿到旧缓存；设 `bytes.cacheByVersion: true` 后缓存文件名加版本前缀（`1.21-CoreTemp64.zip`），版本一变即重新下载，sidecar 随缓存名区分。对现有应用（URL 本身含版本）无影响。这类源的版本只能从页面正文抓（Core Temp 用 `version.VersionRegex: "Core Temp ([0-9.]+):"`），下载链接用 `version.DownloadUrlTemplate` 写死固定 URL。
 
 ## 4. data 目录关联机制
 
@@ -83,8 +93,8 @@
 - APPDATA / LOCALAPPDATA 的数据 → `ExternalDataDirectories`，仍靠 `[DirectoriesMove]` 重定向；`Target` 处若已有本机数据，PAL 会自动备份并在退出时恢复。WinBox 官方没有 portable 模式，只能靠这层重定向，若某程序用系统 API 直接取 APPDATA 且重定向失效，则不适合 PAF 化。
 - 应用根目录的单个文件 → `DataFiles`，生成 `[FilesMove]` / `[FilesToPreserve]`。Core Temp 的 `CoreTemp.ini` 是典型：官方 zip 里**没有** ini，首次运行才在 exe 同级生成；构建时 App 里自然找不到该文件，脚本会报无害的 `DataFiles entry ... not found in App\` WARN 并跳过复制，Launcher 的 `[FilesMove]` 仍会让程序退出时把 ini 落到 `Data\`，下次启动再搬回——和 MobaXterm.ini 同一机制。
 - **数据目录名叫 `settings` 时**：`settings` 是 Launcher 保留键（`Data\settings\<AppId>Settings.ini`），不能用字符串形式，必须写 `DataDirectories: [{ "Name": "DeskflowSettings", "Target": "settings" }]`：`Name` 是 PAF `Data\` 键，`Target` 才是应用内目录名。否则启动即弹 `You can't [DirectoriesMove] settings`。
-- 主 EXE 名带版本号（MobaXterm `MobaXterm_Personal_26.7.exe`）时用 `MainExePattern` 通配定位 + `LauncherExe` 重命名成稳定名；WinBox 官方 exe 固定为 `WinBox.exe`，不需要此机制——**以官方 zip 内实际文件名为准**，本地改名不算。
-- **上游只给单文件便携 EXE**（不可解压成文件树）时设 `SingleFileExe: true`：构建跳过解压，把该 EXE 直接放进 `App\<AppDir>\` 并以 `MainExe` 命名，后续 robocopy/launcher/installer 流程不变。这类 EXE 的数据目录通常写在自身同级（Bitwarden 官方 portable 就是 `.\bitwarden-appdata`），把它配进 `DataDirectories` 即可让 Launcher 在 `App\` 与 `Data\` 间搬移，无需环境变量重定向。图标需从 EXE 内嵌的真实主程序提取（见第 7 节）。
+- 主 EXE 名带版本号（MobaXterm `MobaXterm_Personal_26.7.exe`）时用 `shape.mainExePattern` 通配定位 + `shape.launcherExe` 重命名成稳定名；WinBox 官方 exe 固定为 `WinBox.exe`，不需要此机制——**以官方 zip 内实际文件名为准**，本地改名不算。
+- **上游只给单文件便携 EXE**（不可解压成文件树）时设 `shape.type: singleFile`：构建跳过解压，把该 EXE 直接放进 `App\<AppDir>\` 并以 `shape.mainExe` 命名，后续 robocopy/launcher/installer 流程不变。这类 EXE 的数据目录通常写在自身同级（Bitwarden 官方 portable 就是 `.\bitwarden-appdata`），把它配进 `DataDirectories` 即可让 Launcher 在 `App\` 与 `Data\` 间搬移，无需环境变量重定向。图标需从 EXE 内嵌的真实主程序提取（见第 7 节）。
 
 顶层隐藏标记文件（Termark 的 `.portable`、Netcatty 的 `.updaterId`）不要放进 `DataFiles`；脚本显式复制顶层隐藏文件，保留在 `App\<AppDir>\`。WindTerm 的深层命令库目录（完整路径 244 字符）会让 NSIS `File` 失败，用 `ExcludePaths` 排除。
 
@@ -157,12 +167,12 @@ ${EndIf}
 
 - [ ] 复制 `apps\_template\` 为 `apps\<name>\`，`Id` 全局唯一（通常以 `Portable` 结尾）。
 - [ ] 先用 7-Zip `l <archive>` 看包内结构；`AppDirName` 与包内目录一致，`MainExe` 用官方真实文件名。
-- [ ] `MainExe` 带版本号时设 `MainExePattern` + `LauncherExe`。
-- [ ] `VersionSource` 类型与 URL 正确，先跑 `check.ps1`；UrlHtml 用 `-DryRun` 确认版本和链接都解析对。
+- [ ] `shape.mainExe` 带版本号时设 `shape.mainExePattern` + `shape.launcherExe`。
+- [ ] 三维字段（`version` / `bytes` / `shape`）与 URL 正确，先跑 `check.ps1`；`urlHtml` probe 用 `-DryRun` 确认版本和链接都解析对。
 - [ ] 按数据位置选 `DataDirectories` / `ExternalDataDirectories` / `DataFiles` / `SeedDataFiles`；数据目录叫 `settings` 时用 `{Name, Target}` 改键。
 - [ ] 需预置初始文件时放 `App\DefaultData\<Data键>\`（种子用 `SeedDataFiles` 或 `resources\`），不能放 `PAF\Data\`。
 - [ ] 图标放进 `apps\<name>\icons\`；补丁放 `resources\`，自定义步骤放 `hooks\`。
-- [ ] 官方包外单独提供的语言包/插件用 `BundledFiles` 从 URL 下载，不复制本机文件进仓库；上游已冻结的软件反过来用 `LocalSourceDir`（已解压目录）或 `LocalSourceArchive`（几 MB 的小 zip 原样）把官方文件 git 跟踪，构建离线。
+- [ ] 官方包外单独提供的语言包/插件用 `BundledFiles` 从 URL 下载，不复制本机文件进仓库；有官网页面版本号的软件用 `version.probe: urlHtml` + `bytes.source: archiveCache`（`bytes.path` 带 `{version}`，`files\` 跟踪或 `downloads\` 忽略），真正离线/停更的软件用 `version.probe: fixed` + `bytes.source: localDir`（已解压目录）或 `localArchive`（小 zip 原样）把官方文件 git 跟踪。
 - [ ] 需要驱动/服务/HKLM 权限的程序设 `RunAsAdmin: force`；直接点击会弹 UAC，取消则退出，无法静默提权。
 - [ ] 配置写在工作目录的程序用 `WorkingDirectory` 指向已映射的数据目录，必要时用 `CommandLineArguments` 传 `--cwd .` 或非特权端口。
 - [ ] 构建后检查 `appinfo.ini`、`Launcher\<AppId>.ini`、`installer.ini`，重点看 `[DirectoriesMove]` 与 `ProgramExecutable`；安装后更新 `InstalledVersion`。
@@ -222,18 +232,18 @@ hook 是可选 PowerShell 脚本，声明 `param([hashtable]$Context)`；`$Conte
 
 | 应用 | 版本源 / 构建链路 | 数据映射与关键校验 |
 |---|---|---|
-| AirPlay | Manual + `LocalSourceDir`（上游冻结，AP3-Class 2013-04-01） | 国产音乐播放器飞乐、非 Apple AirPlay；社区归档 EXE（1.84 MiB，SHA256 `f8a69620...`，VeriSign 签名）git 跟踪在 `files\`，完全离线；实测隔离 APPDATA 探明只写 `%APPDATA%\AIRPLAY\`，整棵树走 `ExternalDataDirectories`（`AirPlayConfig`）映射进 Data\，不在 EXE 旁写文件、不建 HKCU 注册表；在线服务已死、忽略二进制残留的"update available"字符串；`Category=Music & Video`；图标取自 EXE 自身资源 |
-| Bandizip 6 | Manual + `LocalSourceArchive`（上游冻结，最后无广告版 6.29） | 官方 v6.29 ZIP（5.25 MiB，SHA256 `fb3f9db5...`，与 Scoop 记录一致）git 跟踪在 `files\`，CDN 直链可下、`dl.php?old-portable` 已失效；`resources\config.ini` 覆盖 ZIP 原版、清空 `[UPDATER]` URL 与 `URL_AD` 关闭自动更新/广告，`show_update_always=0`（便携版不改注册表）；`Bandizip.ini`（用户设置，Scoop persist 同名文件）走 `[FilesMove]`（首次缺失 WARN 无害）；46 个语言含 `langs\SimpChinese.ini`；双架构 EXE（64 位主程序）；图标取自官方 `Bandizip64.exe` 资源 |
-| Hash | Manual + `LocalSourceArchive`（上游冻结，最后版 1.04 / 2006-10-14） | 官方 `hash.zip` 仅 15584 字节、内含单个 `Hash.exe`（32 位），SHA256 `33a09e66...1e9110` git 跟踪在 `files\`；纯绿色无 ini/注册表写入，数据映射全空、构建无 WARN；License 对齐同作者官方 winMd5Sum PAF（免费可分发）；`Category=Utilities`；图标取自 `Hash.exe` 唯一 32x32 帧（触发并修复了 import_icons 单帧非 PNG 的边界 bug） |
-| HashMyFiles | Manual + `LocalSourceArchive`（活跃维护但无版本 feed，固定 git 跟踪 ZIP 保证可复现） | 官方 64 位 `hashmyfiles-x64.zip` 85693 字节（v2.52 / 2026-10-30，SHA256 `892b7ce8...63261b`）git 跟踪在 `files\`，含 exe+chm+readme；补 SHA-256/384/512（Hash 1.04 与 winMd5Sum 都没有）；简中 `HashMyFiles_lng.ini`（官方 `trans/hashmyfiles_schinese1.zip`，GBK/v2.50，SHA256 `5cf6c713...` 的包）放 `resources\`、构建时覆盖进 `App\HashMyFiles\` 由程序按固定名加载（语言包是固定资源不进 `DataFiles`）；用户设置 `HashMyFiles.cfg` 走 `[FilesMove]`（首次缺失 WARN 无害）；freeware 可免费分发但不得收费/改文件，PAF 原样打包合规；与 Hash 1.04 共存互补；图标取自 `HashMyFiles.exe` 的 16x16 帧放大 |
+| AirPlay | fixed + `localDir`（上游冻结，AP3-Class 2013-04-01） | 国产音乐播放器飞乐、非 Apple AirPlay；社区归档 EXE（1.84 MiB，SHA256 `f8a69620...`，VeriSign 签名）git 跟踪在 `files\`，完全离线；实测隔离 APPDATA 探明只写 `%APPDATA%\AIRPLAY\`，整棵树走 `ExternalDataDirectories`（`AirPlayConfig`）映射进 Data\，不在 EXE 旁写文件、不建 HKCU 注册表；在线服务已死、忽略二进制残留的"update available"字符串；`Category=Music & Video`；图标取自 EXE 自身资源 |
+| Bandizip 6 | `fixed` + `localArchive` + pin（最后无广告版 6.29） | 官方 v6.29 ZIP（5.25 MiB，SHA256 `fb3f9db5...`，与 Scoop 记录一致）git 跟踪在 `files\`，CDN 直链可下、`dl.php?old-portable` 已失效；`resources\config.ini` 覆盖 ZIP 原版、清空 `[UPDATER]` URL 与 `URL_AD` 关闭自动更新/广告，`show_update_always=0`（便携版不改注册表）；`Bandizip.ini`（用户设置，Scoop persist 同名文件）走 `[FilesMove]`（首次缺失 WARN 无害）；46 个语言含 `langs\SimpChinese.ini`；双架构 EXE（64 位主程序）；图标取自官方 `Bandizip64.exe` 资源 |
+| Hash | `urlHtml` + `archiveCache` + pin + `{version}` 缓存（最后版 1.04 / 2006-10-14） | 官方 `hash-1.04.zip` 仅 15584 字节、内含单个 `Hash.exe`（32 位），SHA256 `33a09e66...1e9110` git 跟踪在 `files\`；纯绿色无 ini/注册表写入，数据映射全空、构建无 WARN；License 对齐同作者官方 winMd5Sum PAF（免费可分发）；`Category=Utilities`；图标取自 `Hash.exe` 唯一 32x32 帧（触发并修复了 import_icons 单帧非 PNG 的边界 bug） |
+| HashMyFiles | `urlHtml` + `archiveCache` + `{version}` 缓存（活跃维护，官网页面抓版本） | 官方 64 位 `hashmyfiles-{version}.zip` 85693 字节（v2.52 / 2026-10-30，SHA256 `892b7ce8...63261b`）git 跟踪在 `files\`，含 exe+chm+readme；补 SHA-256/384/512（Hash 1.04 与 winMd5Sum 都没有）；简中 `HashMyFiles_lng.ini`（官方 `trans/hashmyfiles_schinese1.zip`，GBK/v2.50，SHA256 `5cf6c713...` 的包）放 `resources\`、构建时覆盖进 `App\HashMyFiles\` 由程序按固定名加载（语言包是固定资源不进 `DataFiles`）；用户设置 `HashMyFiles.cfg` 走 `[FilesMove]`（首次缺失 WARN 无害）；freeware 可免费分发但不得收费/改文件，PAF 原样打包合规；与 Hash 1.04 共存互补；图标取自 `HashMyFiles.exe` 的 16x16 帧放大 |
 | Deskflow | GitHub `deskflow-{v}-win-x64-portable.zip` | 默认 conf 经 `App\DefaultData\DeskflowSettings\` 入包；`{Name,Target}` 避开保留键 `settings`；用户实测卸载旧版、清 `Data\` 后重装启动正常 |
-| Bitwarden | GitHub `TagPrefix=desktop-v`（避开 `/latest` 的 web 版）+ `SingleFileExe` | 258 MB single EXE 原样放进 `App\Bitwarden\Bitwarden.exe`；`[DirectoriesMove] bitwarden-appdata`；包内无个人数据；全流程约 4 分 22 秒 |
-| Core Temp | UrlHtml `VersionRegex` + 固定 URL + `CacheDownloadByVersion` + `BundledFiles` | 缓存名 `1.21-CoreTemp64.zip`；`[FilesMove] CoreTemp.ini` / installer 保留；`RunAsAdmin=force`；App 内仅官方 5 文件 + 官网下载 `Languages\zh-CN.lng`，无个人 ini |
+| Bitwarden | `github` probe + `TagPrefix=desktop-v`（避开 `/latest` 的 web 版）+ `singleFile` shape | 258 MB single EXE 原样放进 `App\Bitwarden\Bitwarden.exe`；`[DirectoriesMove] bitwarden-appdata`；包内无个人数据；全流程约 4 分 22 秒 |
+| Core Temp | `urlHtml` probe + 固定 URL + `cacheByVersion` + `BundledFiles` | 缓存名 `1.21-CoreTemp64.zip`；`[FilesMove] CoreTemp.ini` / installer 保留；`RunAsAdmin=force`；App 内仅官方 5 文件 + 官网下载 `Languages\zh-CN.lng`，无个人 ini |
 | HFS 3 | GitHub `hfs-windows-x64-{v}.zip` | `--port 8080 --cwd .` + `WorkingDirectory=%PAL:AppDir%\HFS3\data`；`[DirectoriesMove] HFSData`；6 个上游插件种子进 `App\DefaultData\HFSData\plugins`；App 内无本机 config/日志 |
-| HFS 2 | Manual + `LocalSourceDir`（上游冻结，完全离线） | 官方 `hfs.exe`/`hfs.lng` git 跟踪在 `files\`（与用户本地哈希一致，未复制）；中文 `hfs.lng` 为 NaitLee RC7 社区翻译（733 键与官方一致，713 行含中文，Internet Archive 获取），英文原版存 `hfs.en.lng`；`[FilesMove] hfs.ini` |
-| Honeyview | Manual + `LocalSourceArchive`（上游停更，完全离线） | 官方 v5.53 ZIP（5.6 MiB，SHA256 `953a77ea...`）git 跟踪在 `files\`，构建时解压并校验；`config.ini` 不被程序改写、留 `App\`，`setting.ini` 运行时生成走 `[FilesMove]`（首次缺失 WARN 无害）；中文 `langs\Simplified_Chinese.ini` 官方自带，首次启动选择；图标取自 zip 内官方 ico；未复制本地第三方重打包文件 |
-| MobaXterm | UrlHtml + `DownloadUrlRegex`（随机段 URL） | `MainExePattern` + `LauncherExe` 归一化带版本号的 exe |
-| WinBox | UrlHtml（版本与下载链接同一正则锚定） | 两个 `ExternalDataDirectories`（APPDATA/LOCALAPPDATA）映射 + Data 占位 |
+| HFS 2 | fixed + `localDir`（上游冻结，完全离线） | 官方 `hfs.exe`/`hfs.lng` git 跟踪在 `files\`（与用户本地哈希一致，未复制）；中文 `hfs.lng` 为 NaitLee RC7 社区翻译（733 键与官方一致，713 行含中文，Internet Archive 获取），英文原版存 `hfs.en.lng`；`[FilesMove] hfs.ini` |
+| Honeyview | `fixed` + `localArchive` + pin（上游停更） | 官方 v5.53 ZIP（5.6 MiB，SHA256 `953a77ea...`）git 跟踪在 `files\`，构建时解压并校验；`config.ini` 不被程序改写、留 `App\`，`setting.ini` 运行时生成走 `[FilesMove]`（首次缺失 WARN 无害）；中文 `langs\Simplified_Chinese.ini` 官方自带，首次启动选择；图标取自 zip 内官方 ico；未复制本地第三方重打包文件 |
+| MobaXterm | `urlHtml` probe + `DownloadUrlRegex`（随机段 URL） | `shape.mainExePattern` + `shape.launcherExe` 归一化带版本号的 exe |
+| WinBox | `urlHtml` probe（版本与下载链接同一正则锚定） | 两个 `ExternalDataDirectories`（APPDATA/LOCALAPPDATA）映射 + Data 占位 |
 | Netcatty / WindTerm | GitHub；WindTerm 用 `ExcludePaths` 绕过超长路径 | `DataDirectories`（`data` / `.wind`）映射 |
 
 以上包均由 `build.ps1` 实际编译产出；哈希此前手工记录易漂移，现由 `check.ps1 -RefreshHashes` 统一维护。
@@ -248,11 +258,11 @@ hook 是可选 PowerShell 脚本，声明 `param([hashtable]$Context)`；`$Conte
 - WinBox APPDATA 重定向、以及 Deskflow 个人配置/配对记录/TLS 证书在 `Data\DeskflowSettings\` 的真实搬入搬回；
 - 不清 `Data\` 直接覆盖安装时 DefaultData 不会补种（按 4.5 的机制推断，需实机确认）。
 - Bitwarden 的 `.paf.exe` 安装后实机启动：`bitwarden-appdata` 在 `App\Bitwarden\` 与 `Data\` 间搬移、单文件 EXE 正常自解压运行、无个人数据随包分发。
-- Core Temp 的 `.paf.exe` 安装后实机启动：直接点击经 `RunAsAdmin=force` 的 UAC 提示后驱动加载正常、`CoreTemp.ini` 在 `App\CoreTemp\` 与 `Data\` 间搬移、中文语言文件生效；以及一次真实升级循环验证固定 URL 源能靠 `CacheDownloadByVersion` 拿到新版文件。
+- Core Temp 的 `.paf.exe` 安装后实机启动：直接点击经 `RunAsAdmin=force` 的 UAC 提示后驱动加载正常、`CoreTemp.ini` 在 `App\CoreTemp\` 与 `Data\` 间搬移、中文语言文件生效；以及一次真实升级循环验证固定 URL 源能靠 `bytes.cacheByVersion` 拿到新版文件。
 - HFS 2 / HFS 3 的 `.paf.exe` 安装后实机启动：HFS 2 用种子 `hfs.ini` 在 8080 端口免提权启动、默认中文 `hfs.lng` 生效且可用 `hfs.en.lng` 回退英文、退出后 `hfs.ini` 从 `App\HFS2\` 搬回 `Data\`；HFS 3 配置/日志/插件写入 `Data\HFSData\` 并在退出后搬回，通过浏览器访问管理页，升级后配置不丢。
 - Honeyview 的 `.paf.exe` 安装后实机启动：首次启动时在语言选择框选简体中文、图片/压缩包浏览正常、退出后 `setting.ini` 从 `App\Honeyview\` 搬回 `Data\` 并在升级后保留。
 
-MobaXterm 从本地 26.4 自动检测到上游 26.7 并打包，证明 `UrlHtml` + `DownloadUrlRegex` 链路可用；Deskflow 验证了 `SeedDataFiles` 与 `{Name, Target}` 的闭环（真实报错 → 查 Launcher/安装器源码 → 修复重建 → 重装验证）。Core Temp 补上了 `UrlHtml` + `DownloadUrlTemplate` + `CacheDownloadByVersion` 这条"固定 URL、内容原地更新"的链路。
+MobaXterm 从本地 26.4 自动检测到上游 26.7 并打包，证明 `urlHtml` + `DownloadUrlRegex` 链路可用；Deskflow 验证了 `SeedDataFiles` 与 `{Name, Target}` 的闭环（真实报错 → 查 Launcher/安装器源码 → 修复重建 → 重装验证）。Core Temp 补上了 `urlHtml` + `DownloadUrlTemplate` + `cacheByVersion` 这条"固定 URL、内容原地更新"的链路。
 
 ## 10. 管理员权限需求评估（2026-12-17）
 

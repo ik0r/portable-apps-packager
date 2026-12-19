@@ -1,29 +1,41 @@
 {
-  "Id": "WindTermPortable",
-  "Name": "WindTerm Portable",
-  "Publisher": "kingToolbox",
-  "Homepage": "https://github.com/kingToolbox/WindTerm",
-  "Category": "Internet",
-  "Description": "Powerful SSH/SFTP/telnet client and terminal",
-  "Language": "Multilingual",
-  "License": { "Shareable": true, "OpenSource": true, "Freeware": true, "CommercialUse": true },
+    "Id":  "WindTermPortable",
+    "Name":  "WindTerm Portable",
+    "Publisher":  "kingToolbox",
+    "Homepage":  "https://github.com/kingToolbox/WindTerm",
+    "Category":  "Internet",
+    "Description":  "Powerful SSH/SFTP/telnet client and terminal",
+    "Language":  "Multilingual",
+    "License":  {
+                    "Shareable":  true,
+                    "OpenSource":  true,
+                    "Freeware":  true,
+                    "CommercialUse":  true
+                },
+    "version":  {
+                    "probe":  "github",
+                    "Owner":  "kingToolbox",
+                    "Repo":  "WindTerm",
+                    "AssetPattern":  "WindTerm_{version}_Windows_Portable_x86_64.zip",
+                    "installed":  "2.7.0"
+                },
+    "bytes":  {
+                  "source":  "download"
+              },
+    "shape":  {
+                  "type":  "archive",
+                  "mainExe":  "WindTerm.exe"
+              },
+    "AppDirName":  "WindTerm",
+    "DataDirectories":  [
+                            ".wind"
+                        ],
+    "DataFiles":  [
 
-  "VersionSource": {
-    "Type": "GitHub",
-    "Owner": "kingToolbox",
-    "Repo": "WindTerm",
-    "AssetPattern": "WindTerm_{version}_Windows_Portable_x86_64.zip"
-  },
-
-  "InstalledVersion": "2.7.0",
-
-  "AppDirName": "WindTerm",
-  "MainExe": "WindTerm.exe",
-  "DataDirectories": [".wind"],
-  "DataFiles": [],
-  "_ExcludePathsNote": "Deep PowerShell command libraries with >240-char full paths that NSIS File cannot open; read-only autocomplete data, not core function.",
-  "ExcludePaths": [
-    "terminal\\commands\\powershell\\winserver2022",
-    "terminal\\commands\\powershell\\v7.3"
-  ]
+                  ],
+    "_ExcludePathsNote":  "Deep PowerShell command libraries with \u003e240-char full paths that NSIS File cannot open; read-only autocomplete data, not core function.",
+    "ExcludePaths":  [
+                         "terminal\\commands\\powershell\\winserver2022",
+                         "terminal\\commands\\powershell\\v7.3"
+                     ]
 }

@@ -1,26 +1,39 @@
 {
-  "Id": "MobaXtermPortable",
-  "Name": "MobaXterm Portable",
-  "Publisher": "Mobatek",
-  "Homepage": "https://mobaxterm.mobatek.net/",
-  "Category": "Internet",
-  "Description": "Advanced terminal with X server, SSH and network tools",
-  "Language": "English",
-  "License": { "Shareable": true, "OpenSource": false, "Freeware": true, "CommercialUse": true },
+    "Id":  "MobaXtermPortable",
+    "Name":  "MobaXterm Portable",
+    "Publisher":  "Mobatek",
+    "Homepage":  "https://mobaxterm.mobatek.net/",
+    "Category":  "Internet",
+    "Description":  "Advanced terminal with X server, SSH and network tools",
+    "Language":  "English",
+    "License":  {
+                    "Shareable":  true,
+                    "OpenSource":  false,
+                    "Freeware":  true,
+                    "CommercialUse":  true
+                },
+    "version":  {
+                    "probe":  "urlHtml",
+                    "VersionUrl":  "https://mobaxterm.mobatek.net/download-home-edition.html",
+                    "VersionRegex":  "MobaXterm Home Edition v([0-9.]+)",
+                    "DownloadUrlRegex":  "(https://download\\.mobatek\\.net/[^\"]*MobaXterm_Portable_v[0-9.]+\\.zip)",
+                    "installed":  "26.7"
+                },
+    "bytes":  {
+                  "source":  "download"
+              },
+    "shape":  {
+                  "type":  "archive",
+                  "mainExe":  "MobaXterm.exe",
+                  "mainExePattern":  "MobaXterm_Personal_*.exe",
+                  "launcherExe":  "MobaXterm.exe"
+              },
+    "AppDirName":  "MobaXterm",
+    "DataDirectories":  [
 
-  "VersionSource": {
-    "Type": "UrlHtml",
-    "VersionUrl": "https://mobaxterm.mobatek.net/download-home-edition.html",
-    "VersionRegex": "MobaXterm Home Edition v([0-9.]+)",
-    "DownloadUrlRegex": "(https://download\\.mobatek\\.net/[^\"]*MobaXterm_Portable_v[0-9.]+\\.zip)"
-  },
-
-  "InstalledVersion": "26.7",
-
-  "AppDirName": "MobaXterm",
-  "MainExe": "MobaXterm.exe",
-  "MainExePattern": "MobaXterm_Personal_*.exe",
-  "LauncherExe": "MobaXterm.exe",
-  "DataDirectories": [],
-  "DataFiles": ["MobaXterm.ini", "MobaXterm backup.zip"]
+                        ],
+    "DataFiles":  [
+                      "MobaXterm.ini",
+                      "MobaXterm backup.zip"
+                  ]
 }
