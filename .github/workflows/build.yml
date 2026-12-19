@@ -112,8 +112,14 @@ jobs:
           if ($packages.Count -eq 0) { throw 'No .paf.exe produced; refusing to publish an empty Release' }
           $assets = @($packages.FullName)
 
-          $manifests = @(Get-ChildItem -Path 'output\*.manifest.json' -File)
-          if ($manifests.Count -gt 0) { $assets += @($manifests.FullName) }
+          # Attach ONLY the manifest matching each package just built. output\
+          # is git-tracked and also holds stale manifests from older versions
+          # (e.g. Bitwarden 2026.11.1 after 2026.11.2 shipped); a wildcard
+          # Get-ChildItem would upload those leftovers into the Release too.
+          foreach ($pkg in $packages) {
+            $mf = "$($pkg.FullName).manifest.json"
+            if (Test-Path -LiteralPath $mf) { $assets += $mf }
+          }
 
           $notes = "Automated build of $($packages.Count) PortableApps installers from commit $env:GITHUB_SHA. Versioned filenames; SHA256 in the attached manifests."
           gh release create $tag @assets --title "PAF build $(Get-Date -Format 'yyyy-MM-dd')" --notes $notes
