@@ -15,6 +15,12 @@
     4. Commits (if anything changed) and pushes to the current branch using
        GITHUB_TOKEN (actions/checkout persists credentials by default).
 
+  A force-rebuild of an unchanged version set produces NO commit: manifests
+  whose only differences from HEAD are buildTime/verifiedAt/packageSha256 are
+  unstaged, and README is left alone when no app version was actually synced.
+  (packageSha256 changes on every rebuild because the 7-Zip SFX embeds file
+  mtimes.) New manifests, deletions and genuine changes still commit.
+
   Detect's tag fingerprint is based on Latest, so writing installed back does
   not change it: the next scheduled run still skips an unchanged version set.
   Pushes made with GITHUB_TOKEN do not re-trigger workflows, so no build loop.
@@ -30,6 +36,25 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'common.ps1')
+
+# Strip volatile build metadata before comparing a manifest against the last
+# committed copy. buildTime/verifiedAt are wall-clock timestamps and
+# packageSha256 can differ between byte-identical rebuilds because the 7-Zip
+# SFX stores file mtimes. None of them describe WHAT was built (that is
+# version / upstreamSha256 / toolchainSha256 / buildInputsSha256), so a change
+# limited to these fields must not create a commit on every force-rebuild.
+function Get-StableManifestText {
+    param([string]$Json)
+    try {
+        $obj = ConvertFrom-Json -InputObject $Json
+        foreach ($name in @('buildTime', 'verifiedAt', 'packageSha256')) {
+            $obj.PSObject.Properties.Remove($name)
+        }
+        return ($obj | ConvertTo-Json -Depth 8 -Compress)
+    } catch {
+        return $null
+    }
+}
 
 $tools = Get-ToolPaths
 $reportPath = Join-Path $tools.LogsDir 'check-latest.json'
@@ -95,6 +120,42 @@ Push-Location $tools.Root
 try {
     git add -A -- 'apps/*/config.json' 'README.md' 'output/*.manifest.json'
     if ($LASTEXITCODE -ne 0) { throw "git add failed (exit $LASTEXITCODE)" }
+
+    # Force-rebuild of an unchanged version set regenerates every manifest with
+    # a fresh buildTime/verifiedAt (and possibly a different packageSha256).
+    # Unstage any manifest whose ONLY differences from HEAD are those volatile
+    # fields, so repeated force runs do not pile up one commit each. New files
+    # and deletions are kept staged; genuine changes (version, hashes, source,
+    # toolchain, buildInputs) still produce a commit. The Release asset already
+    # uploaded above keeps the real build timestamps.
+    $stagedManifests = @(git diff --cached --name-only -- 'output/*.manifest.json')
+    foreach ($rel in $stagedManifests) {
+        $workPath = Join-Path $tools.Root $rel
+        if (-not (Test-Path -LiteralPath $workPath)) { continue }  # deletion: keep
+        # ls-tree returns empty (no stderr) for a path absent from HEAD, unlike
+        # `git show`/`cat-file -e` which emit a fatal error that becomes a
+        # terminating error under $ErrorActionPreference='Stop'.
+        $inHead = @(git ls-tree -r --name-only HEAD -- $rel)
+        if ($inHead.Count -eq 0) { continue }                      # new file: keep
+        $headText = (git show "HEAD:$rel") -join "`n"
+        $workText = Get-Content -LiteralPath $workPath -Raw -Encoding UTF8
+        $headStable = Get-StableManifestText $headText
+        $workStable = Get-StableManifestText $workText
+        if ($headStable -and $workStable -and $headStable -eq $workStable) {
+            git restore --staged -- $rel
+            if ($LASTEXITCODE -ne 0) { throw "git restore --staged failed for $rel" }
+            Write-Log "Volatile-only manifest change ignored: $rel"
+        }
+    }
+
+    # README's SHA256 column also changes on a force-rebuild (the regenerated
+    # .paf.exe has a different hash). When NO app version was actually synced,
+    # that README change is volatile-only too: drop it from the index so a pure
+    # force-rebuild produces no commit. A real version bump keeps README staged.
+    if ($synced.Count -eq 0) {
+        git restore --staged -- README.md 2>$null
+        git checkout -- README.md 2>$null
+    }
 
     # No changes (e.g. force-rebuild of an unchanged version set): nothing to do.
     git diff --cached --quiet
