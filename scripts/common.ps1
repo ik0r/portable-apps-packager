@@ -231,7 +231,11 @@ function Assert-AppConfig {
     if ($bytes -and $shape -and $bytes.source -and $shape.type) {
         $shapeForSource = switch ($bytes.source) {
             'localDir'     { @('directory') }
-            default        { @('archive','singleFile') }   # localArchive / archiveCache / download
+            # A git-tracked ZIP is always unpacked by LocalSourceArchive; the
+            # singleFile path only exists for downloaded bytes. Accepting
+            # singleFile here would pass validation but silently unpack instead.
+            'localArchive' { @('archive') }
+            default        { @('archive','singleFile') }   # archiveCache / download
         }
         if ($shapeForSource -notcontains $shape.type) {
             $errors += "bytes.source '$($bytes.source)' is incompatible with shape.type '$($shape.type)' (expected: $($shapeForSource -join ' or '))"

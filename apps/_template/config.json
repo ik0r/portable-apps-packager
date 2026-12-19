@@ -37,7 +37,7 @@
   },
   "shape": {
     "type": "archive",
-    "_typeNote": "One of: archive (ZIP/7z unpacked at build) | directory (extracted files copied as-is) | singleFile (one self-contained EXE staged directly, e.g. Bitwarden Desktop; list its data folder in DataDirectories). Must agree with bytes.source: localDir requires directory; localArchive/archiveCache/download require archive or singleFile. The engine derives unpack/copy behavior from bytes.source, so a mismatched shape.type is rejected at config load.",
+    "_typeNote": "One of: archive (ZIP/7z unpacked at build) | directory (extracted files copied as-is) | singleFile (one self-contained EXE staged directly, e.g. Bitwarden Desktop; list its data folder in DataDirectories). Must agree with bytes.source: localDir requires directory; localArchive requires archive (a tracked ZIP is always unpacked); archiveCache/download allow archive or singleFile. The engine derives unpack/copy behavior from bytes.source, so a mismatched shape.type is rejected at config load.",
     "mainExe": "MyApp.exe",
     "_mainExeNote": "If the exe filename embeds the version, set mainExePattern (wildcard) + launcherExe (stable name) so the launcher survives upgrades.",
     "mainExePattern": "",

@@ -273,6 +273,29 @@ Describe 'Read-AppConfig normalization' {
             Assert-Equal $true $true 'both valid pairs accepted'
         } finally { Remove-TestPath $tmpA; Remove-TestPath $tmpB }
     }
+    It 'rejects localArchive + singleFile (engine always unpacks a tracked ZIP)' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $tmp = $null
+        try {
+            $json = $baseConfig.Replace('"source": "localDir", "path": "files"', '"source": "localArchive", "path": "files\\fixture.zip"')
+            $json = $json.Replace('"type": "directory"', '"type": "singleFile"')
+            $tmp = New-ConfigFixture -Json $json
+            $msg = ''
+            try { Read-AppConfig -AppDir $tmp } catch { $msg = $_.Exception.Message }
+            Assert-Equal ($msg -match 'incompatible with shape.type') $true 'localArchive + singleFile must be rejected'
+        } finally { Remove-TestPath $tmp }
+    }
+    It 'accepts localArchive + archive' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $tmp = $null
+        try {
+            $json = $baseConfig.Replace('"source": "localDir", "path": "files"', '"source": "localArchive", "path": "files\\fixture.zip"')
+            $json = $json.Replace('"type": "directory"', '"type": "archive"')
+            $tmp = New-ConfigFixture -Json $json
+            try { Read-AppConfig -AppDir $tmp } catch { throw "localArchive + archive should be valid: $_" }
+            Assert-Equal $true $true 'localArchive + archive accepted'
+        } finally { Remove-TestPath $tmp }
+    }
 }
 
 Describe 'Assert-AppConfig field validation' {
