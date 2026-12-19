@@ -68,15 +68,25 @@ jobs:
           $fingerprint = ([BitConverter]::ToString($sha)).Replace('-', '').ToLowerInvariant().Substring(0, 12)
           $tag = "build-$fingerprint"
 
-          # gh release view exits 0 only when the tag exists. Avoids the
-          # top-level-array ConvertFrom-Json trap entirely.
-          gh release view $tag 2>$null | Out-Null
+          # gh writes "release not found" to STDERR when the tag is absent.
+          # Under $ErrorActionPreference='Stop' that becomes a terminating
+          # error and 2>$null cannot suppress PowerShell's ErrorRecord, so the
+          # job dies on a normal first build. Relax EAP for the probe only and
+          # read the real exit code. gh release view exits 0 only when the tag
+          # exists; this also avoids the top-level-array ConvertFrom-Json trap.
+          $prevEap = $ErrorActionPreference
+          $ErrorActionPreference = 'Continue'
+          try { gh release view $tag 2>$null | Out-Null } catch { }
           $exists = ($LASTEXITCODE -eq 0)
+          $ErrorActionPreference = $prevEap
 
           if ($exists -and $env:FORCE -eq 'true') {
             Write-Host "Release $tag exists; force requested - deleting it before rebuild."
-            gh release delete $tag --yes
-            if ($LASTEXITCODE -ne 0) { throw "gh release delete failed (exit $LASTEXITCODE)" }
+            $ErrorActionPreference = 'Continue'
+            try { gh release delete $tag --yes } catch { }
+            $delCode = $LASTEXITCODE
+            $ErrorActionPreference = $prevEap
+            if ($delCode -ne 0) { throw "gh release delete failed (exit $delCode)" }
             $exists = $false
           }
 
@@ -125,8 +135,14 @@ jobs:
           }
 
           $notes = "Automated build of $($packages.Count) PortableApps installers from commit $env:GITHUB_SHA. Versioned filenames; SHA256 in the attached manifests."
-          gh release create $tag @assets --title "PAF build $(Get-Date -Format 'yyyy-MM-dd')" --notes $notes
-          if ($LASTEXITCODE -ne 0) { throw "gh release create failed (exit $LASTEXITCODE)" }
+          # Same stderr guard as the detect step: keep gh warnings from being
+          # promoted to terminating errors under $ErrorActionPreference='Stop'.
+          $prevEap = $ErrorActionPreference
+          $ErrorActionPreference = 'Continue'
+          try { gh release create $tag @assets --title "PAF build $(Get-Date -Format 'yyyy-MM-dd')" --notes $notes } catch { }
+          $createCode = $LASTEXITCODE
+          $ErrorActionPreference = $prevEap
+          if ($createCode -ne 0) { throw "gh release create failed (exit $createCode)" }
 
       # Write the resolved versions back into config.json + README status table
       # and commit the tracked manifests, so the repo stays in sync without a
