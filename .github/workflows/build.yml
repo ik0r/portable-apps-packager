@@ -5,6 +5,9 @@ name: Build PortableApps installers
 # (bandizip6, honeyview, airplay, hfs2) stay pinned per their config.json.
 # A build/Release is published only when the resolved version set changes;
 # manual runs can pass force=true to rebuild the same version set.
+# After publishing, sync-and-commit.ps1 writes the resolved versions back into
+# config.json + README and commits the manifests, so no local build/push is
+# needed. GITHUB_TOKEN pushes do not re-trigger this workflow (no build loop).
 on:
   workflow_dispatch:
     inputs:
@@ -124,3 +127,15 @@ jobs:
           $notes = "Automated build of $($packages.Count) PortableApps installers from commit $env:GITHUB_SHA. Versioned filenames; SHA256 in the attached manifests."
           gh release create $tag @assets --title "PAF build $(Get-Date -Format 'yyyy-MM-dd')" --notes $notes
           if ($LASTEXITCODE -ne 0) { throw "gh release create failed (exit $LASTEXITCODE)" }
+
+      # Write the resolved versions back into config.json + README status table
+      # and commit the tracked manifests, so the repo stays in sync without a
+      # local build/push. Only config/README/manifest are staged (.paf.exe stay
+      # gitignored; Releases are the distribution channel). No-op when nothing
+      # changed (e.g. force-rebuild of an unchanged version set).
+      - name: Sync versions and commit
+        if: steps.detect.outputs.should_build == 'true'
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .\scripts\sync-and-commit.ps1
