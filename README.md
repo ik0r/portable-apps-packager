@@ -7,17 +7,18 @@
 | 应用 | 版本 | 安装包 | SHA256 |
 |---|---:|---|---|
 | AirPlay Portable | 20130401 | `output\AirPlayPortable_20130401.paf.exe` | `d14da6ea6fccc09a1a4512a6a7b48a11cc6415fe4f4e25920b28cfe6ebcfca98` |
-| Bandizip 6 Portable | 6.29 | `output\Bandizip6Portable_6.29.paf.exe` | `c8e09d53cbcf2bb0ad70cc53ee4b4b4554701e78d846bc7a01a7c1a8be13bc9a` |
+| Bandizip 6 Portable | 6.29 | `output\Bandizip6Portable_6.29.paf.exe` | `cb1e3e3a4cf40545bfcd48ca5af772bbb6ff5b765adba33ec3cf752fba32ea66` |
 | Bitwarden Portable | 2026.11.2 | `output\BitwardenPortable_2026.11.2.paf.exe` | `c3a87280cc2fda3dfeb10bddb4dd2d915f5742c13b0c785d85c7b0bc52a7ac34` |
-| Core Temp Portable | 1.21 | `output\CoreTempPortable_1.21.paf.exe` | `bb9679a3933e2465f76e8b09f7b68de2781b0a041075418abe6ef9421320c970` |
+| Core Temp Portable | 1.21 | `output\CoreTempPortable_1.21.paf.exe` | `e550e19eb967f29d90c867a06ce48734051375e7b4115c7f4ffff8cd8c04ceb8` |
 | Deskflow Portable | 1.27.0 | `output\DeskflowPortable_1.27.0.paf.exe` | `bd07eaa71dc1ce91e1c3218b7566200132fa2d767251d30fede59975f6db9174` |
-| Hash Portable | 1.04 | `output\HashPortable_1.04.paf.exe` | `455133a98b5c4c7ad7cde129c9627e4d99f15182bf425fd01f7996b233438dbc` |
-| HashMyFiles Portable | 2.52 | `output\HashMyFilesPortable_2.52.paf.exe` | `031945d00ba939ad13fbae9ebfdc81301b0901e2f076a7c155f33cdd1abbe572` |
-| HFS 2 Portable | 2.4-rc07 | `output\HFS2Portable_2.4-rc07.paf.exe` | `bc678f7fcb993ab085ae618432b57e2cad205400e7944cb3cab6b6c90d5160df` |
+| Hash Portable | 1.04 | `output\HashPortable_1.04.paf.exe` | `f469705702306f618b9de827a05349ca8d1e988a7ce813d801a59039fd27d083` |
+| HashMyFiles Portable | 2.52 | `output\HashMyFilesPortable_2.52.paf.exe` | `ce365b91c03830d431945c62f470ee0da3aa937840fb9d941aa1ceacf0b92148` |
+| HFS 2 Portable | 2.4-rc07 | `output\HFS2Portable_2.4-rc07.paf.exe` | `4c564366530907eeda46a4f2bccaff464a507be6896e5e3f9e44d153355c887d` |
 | HFS 3 Portable | 3.4.3 | `output\HFS3Portable_3.4.3.paf.exe` | `75cd90a3fe671abaf5d39e646bea81a766492603e2b9bf2ffd523e9d424be401` |
-| Honeyview Portable | 5.53 | `output\HoneyviewPortable_5.53.paf.exe` | `5d71f3a667ca79d1c384069b1d8837f5f969f1fbf133d98a4885ee509f95e805` |
+| Honeyview Portable | 5.53 | `output\HoneyviewPortable_5.53.paf.exe` | `fdceea2b29a3dffc9de779e7ba44695bc5162aa79874f179de7d1718d351ae35` |
 | MobaXterm Portable | 26.7 | `output\MobaXtermPortable_26.7.paf.exe` | `73b7a33c45aa8e27ab0d4768065d82b4aca7b5b619e53b8f757fe39f333b625f` |
 | Netcatty Portable | 1.2.3 | `output\NetcattyPortable_1.2.3.paf.exe` | `a509bf47f99260dadf00240dd0bdec66cf4523aadf02765c29b584fbf627845d` |
+| PixPin Portable | 3.7.4.8 | `output\PixPinPortable_3.7.4.8.paf.exe` | `a9af8ac7a4f84f2553fc3ba8d97cc4906d3acb124b1d7e56d2e10a6ec823b307` |
 | Termark Portable | 1.10.1 | `output\TermarkPortable_1.10.1.paf.exe` | `49c123fc17b96a7d942aa52cdeeacbbc41e7266c516d4d70b58283a2cbe92842` |
 | WinBox Portable | 4.5 | `output\WinBoxPortable_4.5.paf.exe` | `cc2110599a467c1a49d42934c0728d77e561b843cb8ffb15ce47411af8aeb99c` |
 | WindTerm Portable | 2.7.0 | `output\WindTermPortable_2.7.0.paf.exe` | `7b404f14bc512248fab50f0489c7e996f345a95daacbc9d19a7234bab085dc98` |

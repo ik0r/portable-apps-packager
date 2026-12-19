@@ -1,0 +1,56 @@
+{
+  "Id": "PixPinPortable",
+  "Name": "PixPin Portable",
+  "Publisher": "PixPin",
+  "Homepage": "https://pixpin.com/",
+  "Category": "Graphics & Pictures",
+  "Description": "Screenshot, pin to screen, long capture, offline OCR and screen recording tool",
+  "Language": "Multilingual",
+  "License": {
+    "Shareable": true,
+    "OpenSource": false,
+    "Freeware": true,
+    "CommercialUse": true
+  },
+  "version": {
+    "probe": "urlHtml",
+    "VersionUrl": "https://pixpin.com/download/",
+    "VersionRegex": "data-version=\"([0-9.]+)\"",
+    "DownloadUrlTemplate": "https://download.pixpinapp.com/PixPin_win_{version}.zip",
+    "installed": "3.7.4.8"
+  },
+  "bytes": {
+    "source": "download"
+  },
+  "shape": {
+    "type": "archive",
+    "mainExe": "PixPin.exe",
+    "archiveRoot": "auto"
+  },
+  "AppDirName": "PixPin",
+  "CommandLineArguments": null,
+  "WorkingDirectory": null,
+  "DataDirectories": [
+    "Config",
+    "Data",
+    "History",
+    "Crashpad",
+    "Temp"
+  ],
+  "ExternalDataDirectories": [],
+  "DataFiles": [
+    "LocalStorage.data",
+    "pixpin.log"
+  ],
+  "SeedDataFiles": [],
+  "BundledFiles": [],
+  "ExcludePaths": [],
+  "_notes": [
+    "Official portable ZIP https://download.pixpinapp.com/PixPin_win_{version}.zip is the vendor's green build (no installer, no registry). Version is read from the download page's data-version=\"3.7.4.8\" attribute; check.ps1 fetches that small HTML page, build.ps1 resolves the versioned URL at build time. bytes.source=download keeps the ~81 MB ZIP in the gitignored downloads\\ cache, not tracked in git (well above GitHub's 50 MiB warn threshold).",
+    "The ZIP has a single root folder PixPin\\ with PixPin.exe at its top level; shape.archiveRoot=auto locates it. Main EXE is PixPin.exe; helpers (PixPinAuxiliary.exe, crashpad_handler.exe, zip.exe/unzip.exe) and all Qt5/OCR/ONNX runtime DLLs ship in the same folder and are kept intact.",
+    "PORTABLE MODE CONFIRMED BY RUNTIME PROBE 2026-12-20: launching the extracted PixPin.exe creates all runtime data INSIDE the program folder (next to the EXE), not in %LOCALAPPDATA%\\PixPin (that is the installed version's location per the official FAQ). Created: Config\\PixPinConfig.json (settings/actions/shortcuts), Data\\PinWindowd.sqlite (pins), History\\ (screenshot history), Crashpad\\ (crash reports), Temp\\, LocalStorage.data and pixpin.log. All five folders are mapped via DataDirectories and the two root files via DataFiles so they live in PAF Data\\ and survive upgrades; none ship in the ZIP, so a fresh install emits harmless first-run WARNs (same as CoreTemp.ini).",
+    "The official FAQ also names a %LOCALAPPDATA%\\PixPin\\RightMenu folder created by the right-click menu registration; the portable build creates it empty and unregistered, it holds no user data, and it is intentionally not mapped.",
+    "Category=Graphics & Pictures (screenshot / image tools), consistent with the project's convention for image-viewing and capture apps. No BundledFiles: the portable ZIP already contains all language packs (language\\*.qm incl. zh-cn.qm) and local OCR models, so no extra downloads are needed.",
+    "RunAsAdmin is left unset: PixPin runs as a normal user by default. The optional 'run as administrator' mode for capturing elevated windows is a user choice inside PixPin's own settings and is not forced by the launcher."
+  ]
+}
