@@ -8,7 +8,7 @@
 |---|---:|---|---|
 | AirPlay Portable | 20130401 | `output\AirPlayPortable_20130401.paf.exe` | `d14da6ea6fccc09a1a4512a6a7b48a11cc6415fe4f4e25920b28cfe6ebcfca98` |
 | Bandizip 6 Portable | 6.29 | `output\Bandizip6Portable_6.29.paf.exe` | `c8e09d53cbcf2bb0ad70cc53ee4b4b4554701e78d846bc7a01a7c1a8be13bc9a` |
-| Bitwarden Portable | 2026.11.1 | `output\BitwardenPortable_2026.11.1.paf.exe` | `4d5f27eecfdc4acc66400c686e60d6e49e2606addeab20b68abbbfcb0dd8bb17` |
+| Bitwarden Portable | 2026.11.2 | `output\BitwardenPortable_2026.11.2.paf.exe` | `c3a87280cc2fda3dfeb10bddb4dd2d915f5742c13b0c785d85c7b0bc52a7ac34` |
 | Core Temp Portable | 1.21 | `output\CoreTempPortable_1.21.paf.exe` | `bb9679a3933e2465f76e8b09f7b68de2781b0a041075418abe6ef9421320c970` |
 | Deskflow Portable | 1.27.0 | `output\DeskflowPortable_1.27.0.paf.exe` | `bd07eaa71dc1ce91e1c3218b7566200132fa2d767251d30fede59975f6db9174` |
 | Hash Portable | 1.04 | `output\HashPortable_1.04.paf.exe` | `a354870a31160a5534e83f3786cfe833149ccf51fe03233a17a5e506ad2da022` |
@@ -18,7 +18,7 @@
 | Honeyview Portable | 5.53 | `output\HoneyviewPortable_5.53.paf.exe` | `5d71f3a667ca79d1c384069b1d8837f5f969f1fbf133d98a4885ee509f95e805` |
 | MobaXterm Portable | 26.7 | `output\MobaXtermPortable_26.7.paf.exe` | `73b7a33c45aa8e27ab0d4768065d82b4aca7b5b619e53b8f757fe39f333b625f` |
 | Netcatty Portable | 1.2.3 | `output\NetcattyPortable_1.2.3.paf.exe` | `a509bf47f99260dadf00240dd0bdec66cf4523aadf02765c29b584fbf627845d` |
-| Termark Portable | 1.10.0 | `output\TermarkPortable_1.10.0.paf.exe` | `f420f2519861b0b47360d974ac4203595c8819378ce8e2e8f0832880e19a9bda` |
+| Termark Portable | 1.10.1 | `output\TermarkPortable_1.10.1.paf.exe` | `49c123fc17b96a7d942aa52cdeeacbbc41e7266c516d4d70b58283a2cbe92842` |
 | WinBox Portable | 4.5 | `output\WinBoxPortable_4.5.paf.exe` | `cc2110599a467c1a49d42934c0728d77e561b843cb8ffb15ce47411af8aeb99c` |
 | WindTerm Portable | 2.7.0 | `output\WindTermPortable_2.7.0.paf.exe` | `7b404f14bc512248fab50f0489c7e996f345a95daacbc9d19a7234bab085dc98` |
 
