@@ -2,12 +2,12 @@
     "schema":  1,
     "appId":  "NetcattyPortable",
     "name":  "Netcatty Portable",
-    "version":  "1.2.3",
-    "buildTime":  "2026-12-20T09:00:03.9773995+00:00",
+    "version":  "1.2.4",
+    "buildTime":  "2026-12-20T15:44:50.1694527+00:00",
     "sourceKind":  "downloaded",
-    "upstreamUrl":  "https://github.com/binaricat/Netcatty/releases/download/v1.2.3/Netcatty-1.2.3-win-x64.zip",
-    "upstreamSha256":  "cb2cf0fea8d631d1061ffba0cf6c79423d6456dc9efa045cdbca1a1fff97009d",
-    "sourceSha256":  "cb2cf0fea8d631d1061ffba0cf6c79423d6456dc9efa045cdbca1a1fff97009d",
+    "upstreamUrl":  "https://github.com/binaricat/Netcatty/releases/download/v1.2.4/Netcatty-1.2.4-win-x64.zip",
+    "upstreamSha256":  "23f24a85817cb9d9515c06f8bbe1bf9ee20e9da8f3031f924e5ffb80d0664c01",
+    "sourceSha256":  "23f24a85817cb9d9515c06f8bbe1bf9ee20e9da8f3031f924e5ffb80d0664c01",
     "hashOrigin":  "github-digest",
     "configDownloadUrl":  "",
     "dimensions":  {
@@ -16,8 +16,8 @@
                        "tracked":  false,
                        "shape":  "archive"
                    },
-    "packageFile":  "NetcattyPortable_1.2.3.paf.exe",
-    "packageSha256":  "8bd000ab8065c447fad2dfe03991138b0da8914e9ef3ec09ed552f2e4697c064",
+    "packageFile":  "NetcattyPortable_1.2.4.paf.exe",
+    "packageSha256":  "8163db6cbaf66b1a7474ef384d6d93e6e9574022cef115f2031240255e2581b8",
     "toolchainSha256":  {
                             "build.ps1":  "58bd1d10707396bb877caadcf50bfd63c194a5cbf7b3a9f54342ae132d996ac7",
                             "common.ps1":  "6cf95f86c1539dd191df4a42c66f8e9a87485a5cafea9626c8aaab4c247e6d1a",
@@ -36,5 +36,5 @@
                               "iconsSha256":  "9a345b59935621fdeaed085580b1f6415acd6873466647d879ed94fac72eefca"
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-20T09:00:04.4099804+00:00"
+    "verifiedAt":  "2026-12-20T15:44:50.6717244+00:00"
 }
