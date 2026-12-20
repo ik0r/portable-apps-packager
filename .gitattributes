@@ -1,0 +1,18 @@
+# Normalize line endings so build manifests are reproducible.
+#
+# build.ps1 computes toolchainSha256 / buildInputsSha256 from the RAW bytes of
+# scripts and config.json. GitHub Actions windows runners default to
+# core.autocrlf=true, which checks out LF blobs as CRLF -> different hashes
+# than a local LF checkout -> the CI sync step re-commits every manifest.
+# Pinning eol=lf makes checkout byte-identical everywhere (eol wins over
+# autocrlf), so local and CI builds record the same stable hashes.
+#
+# Binary assets (icons, cached zips, executables) must keep their bytes.
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.exe binary
+*.zip binary
+*.7z binary
+*.dll binary
+*.dat binary

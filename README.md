@@ -18,8 +18,8 @@
 | Honeyview Portable | 5.53 | `output\HoneyviewPortable_5.53.paf.exe` | `fdceea2b29a3dffc9de779e7ba44695bc5162aa79874f179de7d1718d351ae35` |
 | MobaXterm Portable | 26.7 | `output\MobaXtermPortable_26.7.paf.exe` | `73b7a33c45aa8e27ab0d4768065d82b4aca7b5b619e53b8f757fe39f333b625f` |
 | Netcatty Portable | 1.2.3 | `output\NetcattyPortable_1.2.3.paf.exe` | `a509bf47f99260dadf00240dd0bdec66cf4523aadf02765c29b584fbf627845d` |
-| PixPin Portable | 3.7.4.8 | `output\PixPinPortable_3.7.4.8.paf.exe` | `a9af8ac7a4f84f2553fc3ba8d97cc4906d3acb124b1d7e56d2e10a6ec823b307` |
-| Snipaste Portable | 2.11.3 | `output\SnipastePortable_2.11.3.paf.exe` | `2e51cf6f1153b6163c3033df36ff4611adf1d608a63739906da2f94623bea333` |
+| PixPin Portable | 3.7.4.8 | `output\PixPinPortable_3.7.4.8.paf.exe` | `3aacb9782a43981038a6cf58d56c597d5f20b8f4f8f720742761d5dc14fa6699` |
+| Snipaste Portable | 2.11.3 | `output\SnipastePortable_2.11.3.paf.exe` | `63e381e9ddfae099a5c56728d9973012171001637094e3fc63efdec45ad04e5d` |
 | Termark Portable | 1.10.1 | `output\TermarkPortable_1.10.1.paf.exe` | `49c123fc17b96a7d942aa52cdeeacbbc41e7266c516d4d70b58283a2cbe92842` |
 | WinBox Portable | 4.5 | `output\WinBoxPortable_4.5.paf.exe` | `cc2110599a467c1a49d42934c0728d77e561b843cb8ffb15ce47411af8aeb99c` |
 | WindTerm Portable | 2.7.0 | `output\WindTermPortable_2.7.0.paf.exe` | `7b404f14bc512248fab50f0489c7e996f345a95daacbc9d19a7234bab085dc98` |
