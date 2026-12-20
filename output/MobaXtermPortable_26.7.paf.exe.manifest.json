@@ -3,7 +3,7 @@
     "appId":  "MobaXtermPortable",
     "name":  "MobaXterm Portable",
     "version":  "26.7",
-    "buildTime":  "2026-12-19T07:16:14.8953584+00:00",
+    "buildTime":  "2026-12-20T08:55:16.3474639+00:00",
     "sourceKind":  "downloaded",
     "upstreamUrl":  "https://download.mobatek.net/2672026112783353/MobaXterm_Portable_v26.7.zip",
     "upstreamSha256":  "cbce2c663fc30fe3df9b5de3a40cd731f7c8c22c05a918f74f2a6347812faffe",
@@ -17,10 +17,10 @@
                        "shape":  "archive"
                    },
     "packageFile":  "MobaXtermPortable_26.7.paf.exe",
-    "packageSha256":  "444b7ec889f55273304bfec527505462b7ed16a484823047669ef8e04afbebdf",
+    "packageSha256":  "6acdbb59453f5b8503a6e174cf9bdec100e7ff4899566c949105c2f3d169b611",
     "toolchainSha256":  {
-                            "build.ps1":  "83c6d91b25a5c0a0832537089cf2fb1a1b1f3e499f28bb163a3f9cc01c49265a",
-                            "common.ps1":  "a26c089bfcb68c5a95cb57dae66921bac2c711faac356bb9664a85aaae1cde98",
+                            "build.ps1":  "58bd1d10707396bb877caadcf50bfd63c194a5cbf7b3a9f54342ae132d996ac7",
+                            "common.ps1":  "6cf95f86c1539dd191df4a42c66f8e9a87485a5cafea9626c8aaab4c247e6d1a",
                             "7z.exe":  "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76",
                             "LauncherPackageSha256":  "7bc93e47b885d5e953fa2082a2e65169ae98128026ac4d747f774a23bd01345b",
                             "LauncherKeySha256":  "29dd8077d33dabff79fcb4356e66d4b27f2a561c9ef53537430e7e847c8dd1a0",
@@ -30,11 +30,11 @@
                             "TemplateKeySha256":  "e020042a9fa6c88fc1f9b1b0ae0c596fbe364b80b995179e8d67f6e778e30450"
                         },
     "buildInputsSha256":  {
-                              "configSha256":  "80f445e19c193221bf9e9e64550b0b419b4d68adebc8b9e6b9f1c4c698cfc054",
+                              "configSha256":  "577c995f5e9d1d4eb113e046889394c170134434326a0ce1cbf23e12734e747f",
                               "resourcesSha256":  null,
                               "hooksSha256":  null,
                               "iconsSha256":  "3f0a9aab25c515be4bf39cb085f64150830ad3c0e1f11d10440164b052e85a02"
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-19T07:16:15.0641449+00:00"
+    "verifiedAt":  "2026-12-20T08:55:16.4701303+00:00"
 }

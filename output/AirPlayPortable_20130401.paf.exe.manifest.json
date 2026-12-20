@@ -3,7 +3,7 @@
     "appId":  "AirPlayPortable",
     "name":  "AirPlay Portable",
     "version":  "20130401",
-    "buildTime":  "2026-12-19T07:11:30.3209300+00:00",
+    "buildTime":  "2026-12-20T08:50:48.1969469+00:00",
     "sourceKind":  "git-tracked-dir",
     "upstreamUrl":  null,
     "upstreamSha256":  null,
@@ -17,10 +17,10 @@
                        "shape":  "directory"
                    },
     "packageFile":  "AirPlayPortable_20130401.paf.exe",
-    "packageSha256":  "9ad2e7ba07ea13be36b91da92cfbfd09ac11e59dec42ed5a50c62a3924051613",
+    "packageSha256":  "a26bd699663420fcebddfda869f90342b16c5b19e581f68e44d090a59e2d0728",
     "toolchainSha256":  {
-                            "build.ps1":  "83c6d91b25a5c0a0832537089cf2fb1a1b1f3e499f28bb163a3f9cc01c49265a",
-                            "common.ps1":  "a26c089bfcb68c5a95cb57dae66921bac2c711faac356bb9664a85aaae1cde98",
+                            "build.ps1":  "58bd1d10707396bb877caadcf50bfd63c194a5cbf7b3a9f54342ae132d996ac7",
+                            "common.ps1":  "6cf95f86c1539dd191df4a42c66f8e9a87485a5cafea9626c8aaab4c247e6d1a",
                             "7z.exe":  "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76",
                             "LauncherPackageSha256":  "7bc93e47b885d5e953fa2082a2e65169ae98128026ac4d747f774a23bd01345b",
                             "LauncherKeySha256":  "29dd8077d33dabff79fcb4356e66d4b27f2a561c9ef53537430e7e847c8dd1a0",
@@ -30,11 +30,11 @@
                             "TemplateKeySha256":  "e020042a9fa6c88fc1f9b1b0ae0c596fbe364b80b995179e8d67f6e778e30450"
                         },
     "buildInputsSha256":  {
-                              "configSha256":  "3f245579d89d2159fb5fc1e0720d9abb8863a78c32caef947ae6f67f96fe1028",
+                              "configSha256":  "e94479960f3c872b5c4b1d4f85987910198e11684542d643b6768e12b8d56a45",
                               "resourcesSha256":  null,
                               "hooksSha256":  null,
                               "iconsSha256":  "4e3556454d9e07a370341f27530d14ccabe73eedb176363b50b6f1fc340fbc60"
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-19T07:11:30.5451482+00:00"
+    "verifiedAt":  "2026-12-20T08:50:48.3521705+00:00"
 }

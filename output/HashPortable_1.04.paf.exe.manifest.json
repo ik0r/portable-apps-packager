@@ -3,7 +3,7 @@
     "appId":  "HashPortable",
     "name":  "Hash Portable",
     "version":  "1.04",
-    "buildTime":  "2026-12-19T07:14:43.9360858+00:00",
+    "buildTime":  "2026-12-20T08:54:06.2358661+00:00",
     "sourceKind":  "git-tracked-archive-cache",
     "upstreamUrl":  "https://keir.net/download/hash.zip",
     "upstreamSha256":  "33a09e669c70216e1cf30b0194127a59b9cfc1d342984c9d98bcaf91601e9110",
@@ -17,10 +17,10 @@
                        "shape":  "archive"
                    },
     "packageFile":  "HashPortable_1.04.paf.exe",
-    "packageSha256":  "9606437c0313239ff60cc5b662ee88a40a52a0b1e7a354845a4fb9304329b067",
+    "packageSha256":  "8cef16f4241506d01418677422601b164772ae3a74857c0f511dfb00f13df94e",
     "toolchainSha256":  {
-                            "build.ps1":  "83c6d91b25a5c0a0832537089cf2fb1a1b1f3e499f28bb163a3f9cc01c49265a",
-                            "common.ps1":  "a26c089bfcb68c5a95cb57dae66921bac2c711faac356bb9664a85aaae1cde98",
+                            "build.ps1":  "58bd1d10707396bb877caadcf50bfd63c194a5cbf7b3a9f54342ae132d996ac7",
+                            "common.ps1":  "6cf95f86c1539dd191df4a42c66f8e9a87485a5cafea9626c8aaab4c247e6d1a",
                             "7z.exe":  "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76",
                             "LauncherPackageSha256":  "7bc93e47b885d5e953fa2082a2e65169ae98128026ac4d747f774a23bd01345b",
                             "LauncherKeySha256":  "29dd8077d33dabff79fcb4356e66d4b27f2a561c9ef53537430e7e847c8dd1a0",
@@ -30,11 +30,11 @@
                             "TemplateKeySha256":  "e020042a9fa6c88fc1f9b1b0ae0c596fbe364b80b995179e8d67f6e778e30450"
                         },
     "buildInputsSha256":  {
-                              "configSha256":  "a24fbc2063641bec880532f62861cc9d43ced3c8eb7fc2968c289122d60cd87b",
+                              "configSha256":  "162ea289893bf19dbef3aad245f8bca038b24307264af9afe77c64004a5e1c4d",
                               "resourcesSha256":  null,
                               "hooksSha256":  null,
                               "iconsSha256":  "6b6ce077d55a67ab324822b5cc0d4b6bc32edf7d9d1b1d5a5180c2aa8b98eda3"
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-19T07:14:44.0452125+00:00"
+    "verifiedAt":  "2026-12-20T08:54:06.2990885+00:00"
 }

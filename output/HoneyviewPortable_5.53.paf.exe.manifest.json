@@ -3,7 +3,7 @@
     "appId":  "HoneyviewPortable",
     "name":  "Honeyview Portable",
     "version":  "5.53",
-    "buildTime":  "2026-12-19T07:15:47.5553256+00:00",
+    "buildTime":  "2026-12-20T08:55:01.7612189+00:00",
     "sourceKind":  "git-tracked-archive",
     "upstreamUrl":  "https://bandisoft.app/honeyview/HONEYVIEW-PORTABLE.ZIP",
     "upstreamSha256":  "953a77eab404711c0503f379237a5bdbc90c2e1718f04ca5c5d2e7eff19eab9e",
@@ -17,10 +17,10 @@
                        "shape":  "archive"
                    },
     "packageFile":  "HoneyviewPortable_5.53.paf.exe",
-    "packageSha256":  "b33bcd53cf9538118f6aa8b1373785436fd8e1ef1226ecdddb45a95a0ecfa0fb",
+    "packageSha256":  "ca8196d73ea264905776903236868e8a3090ac0e7385543406a3ab5a2235e064",
     "toolchainSha256":  {
-                            "build.ps1":  "83c6d91b25a5c0a0832537089cf2fb1a1b1f3e499f28bb163a3f9cc01c49265a",
-                            "common.ps1":  "a26c089bfcb68c5a95cb57dae66921bac2c711faac356bb9664a85aaae1cde98",
+                            "build.ps1":  "58bd1d10707396bb877caadcf50bfd63c194a5cbf7b3a9f54342ae132d996ac7",
+                            "common.ps1":  "6cf95f86c1539dd191df4a42c66f8e9a87485a5cafea9626c8aaab4c247e6d1a",
                             "7z.exe":  "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76",
                             "LauncherPackageSha256":  "7bc93e47b885d5e953fa2082a2e65169ae98128026ac4d747f774a23bd01345b",
                             "LauncherKeySha256":  "29dd8077d33dabff79fcb4356e66d4b27f2a561c9ef53537430e7e847c8dd1a0",
@@ -30,11 +30,11 @@
                             "TemplateKeySha256":  "e020042a9fa6c88fc1f9b1b0ae0c596fbe364b80b995179e8d67f6e778e30450"
                         },
     "buildInputsSha256":  {
-                              "configSha256":  "585fd36cab63908ec229e07ec4c912e95147c9d01fce904cfc2ebf2f5c5df9f9",
+                              "configSha256":  "d00c8160f2b2eab51327c978c69c250c5ad528abbad98465880adcc9a17ffad6",
                               "resourcesSha256":  null,
                               "hooksSha256":  null,
                               "iconsSha256":  "900845ed485ffa6eee73b7019e73a9ff643198342bd8fe6305182ae60521df3e"
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-19T07:15:47.6828501+00:00"
+    "verifiedAt":  "2026-12-20T08:55:01.8484120+00:00"
 }

@@ -3,7 +3,7 @@
     "appId":  "WindTermPortable",
     "name":  "WindTerm Portable",
     "version":  "2.7.0",
-    "buildTime":  "2026-12-19T07:26:17.9247929+00:00",
+    "buildTime":  "2026-12-20T09:08:02.0613601+00:00",
     "sourceKind":  "downloaded",
     "upstreamUrl":  "https://github.com/kingToolbox/WindTerm/releases/download/2.7.0/WindTerm_2.7.0_Windows_Portable_x86_64.zip",
     "upstreamSha256":  "b05c3c7371340ff1302967247ffcd3a3ba27b237f72010e9157086143c453e50",
@@ -17,10 +17,10 @@
                        "shape":  "archive"
                    },
     "packageFile":  "WindTermPortable_2.7.0.paf.exe",
-    "packageSha256":  "5d4a2dd9453b0cf98d55fe75c677539ed29b30c42882d4d39ed2a0d8c03bd225",
+    "packageSha256":  "17490a19c1446201f9a623b489049a5dab9bd6b46ed5c1c8059a6c6c6e3ba7eb",
     "toolchainSha256":  {
-                            "build.ps1":  "83c6d91b25a5c0a0832537089cf2fb1a1b1f3e499f28bb163a3f9cc01c49265a",
-                            "common.ps1":  "a26c089bfcb68c5a95cb57dae66921bac2c711faac356bb9664a85aaae1cde98",
+                            "build.ps1":  "58bd1d10707396bb877caadcf50bfd63c194a5cbf7b3a9f54342ae132d996ac7",
+                            "common.ps1":  "6cf95f86c1539dd191df4a42c66f8e9a87485a5cafea9626c8aaab4c247e6d1a",
                             "7z.exe":  "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76",
                             "LauncherPackageSha256":  "7bc93e47b885d5e953fa2082a2e65169ae98128026ac4d747f774a23bd01345b",
                             "LauncherKeySha256":  "29dd8077d33dabff79fcb4356e66d4b27f2a561c9ef53537430e7e847c8dd1a0",
@@ -30,11 +30,11 @@
                             "TemplateKeySha256":  "e020042a9fa6c88fc1f9b1b0ae0c596fbe364b80b995179e8d67f6e778e30450"
                         },
     "buildInputsSha256":  {
-                              "configSha256":  "038ae9cf23fbeb1cf0c201cdf9adcbfe4be14d95b35d5f2098982fa0e782eb15",
+                              "configSha256":  "1d377312529ee8f25c7eaf1d6464f29b90b04a00bedb4d1c899bf8218cf5fbf6",
                               "resourcesSha256":  null,
                               "hooksSha256":  null,
                               "iconsSha256":  "69c93f94018dbbf66ce2b720f1e27e8ddd5f0877557dd53e50523e7e2e47eb97"
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-19T07:26:18.2401754+00:00"
+    "verifiedAt":  "2026-12-20T09:08:02.2580714+00:00"
 }

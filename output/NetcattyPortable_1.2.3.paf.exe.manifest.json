@@ -3,7 +3,7 @@
     "appId":  "NetcattyPortable",
     "name":  "Netcatty Portable",
     "version":  "1.2.3",
-    "buildTime":  "2026-12-19T07:20:47.8582570+00:00",
+    "buildTime":  "2026-12-20T09:00:03.9773995+00:00",
     "sourceKind":  "downloaded",
     "upstreamUrl":  "https://github.com/binaricat/Netcatty/releases/download/v1.2.3/Netcatty-1.2.3-win-x64.zip",
     "upstreamSha256":  "cb2cf0fea8d631d1061ffba0cf6c79423d6456dc9efa045cdbca1a1fff97009d",
@@ -17,10 +17,10 @@
                        "shape":  "archive"
                    },
     "packageFile":  "NetcattyPortable_1.2.3.paf.exe",
-    "packageSha256":  "83e9731b0a009672cd8e108e8599a0b0bc694d2c54a3f07617a2a178409d3ee6",
+    "packageSha256":  "8bd000ab8065c447fad2dfe03991138b0da8914e9ef3ec09ed552f2e4697c064",
     "toolchainSha256":  {
-                            "build.ps1":  "83c6d91b25a5c0a0832537089cf2fb1a1b1f3e499f28bb163a3f9cc01c49265a",
-                            "common.ps1":  "a26c089bfcb68c5a95cb57dae66921bac2c711faac356bb9664a85aaae1cde98",
+                            "build.ps1":  "58bd1d10707396bb877caadcf50bfd63c194a5cbf7b3a9f54342ae132d996ac7",
+                            "common.ps1":  "6cf95f86c1539dd191df4a42c66f8e9a87485a5cafea9626c8aaab4c247e6d1a",
                             "7z.exe":  "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76",
                             "LauncherPackageSha256":  "7bc93e47b885d5e953fa2082a2e65169ae98128026ac4d747f774a23bd01345b",
                             "LauncherKeySha256":  "29dd8077d33dabff79fcb4356e66d4b27f2a561c9ef53537430e7e847c8dd1a0",
@@ -30,11 +30,11 @@
                             "TemplateKeySha256":  "e020042a9fa6c88fc1f9b1b0ae0c596fbe364b80b995179e8d67f6e778e30450"
                         },
     "buildInputsSha256":  {
-                              "configSha256":  "436516d47accd973f29edda1a3942d6df4c04a490b24051d7afc5f2f65739da3",
+                              "configSha256":  "6e328e0abab531ed43986f61efcf2ec0eeb590e73bdbfa72bc016a0423495e6c",
                               "resourcesSha256":  null,
                               "hooksSha256":  null,
                               "iconsSha256":  "9a345b59935621fdeaed085580b1f6415acd6873466647d879ed94fac72eefca"
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-19T07:20:48.4630274+00:00"
+    "verifiedAt":  "2026-12-20T09:00:04.4099804+00:00"
 }

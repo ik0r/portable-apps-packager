@@ -3,7 +3,7 @@
     "appId":  "Bandizip6Portable",
     "name":  "Bandizip 6 Portable",
     "version":  "6.29",
-    "buildTime":  "2026-12-19T07:11:37.9262123+00:00",
+    "buildTime":  "2026-12-20T08:50:54.1946802+00:00",
     "sourceKind":  "git-tracked-archive",
     "upstreamUrl":  "https://dl.bandisoft.com/bandizip.old/BANDIZIP6-PORTABLE.ZIP",
     "upstreamSha256":  "fb3f9db5e0a93aeca35f975cb54893bbc46eecedecf4d9b1088dbb1c378569b1",
@@ -17,10 +17,10 @@
                        "shape":  "archive"
                    },
     "packageFile":  "Bandizip6Portable_6.29.paf.exe",
-    "packageSha256":  "24b8bc4a1b25199f7d15b0d481d41d944b6ff0993dc19b08b796f0e594514a06",
+    "packageSha256":  "d49436565ce00c7b0297dfae543e16745be1d0e17450aa6cf072f605c41b481a",
     "toolchainSha256":  {
-                            "build.ps1":  "83c6d91b25a5c0a0832537089cf2fb1a1b1f3e499f28bb163a3f9cc01c49265a",
-                            "common.ps1":  "a26c089bfcb68c5a95cb57dae66921bac2c711faac356bb9664a85aaae1cde98",
+                            "build.ps1":  "58bd1d10707396bb877caadcf50bfd63c194a5cbf7b3a9f54342ae132d996ac7",
+                            "common.ps1":  "6cf95f86c1539dd191df4a42c66f8e9a87485a5cafea9626c8aaab4c247e6d1a",
                             "7z.exe":  "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76",
                             "LauncherPackageSha256":  "7bc93e47b885d5e953fa2082a2e65169ae98128026ac4d747f774a23bd01345b",
                             "LauncherKeySha256":  "29dd8077d33dabff79fcb4356e66d4b27f2a561c9ef53537430e7e847c8dd1a0",
@@ -30,11 +30,11 @@
                             "TemplateKeySha256":  "e020042a9fa6c88fc1f9b1b0ae0c596fbe364b80b995179e8d67f6e778e30450"
                         },
     "buildInputsSha256":  {
-                              "configSha256":  "eee6e3d9b35a3cca9ad5230e561398551afed3e0bd7c8cd90e87ad777aad7474",
-                              "resourcesSha256":  "b6bb8bd6c677ece01a90d4c77bb7efcc226f41ba02a5aadb557090b5d854726a",
+                              "configSha256":  "3f2f39e2f02f73297dab7a56bac706ef5f080f629dac8e06c8239cc33fe0f6ff",
+                              "resourcesSha256":  "37c014fb120b4e30743004730dba37e3a58a16bba5efd3d2e2ebda26d76678ea",
                               "hooksSha256":  null,
                               "iconsSha256":  "8a45c189bc3fb9f591b96b8b31cfae95771694f26393f7b44d2629159b23a564"
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-19T07:11:38.1094165+00:00"
+    "verifiedAt":  "2026-12-20T08:50:54.2897378+00:00"
 }
