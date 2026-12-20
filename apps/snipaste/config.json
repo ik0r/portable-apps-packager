@@ -1,0 +1,53 @@
+{
+  "Id": "SnipastePortable",
+  "Name": "Snipaste Portable",
+  "Publisher": "Snipaste",
+  "Homepage": "https://www.snipaste.com/",
+  "Category": "Graphics & Pictures",
+  "Description": "Portable screenshot and pin-to-screen tool with annotation, OCR, color picking and image pasting",
+  "Language": "Multilingual",
+  "License": {
+    "Shareable": true,
+    "OpenSource": false,
+    "Freeware": true,
+    "CommercialUse": false
+  },
+  "version": {
+    "probe": "urlHtml",
+    "VersionUrl": "https://www.snipaste.com/versions",
+    "VersionRegex": "win_desktop_version\":\"([0-9.]+)\"",
+    "DownloadUrlTemplate": "https://download.snipaste.com/archives/Snipaste-{version}-x64.zip",
+    "installed": "2.11.3"
+  },
+  "bytes": {
+    "source": "download"
+  },
+  "shape": {
+    "type": "archive",
+    "mainExe": "Snipaste.exe",
+    "archiveRoot": "auto"
+  },
+  "AppDirName": "Snipaste",
+  "CommandLineArguments": null,
+  "WorkingDirectory": null,
+  "DataDirectories": [
+    "history",
+    "crashes"
+  ],
+  "ExternalDataDirectories": [],
+  "DataFiles": [
+    "config.ini",
+    "splog.txt"
+  ],
+  "SeedDataFiles": [],
+  "BundledFiles": [],
+  "ExcludePaths": [],
+  "_notes": [
+    "Official Windows desktop build is a ZIP with no installer/registry; every Windows download on https://www.snipaste.com/download.html is portable. Uses the current free 2.x line (win_desktop_version), not the frozen 1.16.2 legacy line. Version is read from the tiny JSON endpoint https://www.snipaste.com/versions via win_desktop_version; x64 ZIP is downloaded from the versioned archives URL. Vendor publishes SHA-1 at https://dl.snipaste.com/sha-1.txt (2.11.3-x64 = 850bd133114a6b24156d19e41a06f057555b21b5, matched on download). bytes.source=download keeps the ~19.5 MB ZIP in the gitignored downloads\\ cache.",
+    "The ZIP is a FLAT tree (no single root folder): Snipaste.exe, Qt6 DLLs, lang\\, imageformats\\ etc. all sit at the archive root. archiveRoot=auto locates the exe directly in the extract dir. Main exe Snipaste.exe; all runtime DLLs kept intact.",
+    "PORTABLE MODE CONFIRMED BY RUNTIME PROBE 2026-12-20: launching the extracted Snipaste.exe creates ALL user data INSIDE the program folder, nothing in %APPDATA%\\Snipaste or %LOCALAPPDATA%\\Snipaste (both absent before and after). Created: config.ini (settings, 41 bytes), splog.txt (log), history\\ (screenshot history, .sp0/.spN files + per-image subfolders), crashes\\ (crash dumps). Official docs confirm config.ini sits beside the exe and is opened via Preferences > General > Configuration Storage > Open; history_dir defaults to ./history. These four items are mapped via DataDirectories/DataFiles so settings and history live in PAF Data\\ and survive upgrades; none ship in the ZIP, so a fresh install emits harmless first-run WARNs (same pattern as CoreTemp.ini).",
+    "Language is selectable in-app on first launch; the ZIP already ships 20+ lang\\*.qm translations incl. zh_cn/zh_hk/zh_tw, so no BundledFiles download is needed.",
+    "License: Snipaste 2.x is free for personal use; commercial/pro features require a Pro key. Freeware=true marks the freely distributed build, CommercialUse=false reflects the personal-use restriction. Pro activation, if any, is user-supplied and not bundled.",
+    "Category=Graphics & Pictures (screenshot / image tools), consistent with PixPin and Honeyview in this repo. RunAsAdmin left unset: Snipaste runs as a normal user by default."
+  ]
+}
