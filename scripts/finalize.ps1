@@ -180,10 +180,12 @@ $ids = @()
 foreach ($app in $written) {
     try { $ids += [string](Read-AppConfig -AppDir (Join-Path $tools.AppsDir $app)).Id } catch { }
 }
-$checkArgs = @('-RefreshHashes', '-FromManifests')
-if ($ids.Count -gt 0) { $checkArgs += @('-Apps', ($ids -join ',')) }
+# Named parameters, NOT array splatting: on Windows PowerShell 5.1,
+# `& $check @checkArgs` with a string script path binds positionally, so
+# '-RefreshHashes' landed in $App and check.ps1 tried apps/-RefreshHashes.
+$appsCsv = if ($ids.Count -gt 0) { $ids -join ',' } else { '' }
 $global:LASTEXITCODE = 0
-& $check @checkArgs
+& $check -RefreshHashes -FromManifests -Apps $appsCsv
 $checkCode = $LASTEXITCODE
 if ($null -eq $checkCode) { $checkCode = 0 }
 if ($checkCode -ne 0) { throw "check.ps1 -RefreshHashes failed (exit $checkCode)" }

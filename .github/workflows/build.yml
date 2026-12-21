@@ -137,10 +137,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Verify / bootstrap PortableApps tools
-        shell: powershell
-        run: .\scripts\bootstrap.ps1
-
+      # No bootstrap here: finalize only downloads manifests, downloads git-
+      # tracked cache ZIPs via curl, and refreshes README from manifest text.
+      # It never builds .paf.exe, so it needs none of the PAF build tools.
       - name: Write back published state
         shell: powershell
         env:
