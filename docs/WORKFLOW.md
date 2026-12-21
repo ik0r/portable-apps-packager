@@ -57,14 +57,14 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 
 1. **触发**：推送 `main`、每周日 18:00（北京时间）计划任务、手动 `workflow_dispatch`。
 2. **判定**：`scripts\detect.ps1` 对每个应用联网解析版本，并计算稳定指纹 —— `config.json`（把 CI 回写的 `version.installed` 归一化掉）、`resources\` / `icons\` / `hooks\` / `files\`、共享脚本（build/common/verify/check/bootstrap/gh-helpers/splash 生成器等）与工具链 pin。`files\` 必须计入：HFS2 / AirPlay 的二进制、Bandizip 6 / Honeyview 的 ZIP、Hash / HashMyFiles 的 git 跟踪缓存都直接来自该目录，换文件但版本不变也必须重建。指纹拼上应用 Id 和版本得到 tag：`<AppId>-<版本>-<12位指纹>`。
-3. **跳过/构建/仅同步**：`gh release view <tag>` 不存在 → 加入构建矩阵；存在但仓库状态落后（版本未回写、manifest 缺失或 `buildInputsSha256` 与当前输入不符）→ 加入**仅同步**列表；存在且状态一致 → 跳过。这条自愈路径保证某个 matrix job 失败或 sync 提交失败后，已成功发布的应用下一步能收敛，不会因 tag 已存在而永远卡住。
+3. **跳过/构建/仅同步**：`gh release view <tag>` 不存在 → 加入构建矩阵；存在但仓库状态落后（版本未回写、manifest 缺失，或 manifest 记录的 `buildFingerprint` / `buildInputsSha256` 与当前输入不符）→ 加入**仅同步**列表；存在且状态一致 → 跳过。指纹覆盖 `config.json` 非 `installed` 部分与共享脚本，因此“只改配置/工具链、版本不变”的重建也能自愈。旧 manifest 没有 `buildFingerprint` 字段时按落后处理一次，拉回新清单即收敛。这条自愈路径保证某个 matrix job 失败或 sync 提交失败后，已成功发布的应用下一步能收敛，不会因 tag 已存在而永远卡住。
 4. **发布**：每个应用只发布自己的 `.paf.exe` + `.manifest.json` 到自己的 Release，标题为 `<AppId> <版本>`。在 Release 列表搜索应用名即可下载对应安装包。force 重建时先构建、自检通过，再删除旧 Release 并重建，失败不会破坏旧包。
-5. **回写**：**不上传 Actions artifact**（不占 artifact 配额，也不搬运几百 MB 的 `.paf.exe`）。sync job 用 `gh release download --pattern '*.manifest.json' --dir output` 从每个应用 Release 取回几 KB 的清单；`check.ps1 -RefreshHashes -FromManifests` 按清单里的 `packageSha256` 刷新 README；`sync-and-commit.ps1 -Apps <allids> -FromManifests` 回写版本、在 sync 侧清理旧 manifest，并提交 `apps\*\config.json` / `README.md` / `output\*.manifest.json`。`GITHUB_TOKEN` 推送不会再次触发 workflow。sync 不要求整个 build 矩阵成功，部分失败时仍会同步已发布的应用。
+5. **回写**：**不上传 Actions artifact**（不占 artifact 配额，也不搬运几百 MB 的 `.paf.exe`）。sync job 用 `gh release download --pattern '*.manifest.json' --dir output` 从每个应用 Release 取回几 KB 的清单，并只把**真正下载成功**的应用 Id 传给同步脚本；全部应用都下载失败时跳过同步，失败的应用不会被检出里的旧清单顺带回写。同一 appId 同时存在新旧 manifest（版本升级时必然如此）按版本号取最新、时间戳破平手，与 README 合并规则一致。`check.ps1 -RefreshHashes -FromManifests` 按清单里的 `packageSha256` 刷新 README；`sync-and-commit.ps1 -Apps <已下载的 Id> -FromManifests` 回写版本、在 sync 侧清理旧 manifest，并提交 `apps\*\config.json` / `README.md` / `output\*.manifest.json`。`GITHUB_TOKEN` 推送不会再次触发 workflow。sync 不要求整个 build 矩阵成功，部分失败时仍会同步已发布的应用。
 
 手动运行有两个输入：
 
 - `apps`：`all`（默认，只构建“有变化”的应用），或逗号分隔子集，如 `pixpin,snipaste`。目录名（`pixpin`）和 config Id（`PixPinPortable`）都接受，大小写不敏感。
-- `force`：勾选后即使 tag 已存在也删除原 Release 并原样重建，用于“我就想重打这个包”。
+- `force`：勾选后**所有选中应用都会重新构建**，包括 Release 已存在且仓库状态最新的应用（此前只对“状态落后”的应用生效，已修正）。新包自检通过后才删除旧 Release 并重建，用于“我就想重打这个包”。
 
 本地可离线查看判定结果（不构建、不发布）：
 

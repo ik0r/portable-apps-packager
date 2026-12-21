@@ -473,6 +473,13 @@ function Compare-Version {
     try { return ([version](Get-SemVer $A)) -gt ([version](Get-SemVer $B)) } catch { return $false }
 }
 
+# Sortable form of an arbitrary upstream version string. Shared by check.ps1
+# (README merge) and sync-and-commit.ps1 (manifest selection).
+function Get-VersionSortKey {
+    param([string]$Version)
+    try { return [version](ConvertTo-PackageVersion $Version) } catch { return [version]'0.0.0.0' }
+}
+
 # Resolve the persistent cache path for an online app's downloaded bytes.
 # - ArchiveCachePath starting with "downloads\" lives under the repo's
 #   gitignored downloads\ tree (not tracked).
@@ -707,17 +714,83 @@ function Get-AppInputHashes {
     return $parts
 }
 
-# One-line stable fingerprint of Get-AppInputHashes, used in Release tags.
-function Get-AppBuildFingerprint {
-    param([string]$AppDir)
-    $parts = Get-AppInputHashes -AppDir $AppDir
-    $canonical = (@($parts.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join "`n")
+# One-line stable fingerprint of Get-AppInputHashes, used in Release tags and
+# recorded in every build manifest so a later run can tell whether the repo's
+# manifest belongs to the same inputs as the published Release.
+function Get-InputHashFingerprint {
+    param([object]$InputHashes)
+    $canonical = (@($InputHashes.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join "`n")
     return Get-TextSha256 -Text $canonical
 }
 
+function Get-AppBuildFingerprint {
+    param([string]$AppDir)
+    return Get-InputHashFingerprint -InputHashes (Get-AppInputHashes -AppDir $AppDir)
+}
+
+# Pure decision used by detect.ps1. Keeping it separate makes the `-Force`
+# main path testable without network or gh: Force rebuilds even an app whose
+# Release exists and whose repo state is already current.
+function Get-AppDecision {
+    param([bool]$ReleaseExists, [bool]$NeedsSync, [bool]$Force)
+    if ($Force) { return 'build' }
+    if (-not $ReleaseExists) { return 'build' }
+    if ($NeedsSync) { return 'sync' }
+    return 'skip'
+}
+
+# Pick one authoritative manifest per appId. A version upgrade leaves BOTH the
+# previously committed manifest and the newly downloaded one in output\, so
+# callers must not assume one file per app. Same rule as check.ps1's README
+# merge: highest version wins, LastWriteTime breaks ties.
+function Get-LatestManifestByApp {
+    param(
+        [string]$Path,
+        [string[]]$AllowedIds = @()
+    )
+    $result = @{}
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path -PathType Container)) { return $result }
+    $allowed = @($AllowedIds | ForEach-Object { ([string]$_).ToLowerInvariant() })
+    $groups = @{}
+    foreach ($m in @(Get-ChildItem -LiteralPath $Path -Filter '*.paf.exe.manifest.json' -File)) {
+        try {
+            $mf = Get-Content -LiteralPath $m.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+        } catch {
+            Write-Log "Skipping unreadable manifest $($m.Name): $_" 'WARN'
+            continue
+        }
+        $id = [string]$mf.appId
+        $version = [string]$mf.version
+        if (-not $id -or -not $version) {
+            Write-Log "Skipping manifest $($m.Name): missing appId/version" 'WARN'
+            continue
+        }
+        if ($allowed.Count -gt 0 -and $allowed -notcontains $id.ToLowerInvariant()) { continue }
+        if (-not $mf.packageSha256 -or -not $mf.packageFile) {
+            Write-Log "Manifest $($m.Name) lacks packageSha256/packageFile; skipping" 'WARN'
+            continue
+        }
+        if (-not $groups.ContainsKey($id)) { $groups[$id] = @() }
+        $groups[$id] += [pscustomobject]@{
+            Id = $id; Version = $version; Manifest = $mf; File = $m; LastWriteTime = $m.LastWriteTime
+        }
+    }
+    foreach ($kv in $groups.GetEnumerator()) {
+        $winner = @($kv.Value | Sort-Object -Property @(
+            @{ Expression = { Get-VersionSortKey $_.Version }; Descending = $true },
+            @{ Expression = { $_.LastWriteTime }; Descending = $true }
+        ) | Select-Object -First 1)[0]
+        if ($kv.Value.Count -gt 1) {
+            Write-Log "Multiple manifests for $($kv.Key); keeping $($winner.File.Name) ($($winner.Version))" 'WARN'
+        }
+        $result[$kv.Key] = $winner
+    }
+    return $result
+}
+
 # True when a Release exists but the repo has not caught up with it: a version
-# bump not written back, a missing manifest, or input hashes that differ from
-# the last successful build. Lets detect.ps1 schedule a SYNC-ONLY pass after a
+# bump not written back, a missing manifest, or inputs that differ from the
+# last successful build. Lets detect.ps1 schedule a SYNC-ONLY pass after a
 # partial build/sync failure instead of deadlocking on an existing tag.
 function Test-AppNeedsSync {
     param([object]$Config, [string]$Version, [object]$InputHashes, [string]$OutputDir)
@@ -729,6 +802,14 @@ function Test-AppNeedsSync {
     } catch { return $true }
     if ($mf.appId -ne $Config.Id -or $mf.version -ne $Version) { return $true }
     if (-not $mf.buildInputsSha256) { return $true }
+
+    # The whole fingerprint covers config (minus installed) and the shared
+    # build engine/toolchain, which the four directory hashes below do not.
+    # A manifest produced before this field existed is treated as stale once,
+    # so legacy manifests get one self-healing sync-only repair.
+    $recorded = if ($mf.PSObject.Properties['buildFingerprint']) { [string]$mf.buildFingerprint } else { '' }
+    if (-not $recorded -or $recorded -ne (Get-InputHashFingerprint -InputHashes $InputHashes)) { return $true }
+
     foreach ($k in @('resourcesSha256', 'iconsSha256', 'hooksSha256', 'filesSha256')) {
         $expected = $InputHashes[$k]
         $actual = $mf.buildInputsSha256.PSObject.Properties[$k]

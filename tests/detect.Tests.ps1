@@ -56,6 +56,7 @@ Describe 'Test-AppNeedsSync' {
 
             $mf = [ordered]@{
                 appId = 'FixturePortable'; version = '1.0.0'
+                buildFingerprint = Get-InputHashFingerprint -InputHashes $inputs
                 buildInputsSha256 = [ordered]@{
                     resourcesSha256 = $inputs['resourcesSha256']
                     iconsSha256 = $inputs['iconsSha256']
@@ -82,6 +83,75 @@ Describe 'Test-AppNeedsSync' {
             }
         } finally {
             Remove-TestPath $dir
+            Remove-TestPath $out
+        }
+    }
+
+    It 'detects a stale build fingerprint even when the four dir hashes match' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $dir = New-ConfigFixture
+        $out = Join-Path $env:TEMP ('pap_sync_' + [guid]::NewGuid().ToString('N'))
+        try {
+            New-Item -ItemType Directory -Path $out -Force | Out-Null
+            $cfg = Read-AppConfig -AppDir $dir
+            $inputs = Get-AppInputHashes -AppDir $dir
+            $mfPath = Join-Path $out 'FixturePortable_1.0.0.paf.exe.manifest.json'
+            $mf = [ordered]@{
+                appId = 'FixturePortable'; version = '1.0.0'; buildFingerprint = '0' * 64
+                buildInputsSha256 = [ordered]@{
+                    resourcesSha256 = $inputs['resourcesSha256']; iconsSha256 = $inputs['iconsSha256']
+                    hooksSha256 = $inputs['hooksSha256']; filesSha256 = $inputs['filesSha256']
+                }
+            }
+            Set-Content -LiteralPath $mfPath -Value ($mf | ConvertTo-Json -Depth 6) -Encoding UTF8
+            # Simulates a config/engine-only rebuild: version and dir hashes are
+            # unchanged but the published Release came from different inputs.
+            if (-not (Test-AppNeedsSync -Config $cfg -Version '1.0.0' -InputHashes $inputs -OutputDir $out)) {
+                throw 'stale fingerprint must require a sync-only repair'
+            }
+            $mf['buildFingerprint'] = Get-InputHashFingerprint -InputHashes $inputs
+            Set-Content -LiteralPath $mfPath -Value ($mf | ConvertTo-Json -Depth 6) -Encoding UTF8
+            if (Test-AppNeedsSync -Config $cfg -Version '1.0.0' -InputHashes $inputs -OutputDir $out) {
+                throw 'matching fingerprint must not require a sync'
+            }
+        } finally {
+            Remove-TestPath $dir
+            Remove-TestPath $out
+        }
+    }
+}
+
+Describe 'Get-AppDecision' {
+    It 'force rebuilds an existing up-to-date Release instead of skipping it' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        Assert-Equal (Get-AppDecision -ReleaseExists $true -NeedsSync $false -Force $false) 'skip' 'up-to-date app'
+        Assert-Equal (Get-AppDecision -ReleaseExists $true -NeedsSync $false -Force $true) 'build' 'forced up-to-date app'
+        Assert-Equal (Get-AppDecision -ReleaseExists $true -NeedsSync $true -Force $false) 'sync' 'stale app'
+        Assert-Equal (Get-AppDecision -ReleaseExists $false -NeedsSync $false -Force $false) 'build' 'new app'
+    }
+}
+
+Describe 'Get-LatestManifestByApp' {
+    It 'keeps the newest manifest when an upgrade leaves two versions in output' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $out = Join-Path $env:TEMP ('pap_mfs_' + [guid]::NewGuid().ToString('N'))
+        try {
+            New-Item -ItemType Directory -Path $out -Force | Out-Null
+            foreach ($v in @('1.2.3', '1.2.4', '1.2.10')) {
+                $mf = [ordered]@{
+                    appId = 'FixturePortable'; version = $v
+                    packageFile = "FixturePortable_$v.paf.exe"; packageSha256 = ('a' * 64)
+                }
+                Set-Content -LiteralPath (Join-Path $out "FixturePortable_$v.paf.exe.manifest.json") `
+                    -Value ($mf | ConvertTo-Json -Depth 6) -Encoding UTF8
+            }
+            $byId = Get-LatestManifestByApp -Path $out
+            Assert-Equal $byId.Count 1 'one winner per appId'
+            Assert-Equal $byId['FixturePortable'].Version '1.2.10' 'numeric version order, not lexical'
+
+            $filtered = Get-LatestManifestByApp -Path $out -AllowedIds @('OtherPortable')
+            Assert-Equal $filtered.Count 0 'unselected apps are ignored'
+        } finally {
             Remove-TestPath $out
         }
     }

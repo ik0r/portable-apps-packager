@@ -101,26 +101,15 @@ $wanted = [scriptblock]{
 # appId -> version from the authoritative source for this run.
 $latestById = @{}
 if ($FromManifests) {
-    $manifests = @(if (Test-Path -LiteralPath $tools.OutputDir -PathType Container) {
-        Get-ChildItem -LiteralPath $tools.OutputDir -Filter '*.paf.exe.manifest.json' -File
-    })
-    if ($manifests.Count -eq 0) { throw "No manifests in $($tools.OutputDir); nothing to sync" }
-    foreach ($m in $manifests) {
-        try {
-            $mf = Get-Content -LiteralPath $m.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
-        } catch {
-            Write-Log "Skipping unreadable manifest $($m.Name): $_" 'WARN'
-            continue
-        }
-        $id = [string]$mf.appId
-        $version = [string]$mf.version
-        if (-not $id -or -not $version -or -not (& $wanted $id)) { continue }
-        if (-not $mf.packageSha256 -or -not $mf.packageFile) {
-            Write-Log "Manifest $($m.Name) lacks packageSha256/packageFile; skipping" 'WARN'
-            continue
-        }
-        if ($latestById.ContainsKey($id)) { throw "Duplicate manifest for app id: $id" }
-        $latestById[$id] = $version
+    # A checkout already contains the previously committed manifest; a version
+    # upgrade downloads a second one into output\. Pick the newest per appId
+    # instead of throwing, exactly like check.ps1's README merge. The workflow
+    # passes only the apps whose manifest was actually downloaded, so failed
+    # build legs cannot be synced from their stale tracked manifest.
+    $manifests = Get-LatestManifestByApp -Path $tools.OutputDir -AllowedIds $allowedIds
+    if ($manifests.Count -eq 0) { throw "No usable manifests in $($tools.OutputDir); nothing to sync" }
+    foreach ($kv in $manifests.GetEnumerator()) {
+        $latestById[$kv.Key] = [string]$kv.Value.Version
     }
 } else {
     $reportPath = Join-Path $tools.LogsDir 'check-latest.json'
@@ -174,6 +163,7 @@ if (-not $DryRun) {
     # README SHA column (no .paf.exe on this runner).
     $checkArgs = @('-RefreshHashes')
     if ($FromManifests) { $checkArgs += '-FromManifests' }
+    if ($targetKeys.Count -gt 0) { $checkArgs += @('-Apps', ($allowedIds -join ',')) }
     & (Join-Path $PSScriptRoot 'check.ps1') @checkArgs
     if ($LASTEXITCODE -ne 0) { throw "check.ps1 -RefreshHashes failed (exit $LASTEXITCODE)" }
 }

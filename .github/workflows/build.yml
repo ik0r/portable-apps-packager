@@ -16,7 +16,8 @@ name: Build PortableApps installers
 # storage quota is untouched. The .paf.exe stays only in Releases.
 #
 # Manual runs: `apps` = "all" (default) or a comma-separated subset such as
-# "pixpin,snipaste"; `force` republishes the exact same inputs.
+# "pixpin,snipaste"; `force` rebuilds EVERY selected app, including ones whose
+# Release exists and whose repo state is already current.
 #
 # GITHUB_TOKEN pushes from the sync job do NOT re-trigger this workflow.
 
@@ -141,6 +142,7 @@ jobs:
       # Pull ONLY the tiny .manifest.json assets from each app's Release into
       # output\. No Actions artifact upload/download and no .paf.exe transfer.
       - name: Fetch manifests from Releases
+        id: fetch
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
@@ -153,6 +155,7 @@ jobs:
           $syncJson = if ($env:SYNCAPPS) { $env:SYNCAPPS } else { '[]' }
           $built = @(ConvertFrom-Json -InputObject $builtJson)
           $syncOnly = @(ConvertFrom-Json -InputObject $syncJson)
+          $downloaded = @()
           foreach ($a in @($built) + @($syncOnly)) {
             $tag = [string]$a.tag
             $code = Invoke-GhNative -Arguments @(
@@ -161,13 +164,26 @@ jobs:
             ) -ShowOutput
             if ($code -ne 0) {
               Write-Host "No manifest for $($a.id) ($($a.tag)); skipping (build may have failed)" -ForegroundColor Yellow
+              continue
             }
+            # Only apps whose Release manifest really arrived may be synced.
+            # Otherwise a failed build leg would be "synced" from the stale
+            # manifest that came from the checkout.
+            if ($downloaded -notcontains [string]$a.id) { $downloaded += [string]$a.id }
           }
+          # AppendAllText with an explicit BOM-less UTF8 keeps the output key
+          # parseable under Windows PowerShell 5.1 (Out-File -Encoding utf8
+          # would prepend a BOM).
+          [System.IO.File]::AppendAllText(
+            $env:GITHUB_OUTPUT, "ids=$($downloaded -join ',')`n",
+            (New-Object System.Text.UTF8Encoding($false)))
+          Write-Host "Manifests fetched for: $($downloaded -join ', ')"
           exit 0
 
       - name: Sync versions and commit
+        if: steps.fetch.outputs.ids != ''
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
-          ALLIDS: ${{ needs.changes.outputs.allids }}
-        run: .\scripts\sync-and-commit.ps1 -Apps $env:ALLIDS -FromManifests
+          SYNCEDIDS: ${{ steps.fetch.outputs.ids }}
+        run: .\scripts\sync-and-commit.ps1 -Apps $env:SYNCEDIDS -FromManifests

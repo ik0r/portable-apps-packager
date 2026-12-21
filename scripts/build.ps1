@@ -708,6 +708,10 @@ function Write-BuildManifest {
         verified          = $null                   # patched by -Verify after build
         toolchainSha256   = $toolHashes
         buildInputsSha256 = $buildInputs
+        # Same fingerprint detect.ps1 puts in the Release tag. sync-only repair
+        # compares this with the current inputs so a config/engine change that
+        # keeps the version unchanged cannot be mistaken for an up-to-date repo.
+        buildFingerprint  = Get-AppBuildFingerprint -AppDir $Context.AppDir
     }
     $manifestPath = "$PackagePath.manifest.json"
     Write-Utf8NoBom $manifestPath (($manifest | ConvertTo-Json -Depth 8) + "`n")

@@ -140,34 +140,29 @@ function Invoke-DetectMain {
         $tag = '{0}-{1}-{2}' -f (ConvertTo-TagToken $id), (ConvertTo-TagToken $version), $fp.Substring(0, 12)
 
         $exists = ((Invoke-GhNative -Arguments @('release', 'view', $tag)) -eq 0)
-        if ($exists) {
-            if (Test-AppNeedsSync -Config $cfg -Version $version -InputHashes $inputs -OutputDir $tools.OutputDir) {
-                Write-Log "SYNC-ONLY $id $version`: release $tag exists, repo state is stale" 'WARN'
-                $syncPlan += [ordered]@{ id = $id; version = $version; tag = $tag; fingerprint = $fp }
-            } else {
-                Write-Log "SKIP $id $version`: release $tag already exists and repo is current"
-            }
-            if ($Force) { Write-Log "Force requested: will republish $tag after build" 'WARN' }
+        $stale = $false
+        if ($exists -and -not $Force) {
+            $stale = Test-AppNeedsSync -Config $cfg -Version $version -InputHashes $inputs -OutputDir $tools.OutputDir
+        }
+        $decision = Get-AppDecision -ReleaseExists $exists -NeedsSync $stale -Force:$Force
+
+        if ($decision -eq 'skip') {
+            Write-Log "SKIP $id $version`: release $tag already exists and repo is current"
             continue
         }
-
-        Write-Log "BUILD $id $version -> $tag" 'OK'
+        if ($decision -eq 'sync') {
+            Write-Log "SYNC-ONLY $id $version`: release $tag exists, repo state is stale" 'WARN'
+            $syncPlan += [ordered]@{ id = $id; version = $version; tag = $tag; fingerprint = $fp }
+            continue
+        }
+        if ($exists -and $Force) {
+            Write-Log "FORCE $id $version`: republishing existing release $tag after build" 'WARN'
+        } else {
+            Write-Log "BUILD $id $version -> $tag" 'OK'
+        }
         $plan += [ordered]@{
             app = $d.Name; id = $id; version = $version; tag = $tag; fingerprint = $fp
         }
-    }
-
-    # Force rebuilds intentionally override an existing Release: put those
-    # apps in the BUILD list even though their tag exists.
-    if ($Force) {
-        foreach ($s in $syncPlan) {
-            $d = $byKey[[string]$s.id.ToLowerInvariant()]
-            if (-not $d) { continue }
-            $plan += [ordered]@{
-                app = $d.Name; id = $s.id; version = $s.version; tag = $s.tag; fingerprint = $s.fingerprint
-            }
-        }
-        $syncPlan = @()
     }
 
     # -------------------------------------------------------------- outputs ---

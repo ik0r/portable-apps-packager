@@ -10,6 +10,9 @@
   With -RefreshHashes, read version/file/SHA256 from output\*.manifest.json
   instead of hashing .paf.exe files. Used by the CI sync job, which has the
   manifests downloaded from Releases but no .paf.exe on its runner.
+.PARAMETER Apps
+  With -RefreshHashes, comma-separated config Ids to consider. Used by CI so a
+  failed build leg's stale checkout manifest cannot refresh a README row.
 .PARAMETER PruneMissing
   With -RefreshHashes, delete README rows whose app has no local artifact.
   Off by default: a fresh clone (empty output/) must never wipe the table.
@@ -26,7 +29,8 @@ param(
     [switch]$FromManifests,
     [switch]$PruneMissing,
     [switch]$FailOnUpdate,
-    [string]$MarkInstalled
+    [string]$MarkInstalled,
+    [string]$Apps = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -34,10 +38,7 @@ $ErrorActionPreference = 'Stop'
 
 # Compare-Version now lives in common.ps1 (shared with the version resolvers).
 
-function Get-VersionSortKey {
-    param([string]$Version)
-    try { return [version](ConvertTo-PackageVersion $Version) } catch { return [version]'0.0.0.0' }
-}
+# Get-VersionSortKey lives in common.ps1 (shared with sync-and-commit.ps1).
 
 function Set-InstalledVersion {
     param([string]$AppName, [string]$Version, [object]$Tools)
@@ -171,7 +172,12 @@ function Get-StatusRowFromManifest {
 # recorded rows. Group local artifacts by appId and keep only the newest
 # version so stale .paf.exe files cannot produce duplicate rows.
 function Update-ReadmeStatus {
-    param([object]$Tools, [switch]$PruneMissing, [switch]$FromManifests)
+    param(
+        [object]$Tools,
+        [switch]$PruneMissing,
+        [switch]$FromManifests,
+        [string[]]$AllowedIds = @()
+    )
     $readme = Join-Path $Tools.Root 'README.md'
     if (-not (Test-Path -LiteralPath $readme)) { throw "README not found: $readme" }
 
@@ -213,6 +219,11 @@ function Update-ReadmeStatus {
             return
         }
         foreach ($p in $packages) { $localRows += Get-StatusRowFromPackage -Package $p -CfgById $cfgById -Tools $Tools }
+    }
+
+    if ($AllowedIds.Count -gt 0) {
+        $keys = @($AllowedIds | ForEach-Object { ([string]$_).ToLowerInvariant() })
+        $localRows = @($localRows | Where-Object { $keys -contains ([string]$_.AppId).ToLowerInvariant() })
     }
 
     $newest = @()
@@ -279,7 +290,11 @@ function Invoke-CheckMain {
     }
 
     if ($RefreshHashes) {
-        Update-ReadmeStatus -Tools $tools -PruneMissing:$PruneMissing -FromManifests:$FromManifests
+        $allowedIds = @()
+        if ($Apps) {
+            $allowedIds = @($Apps -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+        }
+        Update-ReadmeStatus -Tools $tools -PruneMissing:$PruneMissing -FromManifests:$FromManifests -AllowedIds $allowedIds
         exit 0
     }
 
