@@ -3,12 +3,12 @@
     "appId":  "CoreTempPortable",
     "name":  "Core Temp Portable",
     "version":  "1.21",
-    "buildTime":  "2026-12-21T10:30:54.7925504+08:00",
+    "buildTime":  "2026-12-21T11:59:15.0820590+00:00",
     "sourceKind":  "downloads-archive-cache",
     "upstreamUrl":  "https://www.alcpu.com/CoreTemp/CoreTemp64.zip",
     "upstreamSha256":  "407a5dffbcaf43098200b7f6ae7875974cb7f1891b535837055de09a1f3d154f",
     "sourceSha256":  "407a5dffbcaf43098200b7f6ae7875974cb7f1891b535837055de09a1f3d154f",
-    "hashOrigin":  "manifest-sidecar",
+    "hashOrigin":  "sidecar",
     "configDownloadUrl":  "",
     "dimensions":  {
                        "probe":  "urlHtml",
@@ -17,10 +17,10 @@
                        "shape":  "archive"
                    },
     "packageFile":  "CoreTempPortable_1.21.paf.exe",
-    "packageSha256":  "81bd9343726e35b004d9efb2b8ab84594d7ac2a7c954394b1f5a7b5511601973",
+    "packageSha256":  "a3ce09f58ed845592d9eff6c272ed63cbd27325c64049a31ff2c22091de9cb59",
     "toolchainSha256":  {
-                            "build.ps1":  "b06c64a179f0094b4dc464fdfa3607022f8905e8616d1d6d37a46566b7df8522",
-                            "common.ps1":  "3f280750b8ecb63a1e966a0b707f7179b307f5717582b2c5c5d342d57ea2f0f5",
+                            "build.ps1":  "eafa0bca4de8347793e236eb07e05721e9086b9331d240ced97962982faa44ae",
+                            "common.ps1":  "c66f951d53494bb1529050b135ca24d31e0ceb0b97d819d9c0e37f68b46ef4f7",
                             "7z.exe":  "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76",
                             "LauncherPackageSha256":  "7bc93e47b885d5e953fa2082a2e65169ae98128026ac4d747f774a23bd01345b",
                             "LauncherKeySha256":  "29dd8077d33dabff79fcb4356e66d4b27f2a561c9ef53537430e7e847c8dd1a0",
@@ -33,8 +33,9 @@
                               "configSha256":  "1b1c6f60bf75bcc15c95a55ea195fdddc366974787e845c7f5a43706d08dc60d",
                               "resourcesSha256":  "58b63271e116049578b8697650449554fab58349cdc4eed3087b5d17b921f8da",
                               "hooksSha256":  null,
-                              "iconsSha256":  "c8b4de14f2b94fc3309b7f99522acb791c18b37f3ad321a72221e8f8f157f7fa"
+                              "iconsSha256":  "c8b4de14f2b94fc3309b7f99522acb791c18b37f3ad321a72221e8f8f157f7fa",
+                              "filesSha256":  null
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-21T10:30:55.6371559+08:00"
+    "verifiedAt":  "2026-12-21T11:59:15.2819895+00:00"
 }

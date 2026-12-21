@@ -3,12 +3,12 @@
     "appId":  "WinBoxPortable",
     "name":  "WinBox Portable",
     "version":  "4.5",
-    "buildTime":  "2026-12-21T10:57:01.5282674+08:00",
+    "buildTime":  "2026-12-21T11:59:40.1881310+00:00",
     "sourceKind":  "downloaded",
     "upstreamUrl":  "https://download.mikrotik.com/routeros/winbox/4.5/WinBox_Windows.zip",
     "upstreamSha256":  "c98c23f4d7e9e3c68264a79967e59ede8defc86e4c7af3c7eae05d071ea867fd",
     "sourceSha256":  "c98c23f4d7e9e3c68264a79967e59ede8defc86e4c7af3c7eae05d071ea867fd",
-    "hashOrigin":  "manifest-sidecar",
+    "hashOrigin":  "sidecar",
     "configDownloadUrl":  "",
     "dimensions":  {
                        "probe":  "urlHtml",
@@ -17,10 +17,10 @@
                        "shape":  "archive"
                    },
     "packageFile":  "WinBoxPortable_4.5.paf.exe",
-    "packageSha256":  "2a7772bf62fa529d24a7cf3d9d2f76e5c284d715eddbbbfd754397d9167bdb20",
+    "packageSha256":  "e0557a8288556ff8e83b7b46c55d24cf94303bae2f22f66bb42226c08e93ecd6",
     "toolchainSha256":  {
-                            "build.ps1":  "b06c64a179f0094b4dc464fdfa3607022f8905e8616d1d6d37a46566b7df8522",
-                            "common.ps1":  "3f280750b8ecb63a1e966a0b707f7179b307f5717582b2c5c5d342d57ea2f0f5",
+                            "build.ps1":  "eafa0bca4de8347793e236eb07e05721e9086b9331d240ced97962982faa44ae",
+                            "common.ps1":  "c66f951d53494bb1529050b135ca24d31e0ceb0b97d819d9c0e37f68b46ef4f7",
                             "7z.exe":  "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76",
                             "LauncherPackageSha256":  "7bc93e47b885d5e953fa2082a2e65169ae98128026ac4d747f774a23bd01345b",
                             "LauncherKeySha256":  "29dd8077d33dabff79fcb4356e66d4b27f2a561c9ef53537430e7e847c8dd1a0",
@@ -30,11 +30,12 @@
                             "TemplateKeySha256":  "e020042a9fa6c88fc1f9b1b0ae0c596fbe364b80b995179e8d67f6e778e30450"
                         },
     "buildInputsSha256":  {
-                              "configSha256":  "3c1768edf8f6d1c0ac3eecfd10db854cd9eb35da2fff0640cd6943a40058d68a",
+                              "configSha256":  "03aac20fa32efe6d776fea288b5fe427589cb80462a9ed2f68095648c2f11250",
                               "resourcesSha256":  "8067c90d60fbcf420594735e88dd28cde848c62de6fb0a6df4ba2aa9418ffd44",
                               "hooksSha256":  null,
-                              "iconsSha256":  "d987bccc9b714bf35200b8e59796702a3b1500936ff6c44d0339806f385f1cc4"
+                              "iconsSha256":  "d987bccc9b714bf35200b8e59796702a3b1500936ff6c44d0339806f385f1cc4",
+                              "filesSha256":  null
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-21T10:57:02.3456605+08:00"
+    "verifiedAt":  "2026-12-21T11:59:40.4358423+00:00"
 }

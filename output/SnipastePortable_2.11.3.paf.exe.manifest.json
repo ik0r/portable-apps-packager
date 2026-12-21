@@ -3,12 +3,12 @@
     "appId":  "SnipastePortable",
     "name":  "Snipaste Portable",
     "version":  "2.11.3",
-    "buildTime":  "2026-12-21T10:49:20.8834016+08:00",
+    "buildTime":  "2026-12-21T11:59:22.7397228+00:00",
     "sourceKind":  "downloaded",
     "upstreamUrl":  "https://download.snipaste.com/archives/Snipaste-2.11.3-x64.zip",
     "upstreamSha256":  "cbf572e18a79c93f9a573bbccab2ed8566141759a0c656c768932f0fedf94189",
     "sourceSha256":  "cbf572e18a79c93f9a573bbccab2ed8566141759a0c656c768932f0fedf94189",
-    "hashOrigin":  "manifest-sidecar",
+    "hashOrigin":  "sidecar",
     "configDownloadUrl":  "",
     "dimensions":  {
                        "probe":  "urlHtml",
@@ -17,10 +17,10 @@
                        "shape":  "archive"
                    },
     "packageFile":  "SnipastePortable_2.11.3.paf.exe",
-    "packageSha256":  "6c837dc5f361dda0b0c6fb7f853e2c2e81f658156807bab1a2446511c913d7ba",
+    "packageSha256":  "4816de0382926e3684f34a01950882e0c1e2a5ad446ef19f4b472aa62b6115c0",
     "toolchainSha256":  {
-                            "build.ps1":  "b06c64a179f0094b4dc464fdfa3607022f8905e8616d1d6d37a46566b7df8522",
-                            "common.ps1":  "3f280750b8ecb63a1e966a0b707f7179b307f5717582b2c5c5d342d57ea2f0f5",
+                            "build.ps1":  "eafa0bca4de8347793e236eb07e05721e9086b9331d240ced97962982faa44ae",
+                            "common.ps1":  "c66f951d53494bb1529050b135ca24d31e0ceb0b97d819d9c0e37f68b46ef4f7",
                             "7z.exe":  "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76",
                             "LauncherPackageSha256":  "7bc93e47b885d5e953fa2082a2e65169ae98128026ac4d747f774a23bd01345b",
                             "LauncherKeySha256":  "29dd8077d33dabff79fcb4356e66d4b27f2a561c9ef53537430e7e847c8dd1a0",
@@ -33,8 +33,9 @@
                               "configSha256":  "7fdc68ba6ae30aab72dadcba0069f053839678c076595dae5ac869227fb2c53e",
                               "resourcesSha256":  "406e5d482e047f5554089cc09e1b47f7bc8e26e10078fba11dff582e9f61b215",
                               "hooksSha256":  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                              "iconsSha256":  "cda5bd5e78f2ec43309861e125952bf5481d499588fb2c5ffdfd1f34d7c5c5a5"
+                              "iconsSha256":  "cda5bd5e78f2ec43309861e125952bf5481d499588fb2c5ffdfd1f34d7c5c5a5",
+                              "filesSha256":  null
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-21T10:49:21.7231375+08:00"
+    "verifiedAt":  "2026-12-21T11:59:22.9527396+00:00"
 }

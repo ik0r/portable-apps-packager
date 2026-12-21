@@ -3,7 +3,7 @@
     "appId":  "HoneyviewPortable",
     "name":  "Honeyview Portable",
     "version":  "5.53",
-    "buildTime":  "2026-12-21T10:35:36.9037035+08:00",
+    "buildTime":  "2026-12-21T11:59:13.7450369+00:00",
     "sourceKind":  "git-tracked-archive",
     "upstreamUrl":  "https://bandisoft.app/honeyview/HONEYVIEW-PORTABLE.ZIP",
     "upstreamSha256":  "953a77eab404711c0503f379237a5bdbc90c2e1718f04ca5c5d2e7eff19eab9e",
@@ -17,10 +17,10 @@
                        "shape":  "archive"
                    },
     "packageFile":  "HoneyviewPortable_5.53.paf.exe",
-    "packageSha256":  "a74dc032782416103f950479886634485f95c433e9da12e46d857d740e68ef9d",
+    "packageSha256":  "b18aff531660fe6e89462d35ae22505de1f92ab70b89786a12525f116ff6d69a",
     "toolchainSha256":  {
-                            "build.ps1":  "b06c64a179f0094b4dc464fdfa3607022f8905e8616d1d6d37a46566b7df8522",
-                            "common.ps1":  "3f280750b8ecb63a1e966a0b707f7179b307f5717582b2c5c5d342d57ea2f0f5",
+                            "build.ps1":  "eafa0bca4de8347793e236eb07e05721e9086b9331d240ced97962982faa44ae",
+                            "common.ps1":  "c66f951d53494bb1529050b135ca24d31e0ceb0b97d819d9c0e37f68b46ef4f7",
                             "7z.exe":  "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76",
                             "LauncherPackageSha256":  "7bc93e47b885d5e953fa2082a2e65169ae98128026ac4d747f774a23bd01345b",
                             "LauncherKeySha256":  "29dd8077d33dabff79fcb4356e66d4b27f2a561c9ef53537430e7e847c8dd1a0",
@@ -33,8 +33,9 @@
                               "configSha256":  "d00c8160f2b2eab51327c978c69c250c5ad528abbad98465880adcc9a17ffad6",
                               "resourcesSha256":  "fc080713138abff8570c6879d43618871e521fd9345fbc630c61d103f5783a43",
                               "hooksSha256":  null,
-                              "iconsSha256":  "900845ed485ffa6eee73b7019e73a9ff643198342bd8fe6305182ae60521df3e"
+                              "iconsSha256":  "900845ed485ffa6eee73b7019e73a9ff643198342bd8fe6305182ae60521df3e",
+                              "filesSha256":  "6d21574b561de51bd14a141215dc862f78fe755aabd77d6a5e181095b70bf88e"
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-21T10:35:37.7898614+08:00"
+    "verifiedAt":  "2026-12-21T11:59:13.9295748+00:00"
 }
