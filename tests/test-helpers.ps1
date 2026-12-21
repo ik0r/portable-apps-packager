@@ -5,6 +5,10 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 
 $script:SkipMain = $true
 . (Join-Path $repoRoot 'scripts\check.ps1')
+# detect.ps1 honours the same SkipMain guard; its helpers (fingerprint, tag
+# token, sync-state check) are pure and need no network.
+$script:SkipMain = $true
+. (Join-Path $repoRoot 'scripts\detect.ps1')
 
 function Assert-Equal {
     param($Actual, $Expected, [string]$Message)

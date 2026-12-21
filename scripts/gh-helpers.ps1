@@ -23,6 +23,7 @@ function Invoke-GhNative {
     )
     $prev = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
+    $failed = $false
     try {
         if ($ShowOutput) {
             & gh @Arguments 2>&1 | ForEach-Object { Write-Host $_ }
@@ -31,9 +32,12 @@ function Invoke-GhNative {
         }
     } catch {
         # Defensive: a native stderr line can still surface as a terminating
-        # error in some hosts. The real exit code is what matters.
+        # error in some hosts. Do NOT fall through to $LASTEXITCODE here: a
+        # previous native call may have left 0, which would make a failed
+        # `gh` launch look like "release exists".
+        $failed = $true
     }
-    $code = $LASTEXITCODE
+    $code = if ($failed) { 1 } else { $LASTEXITCODE }
     $ErrorActionPreference = $prev
     return $code
 }

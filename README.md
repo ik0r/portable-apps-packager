@@ -45,6 +45,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 .\scripts\build.ps1 -App <name> -CleanStage      # 构建成功后删除本次 staging
 .\scripts\verify.ps1 -App netcatty               # 单独验证已有产物的包结构
 .\scripts\build.ps1 -App all                     # 构建全部
+.\scripts\detect.ps1                             # CI 判定预览：哪些应用要构建/仅同步/跳过（不联网下载字节）
+.\scripts\sync-and-commit.ps1 -DryRun            # 预览 CI 回写（不会提交/推送）
 .\scripts\check.ps1 -RefreshHashes               # 离线合并产物到上表：同 appId 只取最新版，其它行保留
 .\scripts\check.ps1 -RefreshHashes -PruneMissing # 显式删除本地已无产物的行（空 output 会拒绝执行）
 .\scripts\check.ps1 -App winbox -MarkInstalled 4.5  # 安装后统一回写 version.installed，避免多处手改
@@ -62,7 +64,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\run.ps1  # 回�
 - **上游完整性锚点**：下载主程序时按优先级校验 SHA256 —— config 的 `bytes.sha256` > GitHub Release asset 的 `digest` > 缓存 sidecar。首次下载/命中旧缓存时记录 `downloads\<file>.sha256`，之后缓存命中会校验它，防止上游同名覆盖或缓存损坏（工具自举仍用固定哈希）。清单用 `hashOrigin` 区分锚点：`config` / `github-digest` 是本次配置或上游接口背书；`sidecar` 是首次见到的 TOFU 基线；`manifest-sidecar` 是复用历史构建清单的基线；`git-tracked-archive` / `git-tracked-dir-tree` / `installed-source-tree` 表示离线本地源。若同版本上游换文件，需同时删 `downloads\<file>` 和 `downloads\<file>.sha256` 再重建；报错信息按锚点来源给出对应恢复步骤（sidecar 才提示删这两个文件；`manifest-sidecar` 优先建议普通构建重新解析 URL/digest，或写显式 pin；只有坚持 `-NoUpdateCheck` 离线重建时才在确认 manifest 里 `upstreamUrl` 后删 manifest、缓存和 sidecar；config/GitHub pin 提示更新 pin 或核对上游；工具/BundledFiles 固定哈希不会引导绕过校验）。`github` / `urlYaml` / `urlHtml` probe 的下载 URL 每次由 `version` 维度联网解析；`fixed` probe 的离线源保留 `bytes.url` 仅作溯源。`bytes.source=archiveCache` 是**通用版本化缓存**：`bytes.path` 含 `{version}` 占位符（如 `files\x-{version}.zip`），build 解析版本后先查该版本缓存——命中且哈希一致就直接用（不联网），未命中才下载并写入，随后清理其它版本的旧缓存。`files\` 为 git 跟踪；`downloads\` 或留空为 git 忽略。`hashmyfiles` / `hash` 用此模式：check 只抓官网网页拿版本号（几 KB），build 才按版本取字节。无 upstream digest 的 `urlHtml` probe（WinBox / MobaXterm / Core Temp）跑普通构建前先删掉旧的 `downloads\<file>.sha256`：这类源没有 digest 覆盖旧基线，缓存命中会先因 sidecar 失配报错（报错已提示删缓存 + sidecar），删后再构建即成功，只是多一步。
 - **构建清单**：每个 `output\*.paf.exe` 旁生成同名 `.manifest.json`，记录版本、上游 URL/SHA256（显式本地源为 `null`）、来源指纹（目录源为稳定树哈希）、`hashOrigin`、脚本/7-Zip/官方工具包哈希、`config.json` 与 `resources\` / `hooks\` / `icons\` 的输入哈希、构建时间、产物哈希和 `-Verify` 状态。`-NoUpdateCheck` 只把清单当 URL/哈希回退，config 里的显式 pin 永远优先；回退哈希以 `manifest-sidecar` 标注，不再误报为 config pin。
 - **旧版本自动清理**：某应用成功构建出新版本后，`build.ps1` 自动删除 `output\` 里该应用**更旧版本**的 `.paf.exe` 与 manifest（按清单内容里的 `appId` / `version` 判定，不按文件名；只删严格更旧的，重建旧版不会误删新版；坏清单跳过保留待查）。因此仓库里每个应用始终只留当前版本，历史版本由 GitHub Release 保存。`-NoPruneStale` 可关闭该行为。
-- **CI 按应用增量构建 + 自动回写版本**：GitHub Actions 在推送 `main`、每周计划任务或手动触发时，先跑 `scripts/detect.ps1` 逐个应用判断是否需要重建，不再全量构建。每个应用有自己的 Release tag `<AppId>-<版本>-<12位指纹>`，tag 里含应用名（在 Release 列表搜应用名即可找到安装包），该 Release 的 assets 只有这一个应用的 `.paf.exe` + manifest。指纹覆盖 `config.json`（去掉 CI 回写的 `version.installed`）、`resources\` / `icons\` / `hooks\`、共享脚本与工具链 pin；版本升级或任一输入变化才会生成新 tag 并构建，共享脚本变化则所有应用一并重建。构建成功后 `scripts/sync-and-commit.ps1 -Apps <本次构建的 Id 列表>` 只回写这些应用的 `version.installed`，离线刷新 README 状态表，只暂存并提交 `apps\*\config.json` / `README.md` / `output\*.manifest.json`（`.paf.exe` 仍 gitignore、只在 Release 分发），推送回 `main`。manifest 里只有 `buildTime`/`verifiedAt`/`packageSha256` 变化的会被排除，避免无意义提交；detect 的指纹忽略 installed，回写不会导致重复构建；GITHUB_TOKEN 的推送不会再次触发 workflow。手动运行时 `apps` 填 `all`（默认）或逗号分隔子集（如 `pixpin,snipaste`，目录名或 Id 均可），`force` 勾选则删除已有 Release 后原样重建。脚本支持 `-DryRun` / `-NoPush` 本地验证。**首次切换到该方案时**，旧的 `build-*` Release 没有按应用 tag，所以第一次会为每个应用各建一个 Release（一次性全量），之后只构建变化的应用。详见 [docs/WORKFLOW.md](docs/WORKFLOW.md#ci-增量构建与-release)。
+- **CI 按应用增量构建 + 自动回写版本**：GitHub Actions 在推送 `main`、每周计划任务或手动触发时，先跑 `scripts/detect.ps1` 逐个应用判断是否需要重建，不再全量构建。每个应用有自己的 Release tag `<AppId>-<版本>-<12位指纹>`，tag 里含应用名（在 Release 列表搜应用名即可找到安装包），该 Release 的 assets 只有这一个应用的 `.paf.exe` + manifest。指纹覆盖 `config.json`（去掉 CI 回写的 `version.installed`）、`resources\` / `icons\` / `hooks\` / `files\`、共享脚本与工具链 pin；版本升级或任一输入变化才会生成新 tag 并构建，共享脚本变化则所有应用一并重建。若 Release 已存在但仓库状态落后（版本没回写、manifest 缺失或输入哈希变化），detect 会安排一次**仅同步**修复，避免部分构建失败后再也不会自愈。sync job 不用 Actions artifact：它用 `gh release download --pattern '*.manifest.json'` 直接从各应用 Release 取回小清单，按清单里的 `packageSha256` 刷新 README，然后在 sync 侧清理旧 manifest，只暂存并提交 `apps\*\config.json` / `README.md` / `output\*.manifest.json`（`.paf.exe` 仍 gitignore、只在 Release 分发），推送回 `main`。manifest 只忽略 `buildTime`/`verifiedAt` 这两个时间戳；`packageSha256` 必须与 README 的 SHA 列保持一致，所以不会被当作易变字段丢弃。GITHUB_TOKEN 的推送不会再次触发 workflow。手动运行时 `apps` 填 `all`（默认）或逗号分隔子集（如 `pixpin,snipaste`，目录名或 Id 均可），`force` 勾选则删除已有 Release 后原样重建。脚本支持 `-DryRun` / `-NoPush` 本地验证。**首次切换到该方案时**，旧的 `build-*` Release 没有按应用 tag，所以第一次会为每个应用各建一个 Release（一次性全量），之后只构建变化的应用。详见 [docs/WORKFLOW.md](docs/WORKFLOW.md#ci-增量构建与-release)。
 - **自检失败隔离**：`build.ps1 -Verify` 失败会把 `.paf.exe` 与 manifest 移到 `output\_failed\`，并在 manifest 记录 `verified: false`；下次不带 `-Force` 重建不会误判为 `SKIP`。
 - **状态自动回写**：README 状态表由 `-RefreshHashes` 从产物 + manifest **合并**：同 `appId` 只保留最新版，匹配行更新、新行追加、其它行原样保留；`output\` 为空时直接跳过，绝不因新克隆仓库而清空表格。只有显式加 `-PruneMissing` 才删除缺失行。安装新版本后用 `-MarkInstalled` 回写 `version.installed`（联网源的下载 URL 由 `version` probe 解析，版本由官网页面/API 自动读出，无需手工维护）。二者配合消除原先 config / README / 文档清单三份手工状态漂移。旧产物保留的历史 manifest（`hashOrigin` 为 `asset-digest-or-sidecar`、缺 `buildInputsSha256` / `verified`）属 legacy schema，功能不受影响；只有重新构建才会升级为当前 schema。
 
@@ -102,13 +104,13 @@ PortableApps 菜单读取 `App\AppInfo\appicon.ico` 和 `appicon_16/32/75/128.pn
 portable-apps-packager/
   apps/
     _template/           config.json + icons/ hooks/ resources/
-    airplay/  bandizip6/  bitwarden/  coretemp/  deskflow/  hfs2/  hfs3/  hash/  hashmyfiles/  honeyview/  mobaxterm/  netcatty/  termark/  winbox/  windterm/
+    airplay/  bandizip6/  bitwarden/  coretemp/  deskflow/  hfs2/  hfs3/  hash/  hashmyfiles/  honeyview/  mobaxterm/  netcatty/  pixpin/  snipaste/  termark/  winbox/  windterm/
       config.json        版本源、exe 名、数据映射等配置
       icons/             真实图标 appicon.ico / PNG（可选，缺失回退模板）
       files/             上游已冻结时 git 跟踪的原始程序文件或 ZIP（可选）
       resources/         构建时覆盖进 App\<AppDirName>\ 的文件（可选，如 Bandizip 6 关闭更新的 config.ini）
       hooks/             pre-build / pre-package / post-package.ps1（可选）
-  scripts/               build.ps1 / check.ps1 / common.ps1 / verify.ps1 / clean.ps1 / cli.ps1 / bootstrap.ps1 / import_icons.ps1
+  scripts/               build.ps1 / check.ps1 / common.ps1 / verify.ps1 / clean.ps1 / cli.ps1 / bootstrap.ps1 / import_icons.ps1 / detect.ps1 / sync-and-commit.ps1 / gh-helpers.ps1 / generate_splash.py
   src/tools/             官方工具链解压结果（不入库）
   src/tool-packages/     官方工具原始包（不入库）
   downloads/             上游便携包缓存

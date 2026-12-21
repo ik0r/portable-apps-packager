@@ -1,34 +1,39 @@
 <#
 .SYNOPSIS
-  After a successful CI build+Release, sync resolved versions back into the repo
-  and commit the tracked state so a local build/push is no longer needed.
+  After the per-app CI build/Release jobs, sync repo state back to main.
 .DESCRIPTION
-  Runs only in GitHub Actions (after the per-app build/Release jobs). Reads
-  logs\check-latest.json (produced by detect.ps1 and uploaded as an artifact)
-  and - when -Apps is given - restricts the sync to apps that were ACTUALLY
-  built this run. A failed or skipped app is never marked as installed.
+  Two modes:
 
-  It then:
-    1. Writes version.installed in each built app's config.json to that Latest.
-    2. Refreshes the README status table from the freshly built output\ packages
-       (check.ps1 -RefreshHashes; offline, reads manifests + .paf.exe only).
-    3. Stages ONLY tracked state files: apps\*\config.json, README.md and
-       output\*.manifest.json. .paf.exe stays gitignored (Releases are the
-       distribution channel). Build.ps1 already removed stale old manifests.
-    4. Commits (if anything changed) and pushes to the current branch using
-       GITHUB_TOKEN (actions/checkout persists credentials by default).
+  * -FromManifests (CI): the sync runner downloaded each app's small
+    .manifest.json straight from its Release (no Actions artifacts, no
+    .paf.exe). Versions, package filenames and SHA256 all come from those
+    manifests, so README, config.json and the committed manifests describe the
+    exact bytes published in the Release. Stale older manifests are pruned
+    HERE (the build runner's cleanup never reaches this fresh checkout).
 
-  Manifest-only volatile changes (buildTime/verifiedAt/packageSha256) are
-  unstaged, so a force-rebuild does not pile up meaningless commits. README is
-  kept whenever a build happened (its SHA256 column legitimately changes).
+  * legacy (local dry-run): reads logs\check-latest.json produced by check.ps1.
 
-  Detect's fingerprint normalizes version.installed away, so writing installed
-  back cannot invalidate its own tag. Pushes made with GITHUB_TOKEN do not
-  re-trigger workflows, so no build loop.
+  In both cases -Apps restricts the operation to the apps that were actually
+  built or needed a sync-only repair; failed/skipped apps are never marked as
+  installed.
+
+  Writes version.installed in each affected config.json, refreshes the README
+  status table offline, and commits ONLY tracked state files:
+  apps\*\config.json, README.md and output\*.manifest.json. .paf.exe stays
+  gitignored (Releases are the distribution channel).
+
+  Manifest comparison strips buildTime/verifiedAt only. packageSha256 is kept:
+  README's SHA column is derived from the same manifest, so dropping the hash
+  would leave README, the committed manifest and the Release asset disagreeing.
+
+  Pushes made with GITHUB_TOKEN do not re-trigger workflows, so no build loop.
 .PARAMETER Apps
-  Comma-separated config Ids that were built this run (detect.ps1 outputs them
-  as `appids`). App directory names are also accepted. Empty means "all rows
-  in the report" (legacy behaviour, useful for a local dry-run).
+  Comma-separated config Ids that need syncing (detect.ps1 outputs `allids`).
+  App directory names are also accepted. Empty means "everything in the
+  report/manifest dir" (legacy local behaviour).
+.PARAMETER FromManifests
+  Read versions/hashes from output\*.paf.exe.manifest.json instead of
+  logs\check-latest.json, and prune stale manifests per app.
 .PARAMETER DryRun
   Do not modify files or git; report what would be synced/committed.
 .PARAMETER NoPush
@@ -36,6 +41,7 @@
 #>
 param(
     [string]$Apps = '',
+    [switch]$FromManifests,
     [switch]$DryRun,
     [switch]$NoPush
 )
@@ -43,17 +49,14 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'common.ps1')
 
-# Strip volatile build metadata before comparing a manifest against the last
-# committed copy. buildTime/verifiedAt are wall-clock timestamps and
-# packageSha256 can differ between byte-identical rebuilds because the 7-Zip
-# SFX stores file mtimes. None of them describe WHAT was built (that is
-# version / upstreamSha256 / toolchainSha256 / buildInputsSha256), so a change
-# limited to these fields must not create a commit on every force-rebuild.
+# Strip only wall-clock fields. packageSha256 is deliberately NOT volatile:
+# the README row is generated from that exact value, so a manifest whose hash
+# changed must be committed together with the README.
 function Get-StableManifestText {
     param([string]$Json)
     try {
         $obj = ConvertFrom-Json -InputObject $Json
-        foreach ($name in @('buildTime', 'verifiedAt', 'packageSha256')) {
+        foreach ($name in @('buildTime', 'verifiedAt')) {
             $obj.PSObject.Properties.Remove($name)
         }
         return ($obj | ConvertTo-Json -Depth 8 -Compress)
@@ -63,18 +66,9 @@ function Get-StableManifestText {
 }
 
 $tools = Get-ToolPaths
-$reportPath = Join-Path $tools.LogsDir 'check-latest.json'
-if (-not (Test-Path -LiteralPath $reportPath)) {
-    throw "Version report not found: $reportPath (run check.ps1 in the detect step first)"
-}
 
-# PS 5.1: assign before @() -- inline @(ConvertFrom-Json ...) yields one item.
-$parsed = ConvertFrom-Json -InputObject (Get-Content -LiteralPath $reportPath -Raw -Encoding UTF8)
-$rows = @($parsed)
-if ($rows.Count -eq 0) { throw 'check-latest.json has no rows' }
-
-# Restrict the sync to apps that were actually built. detect.ps1 already drops
-# apps whose version probe failed, but be defensive if an older report is used.
+# Resolve the -Apps selection to config Ids. detect.ps1 emits Ids, but accept
+# directory names too so `-Apps pixpin` works locally.
 $targetKeys = @()
 if ($Apps) {
     foreach ($token in ($Apps -split ',')) {
@@ -82,74 +76,109 @@ if ($Apps) {
         if ($k) { $targetKeys += $k }
     }
 }
+$cfgByDir = @{}
+foreach ($d in (Get-ChildItem -LiteralPath $tools.AppsDir -Directory)) {
+    $cfgPath = Join-Path $d.FullName 'config.json'
+    if (-not (Test-Path -LiteralPath $cfgPath)) { continue }
+    try { $cfgByDir[$d.Name] = Read-AppConfig -AppDir $d.FullName } catch { }
+}
 $allowedIds = @()
 if ($targetKeys.Count -gt 0) {
-    # detect.ps1 emits config Ids (check-latest.json uses App = Id), but accept
-    # app directory names too so a manual -Apps pixpin works locally.
-    foreach ($d in (Get-ChildItem -LiteralPath $tools.AppsDir -Directory)) {
-        $cfgPath = Join-Path $d.FullName 'config.json'
-        if (-not (Test-Path -LiteralPath $cfgPath)) { continue }
-        $id = [string]((Get-Content -LiteralPath $cfgPath -Raw -Encoding UTF8 | ConvertFrom-Json).Id)
-        if ($targetKeys -contains $d.Name.ToLowerInvariant() -or $targetKeys -contains $id.ToLowerInvariant()) {
+    foreach ($kv in $cfgByDir.GetEnumerator()) {
+        $id = [string]$kv.Value.Id
+        if ($targetKeys -contains $kv.Key.ToLowerInvariant() -or $targetKeys -contains $id.ToLowerInvariant()) {
             $allowedIds += $id
         }
     }
     $allowedIds += $targetKeys
-    $rows = @($rows | Where-Object {
-        $appId = ([string]$_.App).ToLowerInvariant()
-        @($allowedIds | Where-Object { ([string]$_).ToLowerInvariant() -eq $appId }).Count -gt 0
-    })
-    if ($rows.Count -eq 0) { throw "No version rows match built apps: $Apps" }
+}
+$wanted = [scriptblock]{
+    param([string]$Id)
+    if ($allowedIds.Count -eq 0) { return $true }
+    return @($allowedIds | Where-Object { ([string]$_).ToLowerInvariant() -eq $Id.ToLowerInvariant() }).Count -gt 0
 }
 
-$bad = @($rows | Where-Object { $_.Latest -eq 'ERR' -or $_.Latest -eq '?' -or -not $_.Latest })
-if ($bad.Count -gt 0) {
-    throw "Refusing to sync unresolved versions: $(($bad.App) -join ', ')"
-}
-
-# Map config.Id -> resolved Latest. Duplicates would mean two configs claim one
-# Id; fail loudly rather than silently pick one.
+# appId -> version from the authoritative source for this run.
 $latestById = @{}
-foreach ($r in $rows) {
-    $id = [string]$r.App
-    if ($latestById.ContainsKey($id)) { throw "Duplicate app id in version report: $id" }
-    $latestById[$id] = [string]$r.Latest
+if ($FromManifests) {
+    $manifests = @(if (Test-Path -LiteralPath $tools.OutputDir -PathType Container) {
+        Get-ChildItem -LiteralPath $tools.OutputDir -Filter '*.paf.exe.manifest.json' -File
+    })
+    if ($manifests.Count -eq 0) { throw "No manifests in $($tools.OutputDir); nothing to sync" }
+    foreach ($m in $manifests) {
+        try {
+            $mf = Get-Content -LiteralPath $m.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+        } catch {
+            Write-Log "Skipping unreadable manifest $($m.Name): $_" 'WARN'
+            continue
+        }
+        $id = [string]$mf.appId
+        $version = [string]$mf.version
+        if (-not $id -or -not $version -or -not (& $wanted $id)) { continue }
+        if (-not $mf.packageSha256 -or -not $mf.packageFile) {
+            Write-Log "Manifest $($m.Name) lacks packageSha256/packageFile; skipping" 'WARN'
+            continue
+        }
+        if ($latestById.ContainsKey($id)) { throw "Duplicate manifest for app id: $id" }
+        $latestById[$id] = $version
+    }
+} else {
+    $reportPath = Join-Path $tools.LogsDir 'check-latest.json'
+    if (-not (Test-Path -LiteralPath $reportPath)) {
+        throw "Version report not found: $reportPath (run check.ps1 in the detect step first)"
+    }
+    $parsed = ConvertFrom-Json -InputObject (Get-Content -LiteralPath $reportPath -Raw -Encoding UTF8)
+    $rows = @($parsed)
+    foreach ($r in $rows) {
+        $id = [string]$r.App
+        if (-not (& $wanted $id)) { continue }
+        if ($r.Latest -eq 'ERR' -or $r.Latest -eq '?' -or -not $r.Latest) {
+            throw "Refusing to sync unresolved version for: $id"
+        }
+        if ($latestById.ContainsKey($id)) { throw "Duplicate app id in version report: $id" }
+        $latestById[$id] = [string]$r.Latest
+    }
 }
+if ($latestById.Count -eq 0) { throw 'No app versions available to sync' }
 
 $synced = @()
 foreach ($appDir in (Get-ChildItem -LiteralPath $tools.AppsDir -Directory)) {
     if ($appDir.Name -eq '_template') { continue }
-    $cfgPath = Join-Path $appDir.FullName 'config.json'
-    if (-not (Test-Path -LiteralPath $cfgPath)) { continue }
-    $cfg = Read-AppConfig -AppDir $appDir.FullName
-    if (-not $cfg.Id -or -not $latestById.ContainsKey($cfg.Id)) {
-        # With -Apps this is expected for every unbuilt app; do not spam CI logs.
-        if ($targetKeys.Count -eq 0) {
-            Write-Log "No version report row for $($appDir.Name) (id=$($cfg.Id)); leaving config unchanged" 'WARN'
+    if (-not $cfgByDir.ContainsKey($appDir.Name)) { continue }
+    $cfg = $cfgByDir[$appDir.Name]
+    if (-not $cfg.Id -or -not $latestById.ContainsKey([string]$cfg.Id)) { continue }
+    $id = [string]$cfg.Id
+    $latest = $latestById[$id]
+    if ($cfg.InstalledVersion -ne $latest) {
+        if ($DryRun) {
+            Write-Log "[DryRun] $id`: installed $($cfg.InstalledVersion) -> $latest"
+        } else {
+            # All 3D configs store the version at version.installed.
+            Set-ConfigJsonProperty -Path (Join-Path $appDir.FullName 'config.json') -Property 'installed' -Value $latest
+            Write-Log "Synced $id`: installed -> $latest" 'OK'
         }
-        continue
+        $synced += "$id=$latest"
     }
-    $latest = $latestById[$cfg.Id]
-    if ($cfg.InstalledVersion -eq $latest) { continue }
-
-    if ($DryRun) {
-        Write-Log "[DryRun] $($cfg.Id): installed $($cfg.InstalledVersion) -> $latest"
-    } else {
-        # All 3D configs store the version at version.installed. Set-ConfigJsonProperty
-        # edits only that JSON property line, preserving notes and formatting.
-        Set-ConfigJsonProperty -Path $cfgPath -Property 'installed' -Value $latest
-        Write-Log "Synced $($cfg.Id): installed -> $latest" 'OK'
+    # A resource-only rebuild keeps the same version but still needs its
+    # manifest/README refreshed, so track all affected apps, not only bumps.
+    if (-not $DryRun -and $FromManifests) {
+        $pruned = Remove-StaleVersionArtifacts -OutputDir $tools.OutputDir -AppId $id -KeepVersion $latest
+        if ($pruned -and $pruned.Count -gt 0) {
+            Write-Log "Pruned stale artifacts of $id`: $($pruned -join ', ')"
+        }
     }
-    $synced += "$($cfg.Id)=$latest"
 }
 
 if (-not $DryRun) {
-    # Offline: recompute README status rows from the built packages/manifests.
-    & (Join-Path $PSScriptRoot 'check.ps1') -RefreshHashes
+    # Offline refresh. In CI mode the manifest is the source of truth for the
+    # README SHA column (no .paf.exe on this runner).
+    $checkArgs = @('-RefreshHashes')
+    if ($FromManifests) { $checkArgs += '-FromManifests' }
+    & (Join-Path $PSScriptRoot 'check.ps1') @checkArgs
     if ($LASTEXITCODE -ne 0) { throw "check.ps1 -RefreshHashes failed (exit $LASTEXITCODE)" }
 }
 
-Write-Log "Version sync: $($synced.Count) app(s) updated; DryRun=$DryRun"
+Write-Log "Version sync: $($latestById.Count) app(s) in scope, $($synced.Count) version bump(s); DryRun=$DryRun"
 
 if ($DryRun) { exit 0 }
 
@@ -159,20 +188,13 @@ try {
     git add -A -- 'apps/*/config.json' 'README.md' 'output/*.manifest.json'
     if ($LASTEXITCODE -ne 0) { throw "git add failed (exit $LASTEXITCODE)" }
 
-    # Force-rebuild of an unchanged version set regenerates every manifest with
-    # a fresh buildTime/verifiedAt (and possibly a different packageSha256).
-    # Unstage any manifest whose ONLY differences from HEAD are those volatile
-    # fields, so repeated force runs do not pile up one commit each. New files
-    # and deletions are kept staged; genuine changes (version, hashes, source,
-    # toolchain, buildInputs) still produce a commit. The Release asset already
-    # uploaded above keeps the real build timestamps.
+    # A rebuild can regenerate a manifest with a new buildTime/verifiedAt only.
+    # Unstage those no-op changes; new files, deletions and genuine changes
+    # (version, hashes, source, toolchain, buildInputs) stay staged.
     $stagedManifests = @(git diff --cached --name-only -- 'output/*.manifest.json')
     foreach ($rel in $stagedManifests) {
         $workPath = Join-Path $tools.Root $rel
         if (-not (Test-Path -LiteralPath $workPath)) { continue }  # deletion: keep
-        # ls-tree returns empty (no stderr) for a path absent from HEAD, unlike
-        # `git show`/`cat-file -e` which emit a fatal error that becomes a
-        # terminating error under $ErrorActionPreference='Stop'.
         $inHead = @(git ls-tree -r --name-only HEAD -- $rel)
         if ($inHead.Count -eq 0) { continue }                      # new file: keep
         $headText = (git show "HEAD:$rel") -join "`n"
@@ -186,16 +208,13 @@ try {
         }
     }
 
-    # README's SHA256 column changes whenever an app was rebuilt (the 7-Zip
-    # SFX embeds file mtimes). With per-app builds a run only happens when a
-    # version/resource/input changed, so that README update is meaningful and
-    # must be committed. Only a legacy no-app selection skips it.
+    # README legitimately changes when any app was rebuilt (SHA column). Only
+    # the legacy "sync everything" mode without a selection drops it.
     if ($targetKeys.Count -eq 0) {
         git restore --staged -- README.md 2>$null
         git checkout -- README.md 2>$null
     }
 
-    # No changes (e.g. force-rebuild of an unchanged version set): nothing to do.
     git diff --cached --quiet
     if ($LASTEXITCODE -eq 0) {
         Write-Log 'No tracked state changes to commit; skipping.'

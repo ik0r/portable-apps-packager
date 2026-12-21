@@ -11,6 +11,10 @@ name: Build PortableApps installers
 # naturally invalidates every app's fingerprint (same cascade as the reference
 # repo rebuilding all images when its agent changes).
 #
+# No Actions artifacts are used: the sync job downloads the tiny manifests
+# straight from each app's Release (--pattern '*.manifest.json'), so artifact
+# storage quota is untouched. The .paf.exe stays only in Releases.
+#
 # Manual runs: `apps` = "all" (default) or a comma-separated subset such as
 # "pixpin,snipaste"; `force` republishes the exact same inputs.
 #
@@ -50,6 +54,10 @@ jobs:
       apps: ${{ steps.detect.outputs.apps }}
       appids: ${{ steps.detect.outputs.appids }}
       count: ${{ steps.detect.outputs.count }}
+      syncapps: ${{ steps.detect.outputs.syncapps }}
+      syncids: ${{ steps.detect.outputs.syncids }}
+      allids: ${{ steps.detect.outputs.allids }}
+      synccount: ${{ steps.detect.outputs.synccount }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -64,16 +72,6 @@ jobs:
         run: |
           $apps = if ($env:APPS) { $env:APPS } else { 'all' }
           .\scripts\detect.ps1 -Apps $apps -Force:($env:FORCE -eq 'true')
-
-      # The sync job needs the exact version report produced here, so it does
-      # not have to re-probe (and cannot drift from the decision).
-      - name: Upload version report
-        if: steps.detect.outputs.count != '0'
-        uses: actions/upload-artifact@v4
-        with:
-          name: version-report
-          path: logs/check-latest.json
-          retention-days: 1
 
   build:
     needs: changes
@@ -106,7 +104,8 @@ jobs:
           if (-not (Test-Path -LiteralPath $pkg)) { throw "Package not found: $pkg" }
           $assets = @($pkg)
           $mf = "$pkg.manifest.json"
-          if (Test-Path -LiteralPath $mf) { $assets += $mf }
+          if (-not (Test-Path -LiteralPath $mf)) { throw "Manifest not found: $mf" }
+          $assets += $mf
           $hash = (Get-FileHash -LiteralPath $pkg -Algorithm SHA256).Hash.ToLowerInvariant()
           $notes = "App: ${{ matrix.id }}`nVersion: ${{ matrix.version }}`nTag: ${{ matrix.tag }}`nSource commit: $env:GITHUB_SHA`nSHA256: $hash"
 
@@ -125,26 +124,50 @@ jobs:
           if ($code -ne 0) { throw "gh release create failed for $tag (exit $code)" }
           exit 0
 
+  # Runs even when some matrix jobs failed: the apps that DID publish a Release
+  # must still be synced, otherwise their tags would be skipped forever.
   sync:
+    # Wait for build to finish (so new Releases exist), but do NOT require it
+    # to succeed: a partial matrix failure must still sync the apps that did
+    # publish. `needs.build.result != 'failure'` is intentionally NOT used.
     needs: [changes, build]
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.changes.outputs.count != '0' }}
+    if: ${{ !cancelled() && (needs.changes.outputs.count != '0' || needs.changes.outputs.synccount != '0') }}
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Download version report
-        uses: actions/download-artifact@v4
-        with:
-          name: version-report
-          path: logs
+      # Pull ONLY the tiny .manifest.json assets from each app's Release into
+      # output\. No Actions artifact upload/download and no .paf.exe transfer.
+      - name: Fetch manifests from Releases
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILTAPPS: ${{ needs.changes.outputs.apps }}
+          SYNCAPPS: ${{ needs.changes.outputs.syncapps }}
+        run: |
+          . .\scripts\gh-helpers.ps1
+          New-Item -ItemType Directory -Path output -Force | Out-Null
+          $builtJson = if ($env:BUILTAPPS) { $env:BUILTAPPS } else { '[]' }
+          $syncJson = if ($env:SYNCAPPS) { $env:SYNCAPPS } else { '[]' }
+          $built = @(ConvertFrom-Json -InputObject $builtJson)
+          $syncOnly = @(ConvertFrom-Json -InputObject $syncJson)
+          foreach ($a in @($built) + @($syncOnly)) {
+            $tag = [string]$a.tag
+            $code = Invoke-GhNative -Arguments @(
+              'release', 'download', $tag,
+              '--pattern', '*.manifest.json', '--dir', 'output', '--clobber'
+            ) -ShowOutput
+            if ($code -ne 0) {
+              Write-Host "No manifest for $($a.id) ($($a.tag)); skipping (build may have failed)" -ForegroundColor Yellow
+            }
+          }
+          exit 0
 
-      # Only apps that were actually built get their installed version synced.
-      # A failed/excluded app must never be marked as installed.
       - name: Sync versions and commit
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
-          APPS: ${{ needs.changes.outputs.appids }}
-        run: .\scripts\sync-and-commit.ps1 -Apps $env:APPS
+          ALLIDS: ${{ needs.changes.outputs.allids }}
+        run: .\scripts\sync-and-commit.ps1 -Apps $env:ALLIDS -FromManifests

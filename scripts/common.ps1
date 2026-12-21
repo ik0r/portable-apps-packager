@@ -652,6 +652,92 @@ function Get-DirectoryTreeSha256 {
     return Get-TextSha256 -Text ($arr -join "`n")
 }
 
+# Git tag names reject spaces and several punctuation characters. Keep Ids and
+# versions readable while staying a valid ref.
+function ConvertTo-TagToken {
+    param([string]$Value)
+    $t = [string]$Value -replace '[^A-Za-z0-9._-]', '-'
+    $t = $t -replace '-{2,}', '-'
+    $t = $t.Trim('-', '.')
+    if (-not $t) { $t = 'x' }
+    return $t
+}
+
+# Every repo-side input that can change THIS app's .paf.exe bytes, as a stable
+# ordered map. Shared by detect.ps1 (Release tag fingerprint) and the unit
+# tests. `version.installed` is normalized away: CI writes it back after each
+# build, so hashing the raw value would invalidate a tag immediately after the
+# build that created it.
+#
+# `files\` is included unconditionally: localDir/localArchive/git-tracked
+# archiveCache apps take their program bytes directly from that directory, so
+# a language-file or ZIP swap there MUST produce a new tag.
+function Get-AppInputHashes {
+    param([string]$AppDir)
+
+    $cfgPath = Join-Path $AppDir 'config.json'
+    $text = [System.IO.File]::ReadAllText($cfgPath, (New-Object System.Text.UTF8Encoding($false)))
+    $normalized = [regex]::Replace($text, '("installed"\s*:\s*")[^"]*(")', '$1$2')
+
+    $parts = [ordered]@{}
+    $parts['config'] = Get-TextSha256 -Text $normalized
+    foreach ($sub in @('resources', 'icons', 'hooks', 'files')) {
+        $parts[$sub] = Get-DirectoryTreeSha256 -Path (Join-Path $AppDir $sub)
+    }
+
+    # Shared build engine. A change here can change every package, so it is
+    # part of every app's fingerprint (same cascade as the reference repo
+    # rebuilding all images when its shared agent changes).
+    $shared = @(
+        'build.ps1', 'common.ps1', 'verify.ps1', 'check.ps1',
+        'bootstrap.ps1', 'gh-helpers.ps1', 'generate_splash.py',
+        'assets/paf_logo.png', 'clean.ps1'
+    )
+    $sb = New-Object System.Text.StringBuilder
+    foreach ($rel in $shared) {
+        $p = Join-Path $PSScriptRoot ($rel -replace '/', '\')
+        if (Test-Path -LiteralPath $p) {
+            [void]$sb.AppendLine("$rel`t$(Get-FileHashSHA256 $p)")
+        }
+    }
+    foreach ($spec in (Get-BootstrapToolSpecs)) {
+        [void]$sb.AppendLine("tool:$($spec.Name)`t$($spec.Sha)`t$($spec.File)")
+    }
+    $parts['engine'] = Get-TextSha256 -Text $sb.ToString()
+    return $parts
+}
+
+# One-line stable fingerprint of Get-AppInputHashes, used in Release tags.
+function Get-AppBuildFingerprint {
+    param([string]$AppDir)
+    $parts = Get-AppInputHashes -AppDir $AppDir
+    $canonical = (@($parts.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join "`n")
+    return Get-TextSha256 -Text $canonical
+}
+
+# True when a Release exists but the repo has not caught up with it: a version
+# bump not written back, a missing manifest, or input hashes that differ from
+# the last successful build. Lets detect.ps1 schedule a SYNC-ONLY pass after a
+# partial build/sync failure instead of deadlocking on an existing tag.
+function Test-AppNeedsSync {
+    param([object]$Config, [string]$Version, [object]$InputHashes, [string]$OutputDir)
+    if ([string]$Config.InstalledVersion -ne $Version) { return $true }
+    $mfPath = Join-Path $OutputDir "$($Config.Id)_$Version.paf.exe.manifest.json"
+    if (-not (Test-Path -LiteralPath $mfPath)) { return $true }
+    try {
+        $mf = Get-Content -LiteralPath $mfPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    } catch { return $true }
+    if ($mf.appId -ne $Config.Id -or $mf.version -ne $Version) { return $true }
+    if (-not $mf.buildInputsSha256) { return $true }
+    foreach ($k in @('resourcesSha256', 'iconsSha256', 'hooksSha256', 'filesSha256')) {
+        $expected = $InputHashes[$k]
+        $actual = $mf.buildInputsSha256.PSObject.Properties[$k]
+        if ($actual -and $expected -ne $actual.Value) { return $true }
+        if (-not $actual -and $expected) { return $true }
+    }
+    return $false
+}
+
 # Bootstrap tool package specs live here so bootstrap.ps1 and build manifests
 # share one authoritative list (URL + pinned SHA256). No need to parse scripts.
 function Get-BootstrapToolSpecs {

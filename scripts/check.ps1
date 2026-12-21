@@ -6,6 +6,10 @@
 .PARAMETER RefreshHashes
   Offline: recompute SHA256 of output\*.paf.exe and merge them into the README
   status table. Existing rows are preserved; only matching app rows are updated.
+.PARAMETER FromManifests
+  With -RefreshHashes, read version/file/SHA256 from output\*.manifest.json
+  instead of hashing .paf.exe files. Used by the CI sync job, which has the
+  manifests downloaded from Releases but no .paf.exe on its runner.
 .PARAMETER PruneMissing
   With -RefreshHashes, delete README rows whose app has no local artifact.
   Off by default: a fresh clone (empty output/) must never wipe the table.
@@ -19,6 +23,7 @@
 param(
     [string]$App,
     [switch]$RefreshHashes,
+    [switch]$FromManifests,
     [switch]$PruneMissing,
     [switch]$FailOnUpdate,
     [string]$MarkInstalled
@@ -138,12 +143,35 @@ function Get-StatusRowFromPackage {
     }
 }
 
+# CI sync runners have manifests (downloaded from Releases) but no .paf.exe.
+# The manifest already records the package filename and SHA256, so the README
+# row can be refreshed without transferring the (large) installer.
+function Get-StatusRowFromManifest {
+    param([System.IO.FileInfo]$Manifest, [hashtable]$CfgById)
+    try {
+        $mf = Get-Content -LiteralPath $Manifest.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+    } catch {
+        Write-Log "Skipping unreadable manifest $($Manifest.Name): $_" 'WARN'
+        return $null
+    }
+    $id = [string]$mf.appId
+    $version = [string]$mf.version
+    $hash = [string]$mf.packageSha256
+    if (-not $id -or -not $version -or -not $hash) { return $null }
+    $file = if ($mf.packageFile) { [string]$mf.packageFile } else { "${id}_${version}.paf.exe" }
+    $name = if ($mf.name) { [string]$mf.name } elseif ($CfgById.ContainsKey($id)) { $CfgById[$id].Name } else { $id }
+    return [pscustomobject]@{
+        AppId = $id; Name = $name; Version = $version; File = $file
+        Sha = $hash; LastWriteTime = $Manifest.LastWriteTime
+    }
+}
+
 # Merge data with README rather than rebuilding the whole table: output\ is
 # gitignored, so a fresh clone or a single-app build must not erase the other
 # recorded rows. Group local artifacts by appId and keep only the newest
 # version so stale .paf.exe files cannot produce duplicate rows.
 function Update-ReadmeStatus {
-    param([object]$Tools, [switch]$PruneMissing)
+    param([object]$Tools, [switch]$PruneMissing, [switch]$FromManifests)
     $readme = Join-Path $Tools.Root 'README.md'
     if (-not (Test-Path -LiteralPath $readme)) { throw "README not found: $readme" }
 
@@ -161,17 +189,31 @@ function Update-ReadmeStatus {
         }
     }
 
-    $packages = @(if (Test-Path -LiteralPath $Tools.OutputDir -PathType Container) {
-        Get-ChildItem -LiteralPath $Tools.OutputDir -Filter '*.paf.exe' -File
-    })
-    if ($packages.Count -eq 0) {
-        if ($PruneMissing) { throw "output\ has no .paf.exe; refusing to prune the README status table" }
-        Write-Log "output\ has no .paf.exe; keeping README status table unchanged" 'WARN'
-        return
-    }
-
     $localRows = @()
-    foreach ($p in $packages) { $localRows += Get-StatusRowFromPackage -Package $p -CfgById $cfgById -Tools $Tools }
+    if ($FromManifests) {
+        $manifests = @(if (Test-Path -LiteralPath $Tools.OutputDir -PathType Container) {
+            Get-ChildItem -LiteralPath $Tools.OutputDir -Filter '*.paf.exe.manifest.json' -File
+        })
+        if ($manifests.Count -eq 0) {
+            if ($PruneMissing) { throw "output\ has no manifest; refusing to prune the README status table" }
+            Write-Log "output\ has no manifest; keeping README status table unchanged" 'WARN'
+            return
+        }
+        foreach ($m in $manifests) {
+            $r = Get-StatusRowFromManifest -Manifest $m -CfgById $cfgById
+            if ($r) { $localRows += $r }
+        }
+    } else {
+        $packages = @(if (Test-Path -LiteralPath $Tools.OutputDir -PathType Container) {
+            Get-ChildItem -LiteralPath $Tools.OutputDir -Filter '*.paf.exe' -File
+        })
+        if ($packages.Count -eq 0) {
+            if ($PruneMissing) { throw "output\ has no .paf.exe; refusing to prune the README status table" }
+            Write-Log "output\ has no .paf.exe; keeping README status table unchanged" 'WARN'
+            return
+        }
+        foreach ($p in $packages) { $localRows += Get-StatusRowFromPackage -Package $p -CfgById $cfgById -Tools $Tools }
+    }
 
     $newest = @()
     foreach ($g in ($localRows | Group-Object AppId)) {
@@ -237,7 +279,7 @@ function Invoke-CheckMain {
     }
 
     if ($RefreshHashes) {
-        Update-ReadmeStatus -Tools $tools -PruneMissing:$PruneMissing
+        Update-ReadmeStatus -Tools $tools -PruneMissing:$PruneMissing -FromManifests:$FromManifests
         exit 0
     }
 

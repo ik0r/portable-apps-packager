@@ -681,6 +681,10 @@ function Write-BuildManifest {
         resourcesSha256 = Get-DirectoryTreeSha256 -Path (Join-Path $Context.AppDir 'resources')
         hooksSha256     = Get-DirectoryTreeSha256 -Path (Join-Path $Context.AppDir 'hooks')
         iconsSha256     = Get-DirectoryTreeSha256 -Path (Join-Path $Context.AppDir 'icons')
+        # localDir / localArchive / git-tracked archiveCache apps take their
+        # program bytes from files\; without this hash a language-file or ZIP
+        # swap would be invisible in the manifest and in the Release tag.
+        filesSha256     = Get-DirectoryTreeSha256 -Path (Join-Path $Context.AppDir 'files')
     }
     $sourceKind = if ($Context.SourceKind) { $Context.SourceKind } else { 'downloaded' }
     $hashOrigin = if ($Context.HashOrigin) { $Context.HashOrigin }
