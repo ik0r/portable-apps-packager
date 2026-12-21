@@ -159,6 +159,9 @@ function New-LauncherIni {
     if ($Config.CommandLineArguments) {
         [void]$sb.AppendLine("CommandLineArguments=$($Config.CommandLineArguments)")
     }
+    if ($Config.SplashTime) {
+        [void]$sb.AppendLine("SplashTime=$($Config.SplashTime)")
+    }
     if ($Config.WorkingDirectory) {
         [void]$sb.AppendLine("WorkingDirectory=$($Config.WorkingDirectory)")
     }
@@ -626,6 +629,13 @@ function Write-PafMetadata {
     Write-Utf8NoBom (Join-Path $pafDir 'App\AppInfo\appinfo.ini') (New-AppInfoIni -Config $Config -Version $Context.Version)
     Write-Utf8NoBom (Join-Path $pafDir "App\AppInfo\Launcher\$id.ini") (New-LauncherIni -Config $Config)
     Write-Utf8NoBom (Join-Path $pafDir 'App\AppInfo\installer.ini') (New-InstallerIni -Config $Config)
+
+    $splashSrc = Join-Path $Context.AppDir 'resources\splash.jpg'
+    $splashDst = Join-Path $pafDir 'App\AppInfo\Launcher\splash.jpg'
+    if (Test-Path -LiteralPath $splashSrc) {
+        Copy-Item -LiteralPath $splashSrc -Destination $splashDst -Force
+        Write-Log "Using custom splash from $splashSrc"
+    }
 
     $dstIcons = Join-Path $pafDir 'App\AppInfo'
     $customIcons = Join-Path $Context.AppDir 'icons'

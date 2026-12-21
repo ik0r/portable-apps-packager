@@ -193,6 +193,9 @@ function Assert-AppConfig {
     if ($Config.RunAsAdmin -and @('force','try','compile-force') -notcontains $Config.RunAsAdmin) {
         $errors += "RunAsAdmin '$($Config.RunAsAdmin)' must be one of: force, try, compile-force"
     }
+    if ($Config.SplashTime -and [string]$Config.SplashTime -notmatch '^\d+$') {
+        $errors += "SplashTime '$($Config.SplashTime)' must be a positive integer of milliseconds"
+    }
 
     # --- three-dimensional schema validation ---
     $version = $Config.version

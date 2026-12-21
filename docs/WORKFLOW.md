@@ -27,7 +27,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 2. 按 `bytes.source` 取字节：`download` 联网下载（URL 由 probe 解析）；`archiveCache` 下载到 `bytes.path` 缓存并复用（`files\...` 应用内 git 跟踪，`downloads\...` 或空 git 忽略，跟踪状态由路径派生）；`localArchive` 取 git 跟踪的官方 zip 并校验 `bytes.sha256` pin（不符即报错，防上游换字节/损坏）；`localDir` 取 git 跟踪的已解压目录（manifest 记稳定目录树哈希，不支持单文件 pin）。`bytes.sha256` 是可选 pin。联网下载的主程序包和 `BundledFiles` 落 `downloads\` 并复用缓存，按 `bytes.sha256` > GitHub asset `digest` > 缓存 sidecar 校验，首次下载/命中旧缓存时记录 `downloads\<file>.sha256`，之后命中先校验（不符则删缓存重下）。这是 fail-closed：若上游同版本替换文件，只有 sidecar 基线需要同时删除 `downloads\<file>` 和 `downloads\<file>.sha256` 再重建；若锚点是 config 的 `bytes.sha256` 或 GitHub digest，应先核对上游并更新 pin，删缓存不会改变预期值。报错会按锚点来源给出对应步骤和完整路径。
 3. 按 `shape.type` 组装（必须与 `bytes.source` 匹配：`localDir` 配 `directory`，`localArchive`/`archiveCache`/`download` 配 `archive` 或 `singleFile`）：`archive` 用 7-Zip 解到 `staging\<AppId>_<时间戳>\_extract`（`localArchive` 用 `_local_extract`；`archiveCache` 与 `download` 共用 `_extract`），`shape.archiveRoot=auto` 时按 `shape.mainExe` 定位程序根目录；`directory` 直接复制；`singleFile` 把单个 EXE 放到 `App\<AppDir>\`。`Read-AppConfig` 把三维投影成引擎内部字段，哈希/缓存/溯源算法对三维无感。
 4. `robocopy` 复制程序文件，排除 `DataDirectories` 和构建中间产物，显式复制顶层隐藏文件；`resources\` 覆盖后，`BundledFiles` 从 URL 下载覆盖进 `App\<AppDir>\`；`hooks\pre-build.ps1` 可在此时改写版本/URL。
-5. 写 `appinfo.ini`、`Launcher\<AppId>.ini`（含可选 `RunAsAdmin`、`CommandLineArguments`、`WorkingDirectory`）、`installer.ini`，复制图标与 `help.html`；`hooks\pre-package.ps1` 在 metadata 写入前执行。
+5. 写 `appinfo.ini`、`Launcher\<AppId>.ini`（含可选 `RunAsAdmin`、`CommandLineArguments`、`WorkingDirectory`、`SplashTime`）、`installer.ini`，复制图标与 `help.html`；若 `apps\<id>\resources\splash.jpg` 存在，复制到 `App\AppInfo\Launcher\splash.jpg`，PortableApps Launcher 会在启动时显示 1500ms（默认）或 `SplashTime` 指定的毫秒数；`hooks\pre-package.ps1` 在 metadata 写入前执行。启动图可用 `.\scripts\generate_splash.py` 依据各应用图标批量生成（需 Pillow）。
 6. 调官方 `makensis.exe` 编译 launcher/installer，产出 `output\<AppId>_<版本>.paf.exe`；`hooks\post-package.ps1` 在打包后执行。
 
 ## 检查更新
@@ -59,6 +59,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 | `App\DefaultData\` 是干什么的？ | PortableApps Launcher 的初始数据目录：随 `App\` 打包，只在首次运行（Launcher 自己的 `Data\settings` 不存在）时按原结构复制到 `Data\`，之后不再复制，避免覆盖用户数据。初始配置/模板放这里，不要放 `PAF\Data\`（标准安装器不打 `Data\`）。`SeedDataFiles` 只是自动生成它的便捷字段。覆盖安装旧目录不会重新复制，需全新安装或卸载清理 `Data\` 后重装。见实现说明 4.5 |
 | 软件首次运行把设置写到系统目录 | 该软件要求数据目录内预先存在配置文件才进入便携模式。用 `SeedDataFiles` 把默认文件做成 `App\DefaultData\<Data键>\` 的初始数据，见实现说明 4.5 |
 | 装完启动弹“后台服务离线” | 便携版通常不带后台服务；若同时首次运行仍写系统目录，多半是默认配置没生效、软件回退系统路径。按上行修好后卸载旧版、清遗留 `Data\` 重装。见实现说明 4.6 |
+| 启动没有 splash 画面 | 确认 `apps\<id>\resources\splash.jpg` 存在且为 416×249 JPEG；构建会复制到 `App\AppInfo\Launcher\splash.jpg`。文件缺失时 Launcher 自动禁用 splash。可用 `.\scripts\generate_splash.py` 批量生成，或在 config.json 顶层设 `SplashTime`（正整数毫秒）调整时长 |
 | 启动弹 `You can't [DirectoriesMove] settings` | 数据目录叫 `settings`，撞上 Launcher 保留键名。`DataDirectories` 用 `{Name: "<别的名字>", Target: "settings"}` 改 Data 键，`SeedDataFiles` 用 `{From, To}` 跟随。见实现说明 4.2 |
 | `check.ps1` 一直提示旧版本 | `config.json` 的 `version.installed` 没更新 |
 | 编译很慢 | Electron 应用约 100~190 MB，NSIS LZMA 压缩需几分钟，属正常 |

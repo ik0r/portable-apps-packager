@@ -10,6 +10,8 @@
 # Binary assets (icons, cached zips, executables) must keep their bytes.
 * text=auto eol=lf
 *.png binary
+*.jpg binary
+*.jpeg binary
 *.ico binary
 *.exe binary
 *.zip binary
