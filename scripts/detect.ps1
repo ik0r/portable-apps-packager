@@ -1,60 +1,50 @@
 <#
 .SYNOPSIS
-  Decide WHICH apps need a rebuild, one app at a time, and which ones only
-  need a state sync (Release exists but the repo did not catch up).
+  Decide WHICH apps this CI run should build and publish.
 
 .DESCRIPTION
-  For each selected app this script:
+  There is no fingerprint and no repo-state reconciliation. The Release tag is
+  simply <AppId>-<Version>, so "already published" is one `gh release view`:
 
-    1. Resolves the upstream version (network probe, no bytes downloaded).
-    2. Computes a stable build fingerprint via Get-AppInputHashes in common.ps1
-       (config.json with installed normalized away, resources\, icons\, hooks\,
-       files\, shared scripts and toolchain pins).
-    3. Builds a per-app Release tag:  <AppId>-<Version>-<12-hex fingerprint>.
-    4. Checks whether that Release already exists via `gh release view`.
-       - No Release  -> BUILD (added to the build matrix).
-       - Release exists but repo state is stale (version not written back,
-         manifest missing, or input hashes differ) -> SYNC-ONLY. This is the
-         self-heal path after a partial build or a failed commit/push.
-       - Release exists and repo is current -> SKIP.
+    * push                 - paths-filter names the apps whose own directory
+                             changed; a shared-script/workflow change selects
+                             every app. Selected apps are always rebuilt.
+    * schedule             - probe every app; build only when its version's
+                             Release tag is missing (i.e. a new version).
+    * workflow_dispatch    - build the requested subset (or all).
+
+  A manual run or a directory change republishes the same tag when the version
+  did not change; the publish step deletes that Release only after the new
+  package has built and verified.
 
   Outputs to $env:GITHUB_OUTPUT (BOM-less UTF-8):
-    apps=<JSON array of {app,id,version,tag}>   # build matrix.include
-    appids=<comma-separated built ids>
+    apps=<JSON array of {app,id,version,tag}>   # build plan
+    ids=<comma-separated app directory names>
     count=<number of apps to build>
-    syncapps=<JSON array of {id,version,tag}>   # sync-only download list
-    syncids=<comma-separated sync-only ids>
-    allids=<built + sync-only ids>              # -Apps for sync-and-commit.ps1
-    synccount=<number of sync-only apps>
 
-  Also writes logs\check-latest.json (merged version report) and
-  logs\build-plan.json (full audit trail) without touching the repo state.
+  Also writes logs\check-latest.json (version report) and
+  logs\build-plan.json (this run's plan) for audit.
 
 .PARAMETER Apps
-  'all' (default), or a comma-separated subset. Accepts both the app directory
-  name (e.g. pixpin) and the config Id (e.g. PixPinPortable), case-insensitive.
+  'all' (default), or a comma-separated subset. Both app directory names and
+  config Ids are accepted, case-insensitive.
 
-.PARAMETER Force
-  Rebuild and republish even if the Release tag already exists. The old Release
-  is NOT deleted here: the publish step replaces it only after the new package
-  has built and verified.
+.PARAMETER Changed
+  JSON array of paths-filter names that matched on a push event.
+
+.PARAMETER Event
+  push | schedule | workflow_dispatch. Defaults to schedule.
 
 .NOTES
-  Every probe and config read is isolated: one broken app is logged and skipped
-  instead of aborting the whole run.
-
-  `gh` leaves a non-zero $LASTEXITCODE behind for "release not found", so the
-  script ends with an explicit exit 0/1.
-
   Run locally WITHOUT GITHUB_OUTPUT to print the decisions to stdout:
     .\scripts\detect.ps1
-    .\scripts\detect.ps1 -Apps pixpin,snipaste
-
-  Dot-source with $script:SkipMain = $true to use the helpers in tests.
+    .\scripts\detect.ps1 -Event push -Changed '["pixpin"]'
+    .\scripts\detect.ps1 -Event workflow_dispatch -Apps pixpin,snipaste
 #>
 param(
     [string]$Apps = 'all',
-    [switch]$Force
+    [string]$Changed = '[]',
+    [string]$Event = 'schedule'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -67,7 +57,6 @@ function Invoke-DetectMain {
     $tools = Get-ToolPaths
     New-Item -ItemType Directory -Path $tools.LogsDir -Force | Out-Null
 
-    # -------------------------------------------------------- select apps ---
     $appDirs = @(Get-AppDirs)
     $byKey = @{}
     foreach ($d in $appDirs) {
@@ -80,39 +69,54 @@ function Invoke-DetectMain {
         }
     }
 
-    $requested = @()
-    if (-not $Apps -or $Apps -eq 'all') {
-        $requested = $appDirs
-    } else {
-        foreach ($token in ($Apps -split ',')) {
-            $key = $token.Trim().ToLowerInvariant()
-            if (-not $key) { continue }
-            if (-not $byKey.ContainsKey($key)) {
-                $valid = @($byKey.Keys | Sort-Object) -join ', '
-                throw "Unknown app '$token'. Valid values: $valid (or 'all')"
-            }
-            $requested += $byKey[$key]
-        }
+    # Paths-filter emits app directory names. Map them to the same objects the
+    # manual selection uses, then let the pure helper apply the event rules.
+    $changedNames = @()
+    foreach ($c in (ConvertFrom-JsonArray -Json $Changed)) {
+        $key = ([string]$c).Trim().ToLowerInvariant()
+        if ($key) { $changedNames += $key }
     }
-    # A user may mix a directory name and its Id (e.g. "pixpin,PixPinPortable").
-    $seen = @{}
-    $requested = @($requested | Where-Object {
-        if ($seen.ContainsKey($_.FullName)) { return $false }
-        $seen[$_.FullName] = $true; return $true
-    })
+    $manual = $Apps
+    if ($Event -eq 'workflow_dispatch' -and $Apps -and $Apps -ne 'all') {
+        # Accept both directory names and config Ids; normalize to directory
+        # names before the pure helper validates them.
+        $tokens = @()
+        foreach ($token in ($Apps -split ',')) {
+            $k = $token.Trim().ToLowerInvariant()
+            if (-not $k) { continue }
+            if (-not $byKey.ContainsKey($k)) {
+                $valid = @($byKey.Keys | Sort-Object) -join ', '
+                Write-Log "Unknown app '$token'. Valid values: $valid (or 'all')" 'ERROR'
+                exit 1
+            }
+            $tokens += $byKey[$k].Name
+        }
+        $manual = $tokens -join ','
+    }
+    try {
+        $candidates = @(Get-DetectCandidates -Event $Event -Apps $manual `
+            -Changed $changedNames -All @($appDirs | ForEach-Object { $_.Name }))
+    } catch {
+        Write-Log "Invalid selection: $_" 'ERROR'
+        exit 1
+    }
 
-    Write-Log "Incremental build: $($requested.Count) app(s) selected; Force=$Force"
+    Write-Log "Build decision: event=$Event candidates=$($candidates.Count)"
 
-    # -------------------------------------------------------- decide per app ---
-    $rows = @()      # logs\check-latest.json (same shape as check.ps1)
-    $plan = @()      # logs\build-plan.json (build matrix, with fingerprint)
-    $syncPlan = @()  # Release exists, but repo state needs a sync-only pass
+    $rows = @()
+    $plan = @()
+    $skipped = @()
 
-    foreach ($d in $requested) {
+    foreach ($name in $candidates) {
+        if (-not $byKey.ContainsKey($name.ToLowerInvariant())) {
+            Write-Log "Unknown app directory '$name', skipping" 'WARN'
+            continue
+        }
+        $d = $byKey[$name.ToLowerInvariant()]
         try {
             $cfg = Read-AppConfig -AppDir $d.FullName
         } catch {
-            Write-Log "$($d.Name): invalid config, skipping - $_" 'WARN'
+            Write-Log "$name`: invalid config, skipping - $_" 'WARN'
             continue
         }
         $id = [string]$cfg.Id
@@ -120,6 +124,7 @@ function Invoke-DetectMain {
             $info = Resolve-VersionSource -Config $cfg -VersionOnly
             $version = [string]$info.Version
             if (-not $version) { throw 'empty version from probe' }
+            if ($version -eq 'ERR' -or $version -eq '?') { throw "unresolved version '$version'" }
             $rows += [pscustomobject]@{
                 App = $id
                 Installed = [string]$cfg.InstalledVersion
@@ -127,81 +132,49 @@ function Invoke-DetectMain {
                 Update = if (Compare-Version $version $cfg.InstalledVersion) { 'YES' } else { 'no' }
                 Released = $info.ReleaseDate
             }
-            Write-Log "$id`: installed=$($cfg.InstalledVersion) latest=$version update=$($rows[-1].Update)"
-
-            $inputs = Get-AppInputHashes -AppDir $d.FullName
-            $fp = Get-InputHashFingerprint -InputHashes $inputs
         } catch {
-            Write-Log "$id`: version probe / fingerprint failed, skipping - $_" 'WARN'
+            Write-Log "$id`: version probe failed, skipping - $_" 'WARN'
             continue
         }
 
-        $tag = '{0}-{1}-{2}' -f (ConvertTo-TagToken $id), (ConvertTo-TagToken $version), $fp.Substring(0, 12)
-
+        $tag = '{0}-{1}' -f (ConvertTo-TagToken $id), (ConvertTo-TagToken $version)
         $exists = ((Invoke-GhNative -Arguments @('release', 'view', $tag)) -eq 0)
-        $stale = $false
-        $legacyManifest = $false
-        if ($exists -and -not $Force) {
-            $legacyManifest = -not (Test-AppManifestHasFingerprint -Config $cfg -Version $version -OutputDir $tools.OutputDir)
-            $stale = Test-AppNeedsSync -Config $cfg -Version $version -InputHashes $inputs -OutputDir $tools.OutputDir
-        }
-        # A legacy manifest can never be repaired by syncing the same legacy
-        # Release again: rebuild once so the published manifest gains the field.
-        $decision = Get-AppDecision -ReleaseExists $exists -NeedsSync $stale -Force:$Force
-        if ($legacyManifest -and $decision -eq 'sync') { $decision = 'build' }
 
-        if ($decision -eq 'skip') {
-            Write-Log "SKIP $id $version`: release $tag already exists and repo is current"
+        # On a schedule the only trigger is a new upstream version: skip when
+        # that version is already published. Push and manual runs are explicit
+        # requests, so they republish regardless of tag existence.
+        if ($Event -eq 'schedule' -and $exists) {
+            Write-Log "SKIP $id $version`: Release $tag already exists"
+            $skipped += $id
             continue
         }
-        if ($decision -eq 'sync') {
-            Write-Log "SYNC-ONLY $id $version`: release $tag exists, repo state is stale" 'WARN'
-            $syncPlan += [ordered]@{ id = $id; version = $version; tag = $tag; fingerprint = $fp }
-            continue
-        }
-        if ($exists -and $Force) {
-            Write-Log "FORCE $id $version`: republishing existing release $tag after build" 'WARN'
+
+        if ($exists) {
+            Write-Log "REBUILD $id $version`: republishing $tag after build/verify"
         } else {
             Write-Log "BUILD $id $version -> $tag" 'OK'
         }
-        $plan += [ordered]@{
-            app = $d.Name; id = $id; version = $version; tag = $tag; fingerprint = $fp
-        }
+        $plan += [ordered]@{ app = $d.Name; id = $id; version = $version; tag = $tag }
     }
 
-    # -------------------------------------------------------------- outputs ---
     Write-Utf8NoBom (Join-Path $tools.LogsDir 'check-latest.json') ((ConvertTo-Json -InputObject $rows -Depth 6) + "`n")
-    $audit = @($plan) + @($syncPlan | ForEach-Object { [ordered]@{
-        app = $_.id; id = $_.id; version = $_.version; tag = $_.tag; syncOnly = $true
-    } })
-    Write-Utf8NoBom (Join-Path $tools.LogsDir 'build-plan.json') ((ConvertTo-Json -InputObject $audit -Depth 6) + "`n")
+    Write-Utf8NoBom (Join-Path $tools.LogsDir 'build-plan.json') ((ConvertTo-Json -InputObject $plan -Depth 6) + "`n")
 
     $matrix = @($plan | ForEach-Object {
         [ordered]@{ app = $_.app; id = $_.id; version = $_.version; tag = $_.tag }
     })
-    $syncMatrix = @($syncPlan | ForEach-Object {
-        [ordered]@{ id = $_.id; version = $_.version; tag = $_.tag }
-    })
-    $allIds = @()
-    foreach ($p in @($plan) + @($syncPlan)) { if ($allIds -notcontains $p.id) { $allIds += $p.id } }
-
-    $summary = "apps=$(ConvertTo-Json -InputObject $matrix -Compress -Depth 6)`n" +
-               "appids=$(@($plan | ForEach-Object { $_.id }) -join ',')`n" +
-               "count=$($plan.Count)`n" +
-               "syncapps=$(ConvertTo-Json -InputObject $syncMatrix -Compress -Depth 6)`n" +
-               "syncids=$(@($syncPlan | ForEach-Object { $_.id }) -join ',')`n" +
-               "allids=$($allIds -join ',')`n" +
-               "synccount=$($syncPlan.Count)`n"
+    $appsJson = ConvertTo-Json -InputObject $matrix -Compress -Depth 6
+    if (-not $appsJson -or $appsJson -eq '{}') { $appsJson = '[]' }
+    $ids = @($plan | ForEach-Object { $_.app }) -join ','
+    $summary = "apps=$appsJson`nids=$ids`ncount=$($plan.Count)`n"
 
     if ($env:GITHUB_OUTPUT) {
         [System.IO.File]::AppendAllText($env:GITHUB_OUTPUT, $summary, (New-Object System.Text.UTF8Encoding($false)))
-        Write-Host $summary
     } else {
         Write-Host "--- local decision (no GITHUB_OUTPUT) ---"
-        Write-Host $summary
     }
-
-    Write-Log "Decision: $($plan.Count) build(s), $($syncPlan.Count) sync-only of $($requested.Count) app(s)."
+    Write-Host $summary
+    Write-Log "Decision: $($plan.Count) build(s), $($skipped.Count) skipped of $($candidates.Count) candidate(s)."
     exit 0
 }
 

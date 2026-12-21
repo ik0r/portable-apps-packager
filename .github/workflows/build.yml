@@ -1,25 +1,17 @@
 name: Build PortableApps installers
 
-# Per-app incremental build. Each app has its own Release tag
-#   <AppId>-<Version>-<12-hex build fingerprint>
-# and that Release contains ONLY that app's .paf.exe + manifest. Users can find
-# a single installer by searching the Release list for the app name.
+# Deliberately simple: one job owns the whole lifecycle.
 #
-# scripts\detect.ps1 probes versions and compares the fingerprint against the
-# Release tags. Unchanged apps are skipped, so adding more apps does not make
-# every run rebuild the whole catalogue. A shared script/toolchain change
-# naturally invalidates every app's fingerprint (same cascade as the reference
-# repo rebuilding all images when its agent changes).
+#   push          -> paths-filter names the apps whose own directory changed
+#                    (shared script/workflow change selects every app)
+#   schedule      -> probe all versions; publish only when <AppId>-<Version>
+#                    has no Release yet
+#   manual        -> build the requested apps (or all), republishing tags
 #
-# No Actions artifacts are used: the sync job downloads the tiny manifests
-# straight from each app's Release (--pattern '*.manifest.json'), so artifact
-# storage quota is untouched. The .paf.exe stays only in Releases.
-#
-# Manual runs: `apps` = "all" (default) or a comma-separated subset such as
-# "pixpin,snipaste"; `force` rebuilds EVERY selected app, including ones whose
-# Release exists and whose repo state is already current.
-#
-# GITHUB_TOKEN pushes from the sync job do NOT re-trigger this workflow.
+# build.ps1, `gh release create`, the config/README/manifest write-back and the
+# commit all happen on the SAME runner. There is no second job, no manifest
+# download, no fingerprint and no state reconciliation. GITHUB_TOKEN pushes do
+# not re-trigger this workflow, so the write-back cannot start a loop.
 
 on:
   workflow_dispatch:
@@ -29,11 +21,6 @@ on:
         required: false
         default: 'all'
         type: string
-      force:
-        description: 'Rebuild and republish even if the Release tag already exists'
-        required: false
-        default: false
-        type: boolean
   schedule:
     # Every Sunday 18:00 Beijing time (UTC 10:00).
     - cron: '0 10 * * 0'
@@ -48,156 +35,79 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  changes:
+  build:
     runs-on: windows-latest
-    timeout-minutes: 20
-    outputs:
-      apps: ${{ steps.detect.outputs.apps }}
-      appids: ${{ steps.detect.outputs.appids }}
-      count: ${{ steps.detect.outputs.count }}
-      syncapps: ${{ steps.detect.outputs.syncapps }}
-      syncids: ${{ steps.detect.outputs.syncids }}
-      allids: ${{ steps.detect.outputs.allids }}
-      synccount: ${{ steps.detect.outputs.synccount }}
+    timeout-minutes: 120
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Decide which apps changed
+      # A push that only changes an app's own directory must rebuild just that
+      # app. paths-filter is git-diff based: no version probing, no fingerprints.
+      - name: Detect changed paths
+        id: filter
+        if: github.event_name == 'push'
+        uses: dorny/paths-filter@v4
+        with:
+          filters: |
+            shared:
+              - 'scripts/**'
+              - '.github/workflows/**'
+              - 'apps/_template/**'
+            airplay:
+              - 'apps/airplay/**'
+            bandizip6:
+              - 'apps/bandizip6/**'
+            bitwarden:
+              - 'apps/bitwarden/**'
+            coretemp:
+              - 'apps/coretemp/**'
+            deskflow:
+              - 'apps/deskflow/**'
+            hash:
+              - 'apps/hash/**'
+            hashmyfiles:
+              - 'apps/hashmyfiles/**'
+            hfs2:
+              - 'apps/hfs2/**'
+            hfs3:
+              - 'apps/hfs3/**'
+            honeyview:
+              - 'apps/honeyview/**'
+            mobaxterm:
+              - 'apps/mobaxterm/**'
+            netcatty:
+              - 'apps/netcatty/**'
+            pixpin:
+              - 'apps/pixpin/**'
+            snipaste:
+              - 'apps/snipaste/**'
+            termark:
+              - 'apps/termark/**'
+            winbox:
+              - 'apps/winbox/**'
+            windterm:
+              - 'apps/windterm/**'
+
+      - name: Decide which apps to build
         id: detect
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          CHANGED: ${{ steps.filter.outputs.changes }}
           APPS: ${{ inputs.apps }}
-          FORCE: ${{ inputs.force }}
-        run: |
-          $apps = if ($env:APPS) { $env:APPS } else { 'all' }
-          .\scripts\detect.ps1 -Apps $apps -Force:($env:FORCE -eq 'true')
-
-  build:
-    needs: changes
-    if: ${{ needs.changes.result == 'success' && needs.changes.outputs.count != '0' }}
-    runs-on: windows-latest
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.changes.outputs.apps) }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+        run: .\scripts\detect.ps1 -Event $env:EVENT -Changed $env:CHANGED -Apps $env:APPS
 
       - name: Verify / bootstrap PortableApps tools
+        if: steps.detect.outputs.count != '0'
         shell: powershell
         run: .\scripts\bootstrap.ps1
 
-      - name: Build ${{ matrix.id }} ${{ matrix.version }}
-        shell: powershell
-        run: .\scripts\build.ps1 -App '${{ matrix.app }}' -Force -Verify -CleanStage
-
-      - name: Publish ${{ matrix.id }} to its own Release
+      - name: Build, publish and write back
+        if: steps.detect.outputs.count != '0'
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          . .\scripts\gh-helpers.ps1
-          $pkg = Join-Path (Get-Location) ('output\' + '${{ matrix.id }}_${{ matrix.version }}.paf.exe')
-          if (-not (Test-Path -LiteralPath $pkg)) { throw "Package not found: $pkg" }
-          $assets = @($pkg)
-          $mf = "$pkg.manifest.json"
-          if (-not (Test-Path -LiteralPath $mf)) { throw "Manifest not found: $mf" }
-          $assets += $mf
-          $hash = (Get-FileHash -LiteralPath $pkg -Algorithm SHA256).Hash.ToLowerInvariant()
-          $notes = "App: ${{ matrix.id }}`nVersion: ${{ matrix.version }}`nTag: ${{ matrix.tag }}`nSource commit: $env:GITHUB_SHA`nSHA256: $hash"
-
-          # Force reruns replace the old Release only AFTER the new package
-          # exists and passed -Verify. --cleanup-tag also removes the tag so
-          # `gh release create` starts from a clean slate.
-          $tag = '${{ matrix.tag }}'
-          if ((Invoke-GhNative -Arguments @('release', 'view', $tag)) -eq 0) {
-            $del = Invoke-GhNative -Arguments @('release', 'delete', $tag, '--yes', '--cleanup-tag') -ShowOutput
-            if ($del -ne 0) { throw "gh release delete failed for $tag (exit $del)" }
-          }
-          $ghArgs = @('release', 'create', $tag) + $assets + @(
-            '--title', '${{ matrix.id }} ${{ matrix.version }}', '--notes', $notes
-          )
-          $code = Invoke-GhNative -Arguments $ghArgs -ShowOutput
-          if ($code -ne 0) { throw "gh release create failed for $tag (exit $code)" }
-          exit 0
-
-  # Runs even when some matrix jobs failed: the apps that DID publish a Release
-  # must still be synced, otherwise their tags would be skipped forever.
-  sync:
-    # Wait for build to finish (so new Releases exist), but do NOT require it
-    # to succeed: a partial matrix failure must still sync the apps that did
-    # publish. `needs.build.result != 'failure'` is intentionally NOT used.
-    needs: [changes, build]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.changes.outputs.count != '0' || needs.changes.outputs.synccount != '0') }}
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      # Pull ONLY the tiny .manifest.json assets from each app's Release into
-      # output\. No Actions artifact upload/download and no .paf.exe transfer.
-      - name: Fetch manifests from Releases
-        id: fetch
-        shell: powershell
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BUILTAPPS: ${{ needs.changes.outputs.apps }}
-          SYNCAPPS: ${{ needs.changes.outputs.syncapps }}
-        run: |
-          . .\scripts\gh-helpers.ps1
-          . .\scripts\common.ps1
-          New-Item -ItemType Directory -Path output -Force | Out-Null
-          $builtJson = if ($env:BUILTAPPS) { $env:BUILTAPPS } else { '[]' }
-          $syncJson = if ($env:SYNCAPPS) { $env:SYNCAPPS } else { '[]' }
-          # ConvertFrom-JsonArray assigns to a variable before @() so Windows
-          # PowerShell 5.1 does not collapse the array into one element.
-          $built = ConvertFrom-JsonArray -Json $builtJson
-          $syncOnly = ConvertFrom-JsonArray -Json $syncJson
-          $downloaded = @()
-          $plan = @()
-          foreach ($a in @($built) + @($syncOnly)) {
-            $tag = [string]$a.tag
-            $code = Invoke-GhNative -Arguments @(
-              'release', 'download', $tag,
-              '--pattern', '*.manifest.json', '--dir', 'output', '--clobber'
-            ) -ShowOutput
-            if ($code -ne 0) {
-              Write-Host "No manifest for $($a.id) ($($a.tag)); skipping (build may have failed)" -ForegroundColor Yellow
-              continue
-            }
-            $file = "$($a.id)_$($a.version).paf.exe.manifest.json"
-            if (-not (Test-Path -LiteralPath (Join-Path output $file))) {
-              Write-Host "Downloaded Release for $($a.id) has no expected manifest $file; skipping" -ForegroundColor Yellow
-              continue
-            }
-            # Only apps whose Release manifest really arrived may be synced.
-            # Otherwise a failed build leg would be "synced" from the stale
-            # manifest that came from the checkout.
-            if ($downloaded -notcontains [string]$a.id) { $downloaded += [string]$a.id }
-            $plan += [ordered]@{ id = [string]$a.id; version = [string]$a.version; file = $file }
-          }
-          $planJson = ConvertTo-Json -InputObject $plan -Compress -Depth 6
-          if (-not $planJson -or $planJson -eq '{}') { $planJson = '[]' }
-          # AppendAllText with an explicit BOM-less UTF8 keeps the output keys
-          # parseable under Windows PowerShell 5.1 (Out-File -Encoding utf8
-          # would prepend a BOM).
-          [System.IO.File]::AppendAllText(
-            $env:GITHUB_OUTPUT,
-            "ids=$($downloaded -join ',')`nplan=$planJson`n",
-            (New-Object System.Text.UTF8Encoding($false)))
-          Write-Host "Manifests fetched for: $($downloaded -join ', ')"
-          exit 0
-
-      - name: Sync versions and commit
-        if: steps.fetch.outputs.ids != ''
-        shell: powershell
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SYNCEDIDS: ${{ steps.fetch.outputs.ids }}
-          MANIFESTPLAN: ${{ steps.fetch.outputs.plan }}
-        run: .\scripts\sync-and-commit.ps1 -Apps $env:SYNCEDIDS -Plan $env:MANIFESTPLAN -FromManifests
+          PLAN: ${{ steps.detect.outputs.apps }}
+        run: .\scripts\publish.ps1 -Plan $env:PLAN

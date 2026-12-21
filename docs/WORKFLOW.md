@@ -51,31 +51,32 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 
 构建会改变时间戳，导致同一版本的 `.paf.exe` 哈希每次都不同。每次构建后跑一次 `.\scripts\check.ps1 -RefreshHashes`：它从 `output\` 的产物 + 每个产物旁的 `.manifest.json` **合并** README 状态表（版本/哈希/显示名，按名排序，纯离线）。同 `appId` 只保留版本号最新的一份，匹配行更新、新行追加、其它行原样保留；`output\` 为空时直接跳过，新克隆仓库不会把表格清空。只有显式 `-PruneMissing` 才删除本地已无产物的行（空 `output\` 下拒绝执行）。构建清单 `.manifest.json` 记录上游 URL/SHA256、来源类型与哈希来源、脚本/7-Zip/官方工具包/构建输入指纹、构建时间、产物哈希和 `-Verify` 状态；`-NoUpdateCheck` 只在 config 没有显式 pin 时从它回退 URL/哈希。历史产物缺清单时 RefreshHashes 会自动回填一份标记为 `backfilled` 的精简清单。`-Verify` 失败的产物会被隔离到 `output\_failed\`。未重新构建的旧 manifest 仍是 legacy schema（`asset-digest-or-sidecar`、无构建输入指纹/`verified`），只读消费照常工作；`-Force -Verify` 重建后升级为新 schema。
 
-## CI 增量构建与 Release
+## CI 按应用增量构建与 Release
 
-`.github/workflows/build.yml` 不再每次构建全部应用，而是按应用粒度判断：
+`.github/workflows/build.yml` **只有一个 job**：构建、发 Release、回写状态、提交推送都在同一台 runner 上完成。没有第二个 job、没有 manifest 下载、没有指纹、没有状态对账——这是参考 `atlassian-crack` 简化后的形态。
 
 1. **触发**：推送 `main`、每周日 18:00（北京时间）计划任务、手动 `workflow_dispatch`。
-2. **判定**：`scripts\detect.ps1` 对每个应用联网解析版本，并计算稳定指纹 —— `config.json`（把 CI 回写的 `version.installed` 归一化掉）、`resources\` / `icons\` / `hooks\` / `files\`、共享脚本（build/common/verify/check/bootstrap/gh-helpers/splash 生成器等）与工具链 pin。`files\` 必须计入：HFS2 / AirPlay 的二进制、Bandizip 6 / Honeyview 的 ZIP、Hash / HashMyFiles 的 git 跟踪缓存都直接来自该目录，换文件但版本不变也必须重建。指纹拼上应用 Id 和版本得到 tag：`<AppId>-<版本>-<12位指纹>`。
-3. **跳过/构建/仅同步**：`gh release view <tag>` 不存在 → 加入构建矩阵；存在但仓库状态落后（版本未回写、manifest 缺失，或 manifest 记录的 `buildFingerprint` / `buildInputsSha256` 与当前输入不符）→ 加入**仅同步**列表；存在且状态一致 → 跳过。指纹覆盖 `config.json` 非 `installed` 部分与共享脚本，因此“只改配置/工具链、版本不变”的重建也能自愈。旧 manifest 没有 `buildFingerprint` 字段时**转为 BUILD**（sync 同一份 legacy 清单永远无法推进状态），重建一次让新清单带上该字段。这条自愈路径保证某个 matrix job 失败或 sync 提交失败后，已成功发布的应用下一步能收敛，不会因 tag 已存在而永远卡住。
-4. **发布**：每个应用只发布自己的 `.paf.exe` + `.manifest.json` 到自己的 Release，标题为 `<AppId> <版本>`。在 Release 列表搜索应用名即可下载对应安装包。force 重建时先构建、自检通过，再删除旧 Release 并重建，失败不会破坏旧包。
-5. **回写**：**不上传 Actions artifact**（不占 artifact 配额，也不搬运几百 MB 的 `.paf.exe`）。sync job 用 `gh release download --pattern '*.manifest.json' --dir output` 从每个应用 Release 取回几 KB 的清单，并只把**真正下载成功**的应用 Id 传给同步脚本；全部应用都下载失败时跳过同步，失败的应用不会被检出里的旧清单顺带回写。同一 appId 同时存在新旧 manifest（版本升级时必然如此）按版本号取最新、时间戳破平手，与 README 合并规则一致。`check.ps1 -RefreshHashes -FromManifests` 按清单里的 `packageSha256` 刷新 README；`sync-and-commit.ps1 -Apps <已下载的 Id> -Plan <本次下载的清单列表> -FromManifests` 回写版本、按 Plan（而不是“版本号最大”）决定权威清单、在 sync 侧清理旧 manifest，并提交 `apps\*\config.json` / `README.md` / `output\*.manifest.json`，外加从 Release manifest 实际恢复的版本化 archiveCache（`hash` / `hashmyfiles`）；这些缓存按**精确路径**暂存，其他应用手工维护的 `files\` 输入不会被扫入。build 会用官方包替换旧版本 ZIP 并删除旧缓存，sync 根据 Release manifest 里的 `upstreamUrl` / `upstreamSha256` 从上游重新取回同样的小文件（不占 artifact 配额），避免 main 上 ZIP 停在旧版本；若上游已被新版本覆盖导致哈希不匹配，sync 只告警并跳过该项，不阻断其他应用同步，下次正常构建会重新探测版本。该缓存模板在指纹计算中被排除——版本本身已在 tag 里，这样 detect（下载前）与 manifest（下载后）的指纹才一致，不会循环 sync-only。代价是同版本缓存字节被手动替换不会被 detect 感知；但 build 时会用 manifest 的 `upstreamSha256` / sidecar 校验缓存，字节不符会重新下载，不会静默使用错误字节；若上游漂移导致 sync 跳过恢复，旧缓存会暂时留在 main，下次正常构建会纠正。判定是否同步只比较 `buildFingerprint` 这一个字段，`buildInputsSha256` 仅作溯源，避免两套口径互相打架。`GITHUB_TOKEN` 推送不会再次触发 workflow。sync 不要求整个 build 矩阵成功，部分失败时仍会同步已发布的应用。
+2. **判定来源**：
+   - **push**：`dorny/paths-filter@v4` 直接按 `apps/<name>/**` 判断哪些应用目录变了。改 `scripts/**`、`.github/workflows/**` 或 `apps/_template/**` 则重建全部（共享引擎变化的级联，与参考仓库 agent 变更重建所有镜像同理）。只改 README / docs 不会触发任何构建。
+   - **schedule**：`scripts\detect.ps1` 逐个探测版本，只有当 `<AppId>-<版本>` 这个 Release 不存在时才构建。版本号来自上游，tag 不需要指纹。
+   - **手动**：`apps` 填 `all`（默认）或逗号分隔子集，选中应用一律重建并重新发布。
+3. **发布**：tag 为 `<AppId>-<版本>`，assets 只有该应用的 `.paf.exe` + `.manifest.json`，标题 `<AppId> <版本>`。在 Release 列表搜应用名即可下载对应安装包。先构建、`-Verify` 自检通过，才删除旧 Release 并重建；失败不会破坏旧包。单个应用构建失败不会阻断其它应用，未成功的应用不会被回写。
+4. **回写**：`scripts\publish.ps1` 在同一 job 内 `Set-ConfigJsonProperty` 写回 `version.installed`，用刚生成的 manifest 经 `check.ps1 -RefreshHashes -FromManifests` 刷新 README，然后提交并推送。只暂存 `apps\*\config.json` / `README.md` / `output\*.manifest.json`，以及**本次重建应用**的 `files\`（版本化 archiveCache 就在这台 runner 上由 build 替换，不需要从 Release 取回）。其他应用手工维护的 `files\` 输入不会被扫入。`.paf.exe` 仍 gitignore，只在 Release 分发。`GITHUB_TOKEN` 推送不会再次触发 workflow，所以回写不会形成循环。
+5. **清单**：manifest 仍记录 `buildInputsSha256` 作为溯源，但**不参与任何判定**；目录内容变化由 push 的 git diff 捕获，版本变化由 Release tag 是否存在捕获。
 
-手动运行有两个输入：
-
-- `apps`：`all`（默认，只构建“有变化”的应用），或逗号分隔子集，如 `pixpin,snipaste`。目录名（`pixpin`）和 config Id（`PixPinPortable`）都接受，大小写不敏感。
-- `force`：勾选后**所有选中应用都会重新构建**，包括 Release 已存在且仓库状态最新的应用（此前只对“状态落后”的应用生效，已修正）。新包自检通过后才删除旧 Release 并重建，用于“我就想重打这个包”。
+手动运行只有一个输入：`apps` = `all`（默认）或逗号分隔子集，如 `pixpin,snipaste`。目录名（`pixpin`）和 config Id（`PixPinPortable`）都接受，大小写不敏感。要重打同版本包，手动指定该应用即可。
 
 本地可离线查看判定结果（不构建、不发布）：
 
 ```powershell
-.\scripts\detect.ps1                          # 全部应用
-.\scripts\detect.ps1 -Apps pixpin,snipaste    # 只看指定应用
+.\scripts\detect.ps1                                  # 计划任务视角：探测全部版本
+.\scripts\detect.ps1 -Event push -Changed '["pixpin"]' # 模拟 push
+.\scripts\detect.ps1 -Event workflow_dispatch -Apps pixpin,snipaste
 ```
 
-会打印 `apps=`（构建矩阵）、`appids=`、`count=`、`syncapps=`（仅同步列表）、`syncids=`、`allids=`、`synccount=`，并写 `logs\build-plan.json` / `logs\check-latest.json`。
+会打印 `apps=`（构建矩阵）、`ids=`、`count=`，并写 `logs\build-plan.json` / `logs\check-latest.json`。
 
-> 首次切换到该方案时，历史 `build-*` Release 不含按应用 tag，所以第一次会为每个应用各建一个 Release（一次性全量）；之后重复运行会全部跳过，直到某个应用真的变化。
+> 切换到新 tag 格式后，旧 Release 的名称不同，第一次计划任务会为每个应用各建一个 `<AppId>-<版本>` Release（一次性全量）；之后只有版本变化或目录变化才会重建。
 
 ## 常见问题
 
@@ -89,13 +90,13 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 | 启动弹 `You can't [DirectoriesMove] settings` | 数据目录叫 `settings`，撞上 Launcher 保留键名。`DataDirectories` 用 `{Name: "<别的名字>", Target: "settings"}` 改 Data 键，`SeedDataFiles` 用 `{From, To}` 跟随。见实现说明 4.2 |
 | `check.ps1` 一直提示旧版本 | `config.json` 的 `version.installed` 没更新 |
 | 编译很慢 | Electron 应用约 100~190 MB，NSIS LZMA 压缩需几分钟，属正常 |
-| Actions artifact 会不会占空间额度？ | 不会。本流程没有 `upload-artifact` / `download-artifact`；sync 只用 `gh release download --pattern '*.manifest.json'` 从已有 Release 取回几 KB 的清单，`.paf.exe` 始终只在 Release 资产里。被跟踪的 archiveCache（几十 KB 的 ZIP）也是由 sync 按 manifest 的上游 URL/哈希重新下载并提交，不走 artifact |
-| 新增 tracked archiveCache 应用要注意什么？ | `bytes.path` 用 `files\xxx-{version}.zip` 放进 `apps\<app>\files\` 并 git 跟踪。该模板（含 `.sha256` sidecar）在指纹里被排除，版本本身进 tag；sync 会把 build 产生的新 ZIP/删掉的旧 ZIP 提交回 main。不要用固定文件名或把大文件塞进 `files\` |
+| Actions artifact 会不会占空间额度？ | 不会。本流程没有任何 `upload-artifact` / `download-artifact`，也没有第二个 job 回传清单；`.paf.exe` 始终只在 Release 资产里，仓库只提交几 KB 的 manifest 和几百 KB 的版本化缓存 |
+| 新增 tracked archiveCache 应用要注意什么？ | `bytes.path` 用 `files\xxx-{version}.zip` 放进 `apps\<app>\files\` 并 git 跟踪。build 和回写在同一个 job，新 ZIP/删掉的旧 ZIP 直接由 `publish.ps1` 随当次提交写回 main，不需要从 Release 恢复。不要用固定文件名或把大文件塞进 `files\` |
 | NSIS 报超长路径 / 打不开 `.nativecodeanalysis.xml` | 已排除 `obj\`、`*.tlog`、`*.nativecodeanalysis.xml`、`*.lastbuildstate`；新软件如有类似文件继续补 `ExcludePaths` / `/XF` |
 | 找不到主 EXE / 升级后 launcher 失效 | 以官方 zip 内实际文件名为准设 `shape.mainExePattern`；文件名带版本号的（MobaXterm）再设 `shape.launcherExe` 归一化 |
 | launcher 启动失败 | 检查 `Launcher\<AppId>.ini` 的 `ProgramExecutable`，相对 `App\`、单反斜杠，如 `Netcatty\Netcatty.exe` |
 | `staging\` 越来越多 | 跑 `.\scripts\clean.ps1` 看 dry-run 报告（每种目录组保留最新 2 个：构建目录与异常残留的 `<AppId>_verify_<时间戳>` 分开计），确认后加 `-Apply` 删除；可用 `-App <id>` 限定。脚本只认带时间戳的构建/verify 目录，不碰其它内容 |
 | 上游同版本文件变化 / `SHA256 mismatch` | 看报错里的 `Anchor`：sidecar 基线才提示删 `downloads\<file>` **和** `downloads\<file>.sha256` 再重建；`manifest-sidecar`（旧 manifest 回退哈希）优先跑普通构建重新解析 URL/digest，或写显式 `bytes.sha256`（config pin 优先，manifest 仍提供 URL）；只有坚持 `-NoUpdateCheck` 离线重建时，先确认 manifest 里 `upstreamUrl` 指向目标版本（联网源 URL 只存在 manifest，冻结源还在 `bytes.url`），再删 manifest + 缓存 + sidecar 后重建；config pin / GitHub digest 不符先核对上游或更新 `bytes.sha256`（删缓存不会改变锚点）；`archiveCache` 按 `{version}` 命名缓存：若设了 pin 则按 pin 校验，未设 pin 时靠 sidecar，升级到新版本会下载新文件并清理旧版本缓存；工具/BundledFiles 固定哈希不符说明下载内容异常，不要删缓存绕过。无 digest 的 `urlHtml` probe（WinBox / MobaXterm / Core Temp）跑普通构建前先删旧 `downloads\<file>.sha256`：没有 digest 覆盖旧基线，缓存命中会先报 sidecar 失配（报错已提示删缓存 + sidecar），删后再构建即可 |
-| 本地构建的 manifest 与 CI 重新生成的哈希不同 | 稳定字段漂移有两个来源：① CI 的 Windows runner 默认 `core.autocrlf=true`，把 LF 文本 checkout 成 CRLF，而 manifest 的 `toolchainSha256`/`configSha256` 按原始字节算 → 哈希不同；② 空的 `hooks\`/`resources\` 目录不被 git 跟踪，CI 上哈希是 `null`。已用仓库根的 `.gitattributes`（`* text=auto eol=lf` + 二进制例外）强制所有平台 checkout 字节一致，并给空目录放 `.gitkeep`（`Get-DirectoryTreeSha256` 会忽略它）。`buildTime`/`verifiedAt`/`packageSha256` 本就是易变字段，CI 的 `sync-and-commit.ps1` 用 `Get-StableManifestText` 剥掉后比较，不会因此重复提交。**新增 app 时**：若 `hooks\`/`resources\` 为空，务必放一个空 `.gitkeep`，否则本地与 CI 的 manifest 稳定字段仍会不一致 |
+| 本地构建的 manifest 与 CI 重新生成的哈希不同 | 稳定字段漂移有两个来源：① CI 的 Windows runner 默认 `core.autocrlf=true`，把 LF 文本 checkout 成 CRLF，而 manifest 的 `toolchainSha256`/`configSha256` 按原始字节算 → 哈希不同；② 空的 `hooks\`/`resources\` 目录不被 git 跟踪，CI 上哈希是 `null`。已用仓库根的 `.gitattributes`（`* text=auto eol=lf` + 二进制例外）强制所有平台 checkout 字节一致，并给空目录放 `.gitkeep`（`Get-DirectoryTreeSha256` 会忽略它）。这些字段现在只是溯源信息，不再参与“要不要构建”的判定，所以哈希差异不会造成死循环。**新增 app 时**：若 `hooks\`/`resources\` 为空，务必放一个空 `.gitkeep`，保证 manifest 记录稳定 |
 
 更深的实现细节和决策记录见[实现说明与踩坑记录](IMPLEMENTATION_NOTES.md)。

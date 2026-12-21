@@ -486,8 +486,8 @@ function Compare-Version {
     try { return ([version](Get-SemVer $A)) -gt ([version](Get-SemVer $B)) } catch { return $false }
 }
 
-# Sortable form of an arbitrary upstream version string. Shared by check.ps1
-# (README merge) and sync-and-commit.ps1 (manifest selection).
+# Sortable form of an arbitrary upstream version string. Used by check.ps1
+# when merging the newest artifact per app into the README status table.
 function Get-VersionSortKey {
     param([string]$Version)
     try { return [version](ConvertTo-PackageVersion $Version) } catch { return [version]'0.0.0.0' }
@@ -695,260 +695,49 @@ function ConvertTo-TagToken {
     return $t
 }
 
-# Every repo-side input that can change THIS app's .paf.exe bytes, as a stable
-# ordered map. Shared by detect.ps1 (Release tag fingerprint) and the unit
-# tests. `version.installed` is normalized away: CI writes it back after each
-# build, so hashing the raw value would invalidate a tag immediately after the
-# build that created it.
-#
-# `files\` is included unconditionally: localDir/localArchive/git-tracked
-# archiveCache apps take their program bytes directly from that directory, so
-# a language-file or ZIP swap there MUST produce a new tag.
-function Get-AppInputHashes {
-    param([string]$AppDir)
-
-    $cfgPath = Join-Path $AppDir 'config.json'
-    $text = [System.IO.File]::ReadAllText($cfgPath, (New-Object System.Text.UTF8Encoding($false)))
-    $normalized = [regex]::Replace($text, '("installed"\s*:\s*")[^"]*(")', '$1$2')
-
-    $parts = [ordered]@{}
-    $parts['config'] = Get-TextSha256 -Text $normalized
-
-    # A version-keyed tracked archiveCache (e.g. files\hashmyfiles-{version}.zip)
-    # is a BUILD-TIME GENERATED artifact: build downloads the new version and
-    # deletes the old one, but detect runs on the pre-download checkout. Hashing
-    # those files would make the tag differ from the manifest (and could loop
-    # forever if sync cannot commit them). The version itself is already in the
-    # tag, so exclude the cache template (and its sidecar) from files\ here.
-    $filesExclude = $null
-    try {
-        $cfgObj = $text | ConvertFrom-Json
-        if ($cfgObj.bytes.source -eq 'archiveCache') {
-            $tpl = [string]$cfgObj.bytes.path
-            if ($tpl -match '\{version\}' -and $tpl -notmatch '^downloads\\') {
-                $filesExclude = Get-VersionedCacheFileNamePattern -Template $tpl
-            }
-        }
-    } catch { }
-    foreach ($sub in @('resources', 'icons', 'hooks', 'files')) {
-        $parts[$sub] = Get-DirectoryTreeSha256 -Path (Join-Path $AppDir $sub) `
-            -ExcludePattern $(if ($sub -eq 'files') { $filesExclude } else { '' })
-    }
-
-    # Shared build engine. A change here can change every package, so it is
-    # part of every app's fingerprint (same cascade as the reference repo
-    # rebuilding all images when its shared agent changes).
-    $shared = @(
-        'build.ps1', 'common.ps1', 'verify.ps1', 'check.ps1',
-        'bootstrap.ps1', 'gh-helpers.ps1', 'generate_splash.py',
-        'assets/paf_logo.png', 'clean.ps1'
-    )
-    $sb = New-Object System.Text.StringBuilder
-    foreach ($rel in $shared) {
-        $p = Join-Path $PSScriptRoot ($rel -replace '/', '\')
-        if (Test-Path -LiteralPath $p) {
-            [void]$sb.AppendLine("$rel`t$(Get-FileHashSHA256 $p)")
-        }
-    }
-    foreach ($spec in (Get-BootstrapToolSpecs)) {
-        [void]$sb.AppendLine("tool:$($spec.Name)`t$($spec.Sha)`t$($spec.File)")
-    }
-    $parts['engine'] = Get-TextSha256 -Text $sb.ToString()
-    return $parts
-}
-
-# One-line stable fingerprint of Get-AppInputHashes, used in Release tags and
-# recorded in every build manifest so a later run can tell whether the repo's
-# manifest belongs to the same inputs as the published Release.
-function Get-InputHashFingerprint {
-    param([object]$InputHashes)
-    $canonical = (@($InputHashes.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join "`n")
-    return Get-TextSha256 -Text $canonical
-}
-
-function Get-AppBuildFingerprint {
-    param([string]$AppDir)
-    return Get-InputHashFingerprint -InputHashes (Get-AppInputHashes -AppDir $AppDir)
-}
-
-# Pure decision used by detect.ps1. Keeping it separate makes the `-Force`
-# main path testable without network or gh: Force rebuilds even an app whose
-# Release exists and whose repo state is already current.
-function Get-AppDecision {
-    param([bool]$ReleaseExists, [bool]$NeedsSync, [bool]$Force)
-    if ($Force) { return 'build' }
-    if (-not $ReleaseExists) { return 'build' }
-    if ($NeedsSync) { return 'sync' }
-    return 'skip'
-}
-
-# Pick one authoritative manifest per appId. A version upgrade leaves BOTH the
-# previously committed manifest and the newly downloaded one in output\, so
-# callers must not assume one file per app. Same rule as check.ps1's README
-# merge: highest version wins, LastWriteTime breaks ties.
-function Get-LatestManifestByApp {
+# Pure candidate selection for detect.ps1. No network, no gh, no filesystem:
+# given the event, the manual selection and the paths-filter hits, return the
+# app directory names that this run should consider.
+#   - workflow_dispatch: the requested subset (or every app for "all"); always
+#     rebuilt, because a manual request means "publish now".
+#   - push: only apps whose own directory changed, or every app when shared
+#     scripts / the workflow changed (same cascade as the reference repo).
+#   - schedule: every app is a candidate; detect then publishes only those
+#     whose <AppId>-<Version> Release does not exist yet.
+function Get-DetectCandidates {
     param(
-        [string]$Path,
-        [string[]]$AllowedIds = @()
+        [string]$Event,
+        [string]$Apps = 'all',
+        [string[]]$Changed = @(),
+        [string[]]$All = @()
     )
-    $result = @{}
-    if (-not $Path -or -not (Test-Path -LiteralPath $Path -PathType Container)) { return $result }
-    $allowed = @($AllowedIds | ForEach-Object { ([string]$_).ToLowerInvariant() })
-    $groups = @{}
-    foreach ($m in @(Get-ChildItem -LiteralPath $Path -Filter '*.paf.exe.manifest.json' -File)) {
-        try {
-            $mf = Get-Content -LiteralPath $m.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
-        } catch {
-            Write-Log "Skipping unreadable manifest $($m.Name): $_" 'WARN'
-            continue
-        }
-        $id = [string]$mf.appId
-        $version = [string]$mf.version
-        if (-not $id -or -not $version) {
-            Write-Log "Skipping manifest $($m.Name): missing appId/version" 'WARN'
-            continue
-        }
-        if ($allowed.Count -gt 0 -and $allowed -notcontains $id.ToLowerInvariant()) { continue }
-        if (-not $mf.packageSha256 -or -not $mf.packageFile) {
-            Write-Log "Manifest $($m.Name) lacks packageSha256/packageFile; skipping" 'WARN'
-            continue
-        }
-        if (-not $groups.ContainsKey($id)) { $groups[$id] = @() }
-        $groups[$id] += [pscustomobject]@{
-            Id = $id; Version = $version; Manifest = $mf; File = $m; LastWriteTime = $m.LastWriteTime
-        }
-    }
-    foreach ($kv in $groups.GetEnumerator()) {
-        $winner = @($kv.Value | Sort-Object -Property @(
-            @{ Expression = { Get-VersionSortKey $_.Version }; Descending = $true },
-            @{ Expression = { $_.LastWriteTime }; Descending = $true }
-        ) | Select-Object -First 1)[0]
-        if ($kv.Value.Count -gt 1) {
-            Write-Log "Multiple manifests for $($kv.Key); keeping $($winner.File.Name) ($($winner.Version))" 'WARN'
-        }
-        $result[$kv.Key] = $winner
-    }
-    return $result
-}
-
-# A legacy Release manifest has no buildFingerprint. Syncing it again can never
-# make the repo current (the authoritative manifest stays legacy), so detect
-# must turn that case into a BUILD instead of an endless SYNC-ONLY.
-function Test-AppManifestHasFingerprint {
-    param([object]$Config, [string]$Version, [string]$OutputDir)
-    $mfPath = Join-Path $OutputDir "$($Config.Id)_$Version.paf.exe.manifest.json"
-    if (-not (Test-Path -LiteralPath $mfPath)) { return $false }
-    try { $mf = Get-Content -LiteralPath $mfPath -Raw -Encoding UTF8 | ConvertFrom-Json } catch { return $false }
-    return [bool]($mf.PSObject.Properties['buildFingerprint'] -and [string]$mf.buildFingerprint)
-}
-
-# Remove manifests of the same app that are NOT the one downloaded this run.
-# Needed for upstream version rollbacks: "highest version wins" would otherwise
-# keep the older, higher-numbered manifest from the checkout.
-function Remove-OtherManifests {
-    param([string]$OutputDir, [string]$AppId, [string]$KeepFileName)
-    if (-not $OutputDir -or -not $AppId -or -not $KeepFileName) { return @() }
-    if (-not (Test-Path -LiteralPath $OutputDir -PathType Container)) { return @() }
-    $removed = @()
-    foreach ($mf in @(Get-ChildItem -LiteralPath $OutputDir -Filter '*.paf.exe.manifest.json' -File)) {
-        if ($mf.Name -eq $KeepFileName) { continue }
-        try {
-            $obj = Get-Content -LiteralPath $mf.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
-        } catch { continue }
-        if ([string]$obj.appId -ne $AppId) { continue }
-        Remove-Item -LiteralPath $mf.FullName -Force
-        $removed += $mf.Name
-    }
-    return $removed
-}
-
-# Re-materialize a git-tracked, version-keyed archiveCache from the authoritative
-# Release manifest. build.ps1 downloads/deletes these files on its OWN runner,
-# so the sync runner must bring them back from upstream and commit them; without
-# this, main keeps the old version's ZIP while config/manifest point at the new
-# one. Files are small (the two current apps are <100 KB) and the hash comes
-# from the manifest, so no Actions artifact quota is consumed.
-#
-# Returns REPO-RELATIVE paths (forward slashes) of files actually changed, so
-# the caller stages exactly those instead of a blanket 'apps/*/files/*' that
-# would also sweep in hand-maintained fixed source inputs of unrelated apps.
-function Restore-TrackedArchiveCache {
-    param([object]$Config, [string]$Version, [object]$Manifest, [object]$Tools)
-    if (-not $Config.ArchiveCachePath -or $Config.ArchiveCachePath -notmatch '\{version\}') { return @() }
-    $appDir = Join-Path $Tools.AppsDir ([string]$Config.AppDirName)
-    $cache = Get-AppArchiveCachePath -Config $Config -AppDir $appDir -Tools $Tools -Version $Version
-    if (-not $cache.Tracked -or -not $cache.Versioned) { return @() }
-    $url = if ($Manifest.PSObject.Properties['upstreamUrl']) { [string]$Manifest.upstreamUrl } else { '' }
-    $sha = if ($Manifest.PSObject.Properties['upstreamSha256']) { [string]$Manifest.upstreamSha256 } else { '' }
-    if (-not $url -or $sha -notmatch '^[0-9a-fA-F]{64}$') {
-        Write-Log "$($Config.Id): manifest lacks upstreamUrl/upstreamSha256; cannot restore tracked cache" 'WARN'
-        return @()
-    }
-    $dir = Split-Path -Parent $cache.Path
-    $before = @{}
-    if (Test-Path -LiteralPath $dir -PathType Container) {
-        foreach ($f in (Get-ChildItem -LiteralPath $dir -File)) { $before[$f.FullName] = Get-FileHashSHA256 $f.FullName }
-    }
-    $collectChanges = {
-        $result = @()
-        if (Test-Path -LiteralPath $dir -PathType Container) {
-            foreach ($f in (Get-ChildItem -LiteralPath $dir -File)) {
-                $h = Get-FileHashSHA256 $f.FullName
-                if (-not $before.ContainsKey($f.FullName) -or $before[$f.FullName] -ne $h) {
-                    $result += $f.FullName.Substring($Tools.Root.Length).TrimStart('\', '/').Replace('\', '/')
-                }
+    $all = @($All | Where-Object { $_ } | Select-Object -Unique)
+    if ($Event -eq 'workflow_dispatch') {
+        if (-not $Apps -or $Apps -eq 'all') { return $all }
+        $picked = @()
+        foreach ($token in ($Apps -split ',')) {
+            $k = $token.Trim().ToLowerInvariant()
+            if (-not $k) { continue }
+            $match = @($all | Where-Object { $_.ToLowerInvariant() -eq $k })
+            if ($match.Count -eq 0) {
+                throw "Unknown app '$token'. Valid values: $($all -join ', ') (or 'all')"
             }
+            $picked += $match[0]
         }
-        foreach ($old in @($before.Keys | Where-Object { -not (Test-Path -LiteralPath $_) })) {
-            $result += $old.Substring($Tools.Root.Length).TrimStart('\', '/').Replace('\', '/')
+        # Return in repo order, not request order, for a stable plan.
+        return @($all | Where-Object { $picked -contains $_.ToLowerInvariant() })
+    }
+    if ($Event -eq 'push') {
+        $names = @($Changed | ForEach-Object { ([string]$_).Trim().ToLowerInvariant() })
+        if ($names -contains 'shared' -or $names -contains 'workflow') { return $all }
+        $picked = @()
+        foreach ($n in $names) {
+            $match = @($all | Where-Object { $_.ToLowerInvariant() -eq $n })
+            if ($match.Count -gt 0) { $picked += $match[0].ToLowerInvariant() }
         }
-        return @($result | Sort-Object -Unique)
+        return @($all | Where-Object { $picked -contains $_.ToLowerInvariant() })
     }
-    try {
-        Invoke-Download -Url $url -Destination $cache.Path -Sha256 $sha -Sidecar -ShaSource 'manifest-sidecar' | Out-Null
-        Remove-StaleVersionCaches -Cache $cache -KeepPath $cache.Path
-    } catch {
-        # A fixed upstream URL can be overwritten by a newer publisher release
-        # after this manifest was built. The manifest SHA catches that drift;
-        # skip this restore instead of failing the whole sync job. The next
-        # normal build re-probes the version and rewrites the cache on its own
-        # runner, so nothing is permanently stuck. Report any deletions that
-        # Invoke-Download already made so git can stage them.
-        Write-Log "$($Config.Id): tracked cache restore skipped (upstream bytes no longer match manifest): $_" 'WARN'
-    }
-    return @(& $collectChanges)
-}
-
-# True when a Release exists but the repo has not caught up with it: a version
-# bump not written back, a missing manifest, or inputs that differ from the
-# last successful build. Lets detect.ps1 schedule a SYNC-ONLY pass after a
-# partial build/sync failure instead of deadlocking on an existing tag.
-function Test-AppNeedsSync {
-    param([object]$Config, [string]$Version, [object]$InputHashes, [string]$OutputDir)
-    if ([string]$Config.InstalledVersion -ne $Version) { return $true }
-    $mfPath = Join-Path $OutputDir "$($Config.Id)_$Version.paf.exe.manifest.json"
-    if (-not (Test-Path -LiteralPath $mfPath)) { return $true }
-    try {
-        $mf = Get-Content -LiteralPath $mfPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    } catch { return $true }
-    if ($mf.appId -ne $Config.Id -or $mf.version -ne $Version) { return $true }
-
-    # buildFingerprint is the single source of truth: it covers config (minus
-    # the CI-written installed value), resources/icons/hooks/files (with the
-    # versioned-archiveCache exclusion), the shared build engine and the
-    # toolchain pins. buildInputsSha256 stays in manifests as provenance only.
-    #
-    # Comparing those four directory hashes here was wrong twice over: the
-    # lookup used 'resourcesSha256'-style keys that Get-AppInputHashes never
-    # returns, so every real manifest was judged stale and detect could never
-    # reach SKIP; and filesSha256 was recorded by build.ps1 from the full files\
-    # tree while the fingerprint excludes version-keyed caches. One aligned
-    # fingerprint removes both disagreement paths.
-    # A manifest produced before the field existed is treated as stale once,
-    # so legacy manifests get one self-healing sync-only repair.
-    $recorded = if ($mf.PSObject.Properties['buildFingerprint']) { [string]$mf.buildFingerprint } else { '' }
-    if (-not $recorded -or $recorded -ne (Get-InputHashFingerprint -InputHashes $InputHashes)) { return $true }
-    return $false
+    return $all
 }
 
 # Bootstrap tool package specs live here so bootstrap.ps1 and build manifests

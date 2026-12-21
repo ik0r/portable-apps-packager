@@ -8,8 +8,8 @@
   status table. Existing rows are preserved; only matching app rows are updated.
 .PARAMETER FromManifests
   With -RefreshHashes, read version/file/SHA256 from output\*.manifest.json
-  instead of hashing .paf.exe files. Used by the CI sync job, which has the
-  manifests downloaded from Releases but no .paf.exe on its runner.
+  instead of hashing .paf.exe files. Used by CI, which has the freshly built
+  manifests available and refreshes README before committing them.
 .PARAMETER Apps
   With -RefreshHashes, comma-separated config Ids to consider. Used by CI so a
   failed build leg's stale checkout manifest cannot refresh a README row.
@@ -38,7 +38,7 @@ $ErrorActionPreference = 'Stop'
 
 # Compare-Version now lives in common.ps1 (shared with the version resolvers).
 
-# Get-VersionSortKey lives in common.ps1 (shared with sync-and-commit.ps1).
+# Get-VersionSortKey lives in common.ps1 (shared with the README merge).
 
 function Set-InstalledVersion {
     param([string]$AppName, [string]$Version, [object]$Tools)
