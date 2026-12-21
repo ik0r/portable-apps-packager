@@ -18,9 +18,12 @@
   package has built and verified.
 
   Outputs to $env:GITHUB_OUTPUT (BOM-less UTF-8):
-    apps=<JSON array of {app,id,version,tag}>   # build plan
+    apps=<JSON array of plan entries>   # one per app to build
     ids=<comma-separated app directory names>
     count=<number of apps to build>
+
+  Each plan entry carries the fully resolved build inputs so no downstream job
+  probes again: app,id,version,tag,url,fallback,sha256,shaSource.
 
   Also writes logs\check-latest.json (version report) and
   logs\build-plan.json (this run's plan) for audit.
@@ -121,7 +124,11 @@ function Invoke-DetectMain {
         }
         $id = [string]$cfg.Id
         try {
-            $info = Resolve-VersionSource -Config $cfg -VersionOnly
+            # Full resolve (not -VersionOnly): the plan carries the resolved
+            # URL/SHA so build.ps1 never probes again. This keeps detect the
+            # single source of truth and makes the tag deterministic across
+            # the matrix leg and finalize. It reads web/API text only — no ZIP.
+            $info = Resolve-VersionSource -Config $cfg
             $version = [string]$info.Version
             if (-not $version) { throw 'empty version from probe' }
             if ($version -eq 'ERR' -or $version -eq '?') { throw "unresolved version '$version'" }
@@ -136,6 +143,11 @@ function Invoke-DetectMain {
             Write-Log "$id`: version probe failed, skipping - $_" 'WARN'
             continue
         }
+
+        # Same pin precedence as build.ps1: an explicit config pin wins over
+        # the probe's digest (GitHub digest / sidecar).
+        $planSha = if ($cfg.ExpectedSha256) { [string]$cfg.ExpectedSha256 } else { [string]$info.ExpectedSha256 }
+        $planShaSource = if ($cfg.ExpectedSha256) { 'config' } else { [string]$info.ExpectedShaSource }
 
         $tag = '{0}-{1}' -f (ConvertTo-TagToken $id), (ConvertTo-TagToken $version)
         $exists = ((Invoke-GhNative -Arguments @('release', 'view', $tag)) -eq 0)
@@ -154,14 +166,26 @@ function Invoke-DetectMain {
         } else {
             Write-Log "BUILD $id $version -> $tag" 'OK'
         }
-        $plan += [ordered]@{ app = $d.Name; id = $id; version = $version; tag = $tag }
+        $plan += [ordered]@{
+            app       = $d.Name
+            id        = $id
+            version   = $version
+            tag       = $tag
+            url       = [string]$info.Url
+            fallback  = [string]$info.Fallback
+            sha256    = $planSha
+            shaSource = $planShaSource
+        }
     }
 
     Write-Utf8NoBom (Join-Path $tools.LogsDir 'check-latest.json') ((ConvertTo-Json -InputObject $rows -Depth 6) + "`n")
     Write-Utf8NoBom (Join-Path $tools.LogsDir 'build-plan.json') ((ConvertTo-Json -InputObject $plan -Depth 6) + "`n")
 
     $matrix = @($plan | ForEach-Object {
-        [ordered]@{ app = $_.app; id = $_.id; version = $_.version; tag = $_.tag }
+        [ordered]@{
+            app = $_.app; id = $_.id; version = $_.version; tag = $_.tag
+            url = $_.url; fallback = $_.fallback; sha256 = $_.sha256; shaSource = $_.shaSource
+        }
     })
     $appsJson = ConvertTo-Json -InputObject $matrix -Compress -Depth 6
     if (-not $appsJson -or $appsJson -eq '{}') { $appsJson = '[]' }

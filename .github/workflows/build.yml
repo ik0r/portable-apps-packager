@@ -1,17 +1,17 @@
 name: Build PortableApps installers
 
-# Deliberately simple: one job owns the whole lifecycle.
+# Three jobs, each with one responsibility:
 #
-#   push          -> paths-filter names the apps whose own directory changed
-#                    (shared script/workflow change selects every app)
-#   schedule      -> probe all versions; publish only when <AppId>-<Version>
-#                    has no Release yet
-#   manual        -> build the requested apps (or all), republishing tags
+#   detect    - read-only: paths-filter (push) or version probe (schedule);
+#               outputs the plan AND the resolved version/URL/hash per app.
+#   build     - matrix: one leg per app, builds + publishes <AppId>-<Version>
+#               to that app's own Release. No git writes.
+#   finalize  - downloads the published manifests and writes back config.json,
+#               README and the git-tracked caches in ONE commit. No recompute.
 #
-# build.ps1, `gh release create`, the config/README/manifest write-back and the
-# commit all happen on the SAME runner. There is no second job, no manifest
-# download, no fingerprint and no state reconciliation. GITHUB_TOKEN pushes do
-# not re-trigger this workflow, so the write-back cannot start a loop.
+# All three use the default checkout (the triggering commit) — no ref:main and
+# no cross-runner state guessing. GITHUB_TOKEN pushes do not re-trigger this
+# workflow, so finalize's commit cannot start a loop.
 
 on:
   workflow_dispatch:
@@ -35,9 +35,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  detect:
     runs-on: windows-latest
-    timeout-minutes: 120
+    timeout-minutes: 30
+    outputs:
+      apps: ${{ steps.detect.outputs.apps }}
+      count: ${{ steps.detect.outputs.count }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -99,15 +102,48 @@ jobs:
           APPS: ${{ inputs.apps }}
         run: .\scripts\detect.ps1 -Event $env:EVENT -Changed $env:CHANGED -Apps $env:APPS
 
+  build:
+    needs: detect
+    if: needs.detect.outputs.count != '0'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.detect.outputs.apps) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
       - name: Verify / bootstrap PortableApps tools
-        if: steps.detect.outputs.count != '0'
         shell: powershell
         run: .\scripts\bootstrap.ps1
 
-      - name: Build, publish and write back
-        if: steps.detect.outputs.count != '0'
+      - name: Build and publish ${{ matrix.app.id }}
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
-          PLAN: ${{ steps.detect.outputs.apps }}
-        run: .\scripts\publish.ps1 -Plan $env:PLAN
+          PLAN_ENTRY: ${{ toJSON(matrix.app) }}
+        run: .\scripts\publish.ps1 -PlanEntry $env:PLAN_ENTRY
+
+  finalize:
+    needs: [detect, build]
+    # Run even if some matrix legs failed, so successful apps still write back.
+    # Skip only when detect produced no plan or detect itself failed.
+    if: always() && needs.detect.result == 'success' && needs.detect.outputs.count != '0'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify / bootstrap PortableApps tools
+        shell: powershell
+        run: .\scripts\bootstrap.ps1
+
+      - name: Write back published state
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAN: ${{ needs.detect.outputs.apps }}
+        run: .\scripts\finalize.ps1 -Plan $env:PLAN

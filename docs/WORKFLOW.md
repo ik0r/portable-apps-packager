@@ -53,16 +53,13 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 
 ## CI 按应用增量构建与 Release
 
-`.github/workflows/build.yml` **只有一个 job**：构建、发 Release、回写状态、提交推送都在同一台 runner 上完成。没有第二个 job、没有 manifest 下载、没有指纹、没有状态对账——这是参考 `atlassian-crack` 简化后的形态。
+`.github/workflows/build.yml` 是**三个 job**，每个只做一件事：
 
-1. **触发**：推送 `main`、每周日 18:00（北京时间）计划任务、手动 `workflow_dispatch`。
-2. **判定来源**：
-   - **push**：`dorny/paths-filter@v4` 直接按 `apps/<name>/**` 判断哪些应用目录变了。改 `scripts/**`、`.github/workflows/**` 或 `apps/_template/**` 则重建全部（共享引擎变化的级联，与参考仓库 agent 变更重建所有镜像同理）。只改 README / docs 不会触发任何构建。
-   - **schedule**：`scripts\detect.ps1` 逐个探测版本，只有当 `<AppId>-<版本>` 这个 Release 不存在时才构建。版本号来自上游，tag 不需要指纹。
-   - **手动**：`apps` 填 `all`（默认）或逗号分隔子集，选中应用一律重建并重新发布。
-3. **发布**：tag 为 `<AppId>-<版本>`，assets 只有该应用的 `.paf.exe` + `.manifest.json`，标题 `<AppId> <版本>`。在 Release 列表搜应用名即可下载对应安装包。先构建、`-Verify` 自检通过，才删除旧 Release 并重建；失败不会破坏旧包。单个应用构建失败不会阻断其它应用，未成功的应用不会被回写。
-4. **回写**：`scripts\publish.ps1` 在同一 job 内 `Set-ConfigJsonProperty` 写回 `version.installed`，用刚生成的 manifest 经 `check.ps1 -RefreshHashes -FromManifests` 刷新 README，然后提交并推送。只暂存 `apps\*\config.json` / `README.md` / `output\*.manifest.json`，以及**本次重建应用**的 `files\`（版本化 archiveCache 就在这台 runner 上由 build 替换，不需要从 Release 取回）。其他应用手工维护的 `files\` 输入不会被扫入。`.paf.exe` 仍 gitignore，只在 Release 分发。`GITHUB_TOKEN` 推送不会再次触发 workflow，所以回写不会形成循环。
-5. **清单**：manifest 仍记录 `buildInputsSha256` 作为溯源，但**不参与任何判定**；目录内容变化由 push 的 git diff 捕获，版本变化由 Release tag 是否存在捕获。
+1. **detect**（只读）：决定本次构建哪些应用，并把每个应用的版本/URL/SHA **解析好**写进 plan（`apps` 输出）。push 用 `dorny/paths-filter@v4` 按 `apps/<name>/**` 判断目录变化；schedule 逐个探测版本，仅当 `<AppId>-<版本>` 的 Release 不存在时纳入；手动按 `apps` 选子集。改 `scripts/**`、workflow 或 `_template` 则重建全部。detect 只读网页/API 文本，不下载 ZIP，不写 git。
+2. **build**（matrix 并行）：`fromJSON(needs.detect.outputs.apps)` 一个 leg 一个应用。每个 leg checkout 默认 commit（**不用 `ref: main`**），bootstrap 工具后调 `publish.ps1 -PlanEntry <该应用 plan 条目>`：build.ps1 用 plan 里解析好的版本/URL/SHA 构建（`-PlanEntry`，不再联网探测版本），`-Verify` 通过后发 `<AppId>-<版本>` Release，assets 只有该应用的 `.paf.exe` + manifest。leg 不写任何 git 状态，所以 17 个并行 leg 不会抢 main。fail-fast 关闭，单个失败不影响其它。
+3. **finalize**（一次写回）：`if: always()`，即使部分 leg 失败也跑，只处理 Release 确实存在且 manifest 版本匹配 plan 的应用。对每个应用从该 Release 下载几 KB manifest 到临时目录，读字段：`version` → `config.json` 的 `version.installed`；`packageSha256` 经 `check.ps1 -RefreshHashes -FromManifests` 刷新 README；有 `cacheFile` 的 git 跟踪 archiveCache 应用按 `upstreamUrl`/`upstreamSha256` 用 `Invoke-Download` 还原到 `files/<cacheFile>`（哈希命中零网络）并清理旧版本。然后提交 `apps\*\config.json` / `README.md` / `output\*.manifest.json` 和**确实恢复过缓存**的应用的 `files\`，push 一次。其他应用手工维护的 `files\` 输入不会被扫入。`.paf.exe` 仍 gitignore，只在 Release 分发；`GITHUB_TOKEN` 推送不触发 workflow，回写不成环。缓存还原若因上游漂移失败只告警跳过，不阻断其他应用的状态回写。
+
+三个 job 都用**默认 checkout（触发 commit）**，没有 `ref: main`、没有跨 runner 状态猜测、没有 artifact、没有指纹。manifest 的 `buildInputsSha256` 仅作溯源，不参与判定；目录变化由 push 的 git diff 捕获，版本变化由 Release tag 是否存在捕获。版本只在 detect 探测一次，build 和 finalize 全程消费现成值。
 
 手动运行只有一个输入：`apps` = `all`（默认）或逗号分隔子集，如 `pixpin,snipaste`。目录名（`pixpin`）和 config Id（`PixPinPortable`）都接受，大小写不敏感。要重打同版本包，手动指定该应用即可。
 
@@ -74,7 +71,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 .\scripts\detect.ps1 -Event workflow_dispatch -Apps pixpin,snipaste
 ```
 
-会打印 `apps=`（构建矩阵）、`ids=`、`count=`，并写 `logs\build-plan.json` / `logs\check-latest.json`。
+会打印 `apps=`（构建矩阵 JSON 数组，每个条目含 `app/id/version/tag/url/fallback/sha256/shaSource`）、`ids=`、`count=`，并写 `logs\build-plan.json` / `logs\check-latest.json`。matrix leg 用 `toJSON(matrix.app)` 把单个条目传给 `publish.ps1 -PlanEntry`，finalize 用整个 `apps` 数组。
 
 > 切换到新 tag 格式后，旧 Release 的名称不同，第一次计划任务会为每个应用各建一个 `<AppId>-<版本>` Release（一次性全量）；之后只有版本变化或目录变化才会重建。
 
@@ -90,8 +87,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 | 启动弹 `You can't [DirectoriesMove] settings` | 数据目录叫 `settings`，撞上 Launcher 保留键名。`DataDirectories` 用 `{Name: "<别的名字>", Target: "settings"}` 改 Data 键，`SeedDataFiles` 用 `{From, To}` 跟随。见实现说明 4.2 |
 | `check.ps1` 一直提示旧版本 | `config.json` 的 `version.installed` 没更新 |
 | 编译很慢 | Electron 应用约 100~190 MB，NSIS LZMA 压缩需几分钟，属正常 |
-| Actions artifact 会不会占空间额度？ | 不会。本流程没有任何 `upload-artifact` / `download-artifact`，也没有第二个 job 回传清单；`.paf.exe` 始终只在 Release 资产里，仓库只提交几 KB 的 manifest 和几百 KB 的版本化缓存 |
-| 新增 tracked archiveCache 应用要注意什么？ | `bytes.path` 用 `files\xxx-{version}.zip` 放进 `apps\<app>\files\` 并 git 跟踪。build 和回写在同一个 job，新 ZIP/删掉的旧 ZIP 直接由 `publish.ps1` 随当次提交写回 main，不需要从 Release 恢复。不要用固定文件名或把大文件塞进 `files\` |
+| Actions artifact 会不会占空间额度？ | 不会。本流程没有任何 `upload-artifact` / `download-artifact`；`.paf.exe` 始终只在 Release 资产里，finalize 只从 Release 下载几 KB 的 manifest，仓库只提交几 KB 的 manifest 和几百 KB 的版本化缓存 |
+| 新增 tracked archiveCache 应用要注意什么？ | `bytes.path` 用 `files\xxx-{version}.zip` 放进 `apps\<app>\files\` 并 git 跟踪。build 的 manifest 会记 `cacheFile`，finalize 从该 Release 的 `upstreamUrl`/`upstreamSha256` 把新 ZIP 下载回 `files/` 并删旧版本，随当次提交写回 main（哈希命中时零网络）。上游防止缓存丢失，且版本没变时 build/finalize 都命中缓存、不会重复下载。不要用固定文件名或把大文件塞进 `files\` |
 | NSIS 报超长路径 / 打不开 `.nativecodeanalysis.xml` | 已排除 `obj\`、`*.tlog`、`*.nativecodeanalysis.xml`、`*.lastbuildstate`；新软件如有类似文件继续补 `ExcludePaths` / `/XF` |
 | 找不到主 EXE / 升级后 launcher 失效 | 以官方 zip 内实际文件名为准设 `shape.mainExePattern`；文件名带版本号的（MobaXterm）再设 `shape.launcherExe` 归一化 |
 | launcher 启动失败 | 检查 `Launcher\<AppId>.ini` 的 `ProgramExecutable`，相对 `App\`、单反斜杠，如 `Netcatty\Netcatty.exe` |

@@ -15,6 +15,10 @@
   For permanently git-tracked sources use Config.LocalSourceDir instead.
 .PARAMETER NoUpdateCheck
   Use InstalledVersion from config instead of querying upstream for the latest.
+.PARAMETER PlanEntry
+  JSON object {version,url,fallback,sha256,shaSource} already resolved by
+  detect.ps1. When supplied, build skips all version/URL probing and uses these
+  exact values, so the matrix leg builds precisely what detect decided.
 .PARAMETER DryRun
   Only resolve versions and report, do not build.
 .PARAMETER Verify
@@ -33,6 +37,7 @@ param(
     [switch]$Force,
     [string]$InstalledSource,
     [switch]$NoUpdateCheck,
+    [string]$PlanEntry,
     [switch]$DryRun,
     [switch]$Verify,
     [switch]$CleanStage,
@@ -311,7 +316,7 @@ function Build-Installer {
 # Resolve version/url, build the context, run the pre-build hook (which may
 # override version/url/fallback). Returns $null via $ctx.Skip when output exists.
 function Initialize-BuildContext {
-    param([object]$AppDir, [object]$Tools, [switch]$NoUpdateCheck, [switch]$UseLocalSource, [switch]$Force, [switch]$DryRun)
+    param([object]$AppDir, [object]$Tools, [object]$Resolved, [switch]$NoUpdateCheck, [switch]$UseLocalSource, [switch]$Force, [switch]$DryRun)
     $appName = $AppDir.Name
     $Config = Read-AppConfig -AppDir $AppDir.FullName
     $ctx = @{ Name = $appName; Config = $Config; AppDir = $AppDir.FullName; Tools = $Tools; Skip = $false; HashManifestPath = $null }
@@ -319,7 +324,18 @@ function Initialize-BuildContext {
     # A local source build must not query the network for a version it will
     # never download, otherwise an offline build silently fails on a dead link.
     if ($UseLocalSource) { $NoUpdateCheck = $true }
-    if ($NoUpdateCheck) {
+
+    # PlanEntry (CI matrix leg): consume the version/URL/hash detect.ps1 already
+    # resolved. No network probe, no dependence on config's stale installed
+    # version — the tag is deterministic and matches detect's decision.
+    if ($Resolved) {
+        $ctx.Version = [string]$Resolved.version
+        $ctx.Url = [string]$Resolved.url
+        $ctx.Fallback = [string]$Resolved.fallback
+        $ctx.ExpectedSha256 = [string]$Resolved.sha256
+        $ctx.ExpectedShaSource = if ($Resolved.shaSource) { [string]$Resolved.shaSource } else { 'none' }
+        Write-Log "Using resolved plan entry: $($ctx.Version)  $($ctx.Url)"
+    } elseif ($NoUpdateCheck) {
         $ctx.Version = $Config.InstalledVersion
         $ctx.Url = $Config.CurrentDownloadUrl
         $ctx.Fallback = $null
@@ -477,6 +493,12 @@ function Get-AppSourceRoot {
         # the network entirely ("no version change / bytes already present").
         $cache = Get-AppArchiveCachePath -Config $Config -AppDir $Context.AppDir -Tools $Context.Tools -Version $Context.Version
         $dl = $cache.Path
+        # Record the repo-relative path in the manifest so the finalize job can
+        # re-materialize this exact tracked cache from upstreamUrl/Sha256.
+        if ($cache.Tracked) {
+            $rel = $cache.Path.Substring($Context.AppDir.Length).TrimStart('\', '/') -replace '\\', '/'
+            $Context.CacheFile = $rel
+        }
     } else {
         # bytes.source=download: cache by URL leaf in gitignored downloads\.
         # Fixed URLs that overwrite in place should use archiveCache + {version}.
@@ -689,6 +711,7 @@ function Write-BuildManifest {
     $hashOrigin = if ($Context.HashOrigin) { $Context.HashOrigin }
                   elseif ($sourceKind -eq 'downloaded') { $Context.ExpectedShaSource }
                   else { 'none' }
+    $cacheFile = if ($Context.CacheFile) { [string]$Context.CacheFile } else { $null }
     $manifest = [ordered]@{
         schema            = 1
         appId             = $Config.Id
@@ -702,6 +725,10 @@ function Write-BuildManifest {
         hashOrigin        = $hashOrigin
         configDownloadUrl = $Config.CurrentDownloadUrl   # provenance hint only
         dimensions        = $Config._dims                # authored 3D model (probe/source/shape/tracked)
+        # Repo-relative path of a git-tracked versioned archiveCache (e.g.
+        # "files/hashmyfiles-2.53.zip"). Absent for all other apps. finalize.ps1
+        # uses it with upstreamUrl/upstreamSha256 to re-materialize the bytes.
+        cacheFile         = $cacheFile
         packageFile       = Split-Path $PackagePath -Leaf
         packageSha256     = Get-FileHashSHA256 $PackagePath
         verified          = $null                   # patched by -Verify after build
@@ -756,6 +783,11 @@ function Complete-PafBuild {
 }
 
 # ---- main: thin orchestration over the stages above ----
+$resolved = $null
+if ($PlanEntry) {
+    try { $resolved = $PlanEntry | ConvertFrom-Json }
+    catch { throw "Invalid -PlanEntry JSON: $_" }
+}
 $appDirs = Get-AppDirs -Name $App
 $results = @()
 
@@ -764,7 +796,7 @@ foreach ($appDir in $appDirs) {
     # Isolate each app so `-App all` builds the rest and reports a summary
     # instead of aborting on the first failure (config errors, dead links...).
     try {
-        $ctx = Initialize-BuildContext -AppDir $appDir -Tools $tools -NoUpdateCheck:$NoUpdateCheck -UseLocalSource:([bool]$InstalledSource) -Force:$Force -DryRun:$DryRun
+        $ctx = Initialize-BuildContext -AppDir $appDir -Tools $tools -Resolved $resolved -NoUpdateCheck:$NoUpdateCheck -UseLocalSource:([bool]$InstalledSource) -Force:$Force -DryRun:$DryRun
         if ($ctx.Skip) {
             $results += [pscustomobject]@{ App = $appDir.Name; Result = 'SKIP'; Version = $ctx.Version; Detail = 'output exists or DryRun' }
             continue

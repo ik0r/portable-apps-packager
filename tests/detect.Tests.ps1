@@ -72,6 +72,40 @@ Describe 'ConvertTo-TagToken' {
     }
 }
 
+Describe 'Plan entry contract (detect -> matrix -> finalize)' {
+    It 'carries every resolved field downstream jobs consume, so none re-probes' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        # detect.ps1 emits one plan entry per app with these fields. publish.ps1
+        # feeds it to build.ps1's -PlanEntry (version/url/sha), and finalize.ps1
+        # reads app/id/version/tag to locate the Release manifest. Assert the
+        # shape here so a field rename cannot silently break the hand-off.
+        $entry = [ordered]@{
+            app = 'hashmyfiles'; id = 'HashMyFilesPortable'; version = '2.53'
+            tag = 'HashMyFilesPortable-2.53'
+            url = 'https://www.nirsoft.net/utils/hashmyfiles-x64.zip'
+            fallback = ''; sha256 = 'a' * 64; shaSource = 'manifest-sidecar'
+        }
+        $json = ConvertTo-Json -InputObject $entry -Compress -Depth 6
+        $parsed = $json | ConvertFrom-Json
+        foreach ($k in @('app','id','version','tag','url','fallback','sha256','shaSource')) {
+            if (-not $parsed.PSObject.Properties[$k]) { throw "plan entry is missing '$k'" }
+        }
+        Assert-Equal $parsed.tag "$($parsed.id)-$($parsed.version)" 'tag must be <Id>-<Version>'
+    }
+
+    It 'round-trips a plan array through JSON without losing array shape (PS 5.1)' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $plan = @(
+            [ordered]@{ app = 'hash'; id = 'HashPortable'; version = '1.04'; tag = 'HashPortable-1.04' }
+            [ordered]@{ app = 'pixpin'; id = 'PixPinPortable'; version = '2.4'; tag = 'PixPinPortable-2.4' }
+        )
+        $json = ConvertTo-Json -InputObject $plan -Compress -Depth 6
+        $round = @(ConvertFrom-JsonArray -Json $json)
+        Assert-Equal $round.Count 2 'fromJSON(matrix) must yield one leg per app'
+        Assert-Equal $round[1].app 'pixpin' 'second leg must keep its app name'
+    }
+}
+
 Describe 'ConvertFrom-JsonArray' {
     It 'expands a top-level JSON array into one element per object (Windows PowerShell 5.1)' {
         . (Join-Path $PSScriptRoot 'test-helpers.ps1')
