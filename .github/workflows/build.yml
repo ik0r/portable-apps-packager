@@ -1,25 +1,39 @@
 name: Build PortableApps installers
 
-# Build all 15 apps on Windows and publish the .paf.exe files to a Release.
-# Version strategy: online probes fetch the latest version; fixed/locked apps
-# (bandizip6, honeyview, airplay, hfs2) stay pinned per their config.json.
-# A build/Release is published only when the resolved version set changes;
-# manual runs can pass force=true to rebuild the same version set.
-# After publishing, sync-and-commit.ps1 writes the resolved versions back into
-# config.json + README and commits the manifests, so no local build/push is
-# needed. GITHUB_TOKEN pushes do not re-trigger this workflow (no build loop).
+# Per-app incremental build. Each app has its own Release tag
+#   <AppId>-<Version>-<12-hex build fingerprint>
+# and that Release contains ONLY that app's .paf.exe + manifest. Users can find
+# a single installer by searching the Release list for the app name.
+#
+# scripts\detect.ps1 probes versions and compares the fingerprint against the
+# Release tags. Unchanged apps are skipped, so adding more apps does not make
+# every run rebuild the whole catalogue. A shared script/toolchain change
+# naturally invalidates every app's fingerprint (same cascade as the reference
+# repo rebuilding all images when its agent changes).
+#
+# Manual runs: `apps` = "all" (default) or a comma-separated subset such as
+# "pixpin,snipaste"; `force` republishes the exact same inputs.
+#
+# GITHUB_TOKEN pushes from the sync job do NOT re-trigger this workflow.
+
 on:
   workflow_dispatch:
     inputs:
+      apps:
+        description: 'Build targets: "all", or comma-separated app names/Ids e.g. "pixpin,snipaste"'
+        required: false
+        default: 'all'
+        type: string
       force:
-        description: 'Rebuild and republish even if versions are unchanged'
-        type: boolean
+        description: 'Rebuild and republish even if the Release tag already exists'
+        required: false
         default: false
+        type: boolean
   schedule:
-    # Every Sunday 18:00 Beijing time (UTC 10:00). Public repos stay free;
-    # scheduled workflows are paused after 60 days of repo inactivity, but each
-    # build/Release counts as activity.
+    # Every Sunday 18:00 Beijing time (UTC 10:00).
     - cron: '0 10 * * 0'
+  push:
+    branches: [main]
 
 permissions:
   contents: write
@@ -29,76 +43,108 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  changes:
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 20
+    outputs:
+      apps: ${{ steps.detect.outputs.apps }}
+      appids: ${{ steps.detect.outputs.appids }}
+      count: ${{ steps.detect.outputs.count }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # Detect first, before bootstrapping tools: check.ps1 only resolves
-      # versions over the network, so an unchanged week downloads nothing.
-      # Logic lives in scripts\detect.ps1 (stable version-set fingerprint, gh
-      # tag probe, force delete, GITHUB_OUTPUT) so it is locally testable and
-      # the workflow stays declarative.
-      - name: Detect version changes
+      - name: Decide which apps changed
         id: detect
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
+          APPS: ${{ inputs.apps }}
           FORCE: ${{ inputs.force }}
         run: |
-          .\scripts\detect.ps1 -Force:($env:FORCE -eq 'true')
+          $apps = if ($env:APPS) { $env:APPS } else { 'all' }
+          .\scripts\detect.ps1 -Apps $apps -Force:($env:FORCE -eq 'true')
+
+      # The sync job needs the exact version report produced here, so it does
+      # not have to re-probe (and cannot drift from the decision).
+      - name: Upload version report
+        if: steps.detect.outputs.count != '0'
+        uses: actions/upload-artifact@v4
+        with:
+          name: version-report
+          path: logs/check-latest.json
+          retention-days: 1
+
+  build:
+    needs: changes
+    if: needs.changes.outputs.count != '0'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.apps) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
 
       - name: Verify / bootstrap PortableApps tools
-        if: steps.detect.outputs.should_build == 'true'
         shell: powershell
         run: .\scripts\bootstrap.ps1
 
-      - name: Build all installers (latest versions, self-verify)
-        if: steps.detect.outputs.should_build == 'true'
+      - name: Build ${{ matrix.id }} ${{ matrix.version }}
         shell: powershell
-        run: .\scripts\build.ps1 -App all -Force -Verify -CleanStage
+        run: .\scripts\build.ps1 -App '${{ matrix.app }}' -Force -Verify -CleanStage
 
-      - name: Publish Release
-        if: steps.detect.outputs.should_build == 'true'
+      - name: Publish ${{ matrix.id }} to its own Release
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           . .\scripts\gh-helpers.ps1
-          $tag = "${{ steps.detect.outputs.tag }}"
+          $pkg = Join-Path (Get-Location) ('output\' + '${{ matrix.id }}_${{ matrix.version }}.paf.exe')
+          if (-not (Test-Path -LiteralPath $pkg)) { throw "Package not found: $pkg" }
+          $assets = @($pkg)
+          $mf = "$pkg.manifest.json"
+          if (Test-Path -LiteralPath $mf) { $assets += $mf }
+          $hash = (Get-FileHash -LiteralPath $pkg -Algorithm SHA256).Hash.ToLowerInvariant()
+          $notes = "App: ${{ matrix.id }}`nVersion: ${{ matrix.version }}`nTag: ${{ matrix.tag }}`nSource commit: $env:GITHUB_SHA`nSHA256: $hash"
 
-          # Keep the versioned filenames produced by build.ps1 (e.g.
-          # HashPortable_1.04.paf.exe). Each becomes a separate Release asset,
-          # so users can download a single app without fetching all 15.
-          $packages = @(Get-ChildItem -Path 'output\*.paf.exe' -File)
-          if ($packages.Count -eq 0) { throw 'No .paf.exe produced; refusing to publish an empty Release' }
-          $assets = @($packages.FullName)
-
-          # Attach ONLY the manifest matching each package just built. output\
-          # is git-tracked and also holds stale manifests from older versions
-          # (e.g. Bitwarden 2026.11.1 after 2026.11.2 shipped); a wildcard
-          # Get-ChildItem would upload those leftovers into the Release too.
-          foreach ($pkg in $packages) {
-            $mf = "$($pkg.FullName).manifest.json"
-            if (Test-Path -LiteralPath $mf) { $assets += $mf }
+          # Force reruns replace the old Release only AFTER the new package
+          # exists and passed -Verify. --cleanup-tag also removes the tag so
+          # `gh release create` starts from a clean slate.
+          $tag = '${{ matrix.tag }}'
+          if ((Invoke-GhNative -Arguments @('release', 'view', $tag)) -eq 0) {
+            $del = Invoke-GhNative -Arguments @('release', 'delete', $tag, '--yes', '--cleanup-tag') -ShowOutput
+            if ($del -ne 0) { throw "gh release delete failed for $tag (exit $del)" }
           }
-
-          $notes = "Automated build of $($packages.Count) PortableApps installers from commit $env:GITHUB_SHA. Versioned filenames; SHA256 in the attached manifests."
-          $ghArgs = @('release', 'create', $tag) + $assets + @('--title', "PAF build $(Get-Date -Format 'yyyy-MM-dd')", '--notes', $notes)
-          $createCode = Invoke-GhNative -Arguments $ghArgs -ShowOutput
-          if ($createCode -ne 0) { throw "gh release create failed (exit $createCode)" }
+          $ghArgs = @('release', 'create', $tag) + $assets + @(
+            '--title', '${{ matrix.id }} ${{ matrix.version }}', '--notes', $notes
+          )
+          $code = Invoke-GhNative -Arguments $ghArgs -ShowOutput
+          if ($code -ne 0) { throw "gh release create failed for $tag (exit $code)" }
           exit 0
 
-      # Write the resolved versions back into config.json + README status table
-      # and commit the tracked manifests, so the repo stays in sync without a
-      # local build/push. Only config/README/manifest are staged (.paf.exe stay
-      # gitignored; Releases are the distribution channel). No-op when nothing
-      # changed (e.g. force-rebuild of an unchanged version set).
+  sync:
+    needs: [changes, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.changes.outputs.count != '0' }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download version report
+        uses: actions/download-artifact@v4
+        with:
+          name: version-report
+          path: logs
+
+      # Only apps that were actually built get their installed version synced.
+      # A failed/excluded app must never be marked as installed.
       - name: Sync versions and commit
-        if: steps.detect.outputs.should_build == 'true'
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
-        run: .\scripts\sync-and-commit.ps1
+          APPS: ${{ needs.changes.outputs.appids }}
+        run: .\scripts\sync-and-commit.ps1 -Apps $env:APPS

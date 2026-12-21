@@ -1,88 +1,218 @@
 <#
 .SYNOPSIS
-  Resolve the latest version of every app, decide whether a fresh build/Release
-  is needed, and emit the decision to GITHUB_OUTPUT for later workflow steps.
+  Decide WHICH apps need a rebuild, one app at a time.
 
 .DESCRIPTION
-  Runs check.ps1 (network version probes), computes a stable tag from the
-  sorted app=version set, checks whether a Release with that tag already exists
-  (via gh), and - when Force is set - deletes an existing Release to rebuild.
+  Replaces the old "one global tag for all apps" detector. For each selected app
+  this script:
 
-  Outputs two keys to $env:GITHUB_OUTPUT (BOM-less UTF-8):
-    tag=<build-<12-hex-fingerprint>>
-    should_build=<true|false>
+    1. Resolves the upstream version (network probe, no bytes downloaded).
+    2. Computes a stable build fingerprint from everything that can change the
+       produced .paf.exe: config.json (with the CI-synced installed version
+       normalized away), resources\, icons\, hooks\, and the shared build
+       engine (scripts + toolchain pins).
+    3. Builds a per-app Release tag:  <AppId>-<Version>-<12-hex fingerprint>.
+       The tag is searchable by app name in the Release list, and the matching
+       Release contains ONLY that app's .paf.exe + manifest.
+    4. Checks whether that Release already exists via `gh release view`. An
+       unchanged app is skipped; a changed app is added to the build plan.
+       With -Force an existing Release is slated for replacement; the publish
+       step deletes it only after the new package has built and verified.
+
+  Outputs to $env:GITHUB_OUTPUT (BOM-less UTF-8):
+    apps=<JSON array of {app,id,version,tag}>   # matrix.include in build.yml
+    appids=<comma-separated config Ids>         # -Apps for sync-and-commit.ps1
+    count=<number of apps to build>
+
+  Also writes logs\check-latest.json (merged version report for the sync job)
+  and logs\build-plan.json (full plan, including fingerprints) for local audits.
+
+.PARAMETER Apps
+  'all' (default), or a comma-separated subset. Accepts both the app directory
+  name (e.g. pixpin) and the config Id (e.g. PixPinPortable), case-insensitive.
 
 .PARAMETER Force
-  Delete an existing Release for this version set before rebuilding.
+  Delete an existing Release for the resolved tag before rebuilding it. Use
+  this only when you intentionally want to republish identical inputs.
 
 .NOTES
-  check.ps1 ends with `exit 0`, so it MUST be invoked as a child process (&),
-  never dot-sourced, or it would exit this script early.
+  Every probe is isolated: one broken app config or dead version URL is logged
+  and skipped instead of aborting the whole run.
 
-  The GitHub Actions `shell: powershell` wrapper appends
-  `if (Test-Path variable:\LASTEXITCODE) { exit $LASTEXITCODE }`, so a handled
-  non-zero gh exit would otherwise fail the step. State travels via
-  GITHUB_OUTPUT, and the exit code is set explicitly on both paths.
+  `gh` leaves a non-zero $LASTEXITCODE behind for "release not found", so the
+  script ends with an explicit exit 0/1 (the Actions powershell wrapper would
+  otherwise fail the step).
+
+  Run locally WITHOUT GITHUB_OUTPUT to print the decisions to stdout:
+    .\scripts\detect.ps1
+    .\scripts\detect.ps1 -Apps pixpin,snipaste
 #>
-param([switch]$Force)
+param(
+    [string]$Apps = 'all',
+    [switch]$Force
+)
 
 $ErrorActionPreference = 'Stop'
-try {
-    $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-    # gh and check.ps1 resolve the repo from cwd; do not depend on the caller's.
-    Set-Location $repoRoot
-    . (Join-Path $PSScriptRoot 'gh-helpers.ps1')
+$root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+Set-Location $root
+. (Join-Path $PSScriptRoot 'common.ps1')
+. (Join-Path $PSScriptRoot 'gh-helpers.ps1')
 
-    # 1. Resolve versions for all apps. Child process: check.ps1 calls `exit 0`,
-    #    which sets $LASTEXITCODE and returns here without killing this script.
-    & (Join-Path $PSScriptRoot 'check.ps1')
-    if ($LASTEXITCODE -ne 0) { throw "check.ps1 failed (exit $LASTEXITCODE)" }
+$tools = Get-ToolPaths
+New-Item -ItemType Directory -Path $tools.LogsDir -Force | Out-Null
 
-    # 2. Load the report. -InputObject + assign-first avoids the PS 5.1 trap
-    #    where piping a top-level JSON array to ConvertFrom-Json yields ONE object.
-    $jsonText = Get-Content (Join-Path $repoRoot 'logs\check-latest.json') -Raw -Encoding UTF8
-    $parsed = ConvertFrom-Json -InputObject $jsonText
-    $rows = @($parsed)
-    if ($rows.Count -eq 0) { throw 'check.ps1 produced no version rows' }
-
-    # Fail loud on any probe error: never silently skip a broken version probe.
-    $bad = @($rows | Where-Object { $_.Latest -eq 'ERR' -or $_.Update -eq '?' })
-    if ($bad.Count -gt 0) {
-        throw "Version check failed for: $(($bad.App) -join ', ')"
-    }
-
-    # 3. Stable fingerprint of the sorted version set (NOT a timestamp: an
-    #    unchanged week must produce the same tag so the skip works).
-    $signature = (@($rows | ForEach-Object { "$($_.App)=$($_.Latest)" } | Sort-Object) -join ';')
-    $sha = [System.Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($signature))
-    $fingerprint = ([BitConverter]::ToString($sha)).Replace('-', '').ToLowerInvariant().Substring(0, 12)
-    $tag = "build-$fingerprint"
-
-    # 4. gh writes "release not found" to stderr for an absent tag (a NORMAL
-    #    first build). Invoke-GhNative keeps that from becoming a terminating
-    #    error and returns the real exit code: 0 only when the tag exists.
-    $exists = ((Invoke-GhNative -Arguments @('release', 'view', $tag)) -eq 0)
-
-    if ($exists -and $Force) {
-        Write-Host "Release $tag exists; force requested - deleting it before rebuild."
-        $delCode = Invoke-GhNative -Arguments @('release', 'delete', $tag, '--yes')
-        if ($delCode -ne 0) { throw "gh release delete failed (exit $delCode)" }
-        $exists = $false
-    }
-
-    $shouldBuild = if ($exists) { 'false' } else { 'true' }
-    Write-Host "Version signature: $signature"
-    Write-Host "Release tag: $tag ; should_build=$shouldBuild"
-
-    # 5. Write all GITHUB_OUTPUT values at once as BOM-less UTF-8 (PS 5.1 >>
-    #    emits UTF-16 and breaks output parsing).
-    $out = "tag=$tag`nshould_build=$shouldBuild`n"
-    [System.IO.File]::AppendAllText($env:GITHUB_OUTPUT, $out, (New-Object System.Text.UTF8Encoding($false)))
-
-    # gh probes leave a non-zero $LASTEXITCODE behind; on the runner that fails
-    # the step. State is in GITHUB_OUTPUT, so end explicitly with success.
-    exit 0
-} catch {
-    Write-Host "Detect failed: $_" -ForegroundColor Red
-    exit 1
+# ---------------------------------------------------------------- helpers ---
+function ConvertTo-TagToken {
+    param([string]$Value)
+    $t = $Value -replace '[^A-Za-z0-9._-]', '-'
+    $t = $t -replace '-{2,}', '-'
+    $t = $t.Trim('-', '.')
+    if (-not $t) { $t = 'x' }
+    return $t
 }
+
+# A stable fingerprint of every repo-side input that can change the bytes of
+# this app's .paf.exe. Deliberately EXCLUDES:
+#   - version.installed (written back by CI after each build -> otherwise every
+#     successful build would invalidate its own tag and rebuild forever)
+#   - README.md / output\*.manifest.json (build results, not build inputs)
+#   - logs\ / downloads\ / staging\ (gitignored caches and scratch space)
+function Get-AppBuildFingerprint {
+    param([string]$AppDir)
+
+    $cfgPath = Join-Path $AppDir 'config.json'
+    $text = [System.IO.File]::ReadAllText($cfgPath, (New-Object System.Text.UTF8Encoding($false)))
+    $normalized = [regex]::Replace($text, '("installed"\s*:\s*")[^"]*(")', '$1$2')
+
+    $parts = [ordered]@{}
+    $parts['config'] = Get-TextSha256 -Text $normalized
+    foreach ($sub in @('resources', 'icons', 'hooks')) {
+        $parts[$sub] = Get-DirectoryTreeSha256 -Path (Join-Path $AppDir $sub)
+    }
+
+    # Shared build engine. A change here can change every package, so it is
+    # part of every app's fingerprint (the reference repo rebuilds all images
+    # when its shared agent changes; this is the same cascade, expressed as a
+    # per-app hash instead of a paths-filter rule).
+    $shared = @(
+        'build.ps1', 'common.ps1', 'verify.ps1', 'check.ps1',
+        'bootstrap.ps1', 'gh-helpers.ps1', 'generate_splash.py',
+        'assets/paf_logo.png', 'clean.ps1'
+    )
+    $sb = New-Object System.Text.StringBuilder
+    foreach ($rel in $shared) {
+        $p = Join-Path $PSScriptRoot ($rel -replace '/', '\')
+        if (Test-Path -LiteralPath $p) {
+            [void]$sb.AppendLine("$rel`t$(Get-FileHashSHA256 $p)")
+        }
+    }
+    # bootstrap.ps1 pins are also in common.ps1, but list them explicitly so a
+    # toolchain bump is visible even if the surrounding source is reformatted.
+    foreach ($spec in (Get-BootstrapToolSpecs)) {
+        [void]$sb.AppendLine("tool:$($spec.Name)`t$($spec.Sha)`t$($spec.File)")
+    }
+    $parts['engine'] = Get-TextSha256 -Text $sb.ToString()
+
+    $canonical = (@($parts.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join "`n")
+    return Get-TextSha256 -Text $canonical
+}
+
+# ------------------------------------------------------------ select apps ---
+$appDirs = @(Get-AppDirs)
+$byKey = @{}
+foreach ($d in $appDirs) {
+    $cfg = Read-AppConfig -AppDir $d.FullName
+    $byKey[$d.Name.ToLowerInvariant()] = $d
+    $byKey[[string]$cfg.Id.ToLowerInvariant()] = $d
+}
+
+$requested = @()
+if (-not $Apps -or $Apps -eq 'all') {
+    $requested = $appDirs
+} else {
+    foreach ($token in ($Apps -split ',')) {
+        $key = $token.Trim().ToLowerInvariant()
+        if (-not $key) { continue }
+        if (-not $byKey.ContainsKey($key)) {
+            $valid = @($byKey.Keys | Sort-Object) -join ', '
+            throw "Unknown app '$token'. Valid values: $valid (or 'all')"
+        }
+        $requested += $byKey[$key]
+    }
+}
+# A user may mix a directory name and its Id (e.g. "pixpin,PixPinPortable").
+$seen = @{}
+$requested = @($requested | Where-Object {
+    if ($seen.ContainsKey($_.FullName)) { return $false }
+    $seen[$_.FullName] = $true; return $true
+})
+
+Write-Log "Incremental build: $($requested.Count) app(s) selected; Force=$Force"
+
+# -------------------------------------------------------- decide per app ----
+$rows = @()      # logs\check-latest.json (same shape as check.ps1)
+$plan = @()      # logs\build-plan.json (full, with fingerprint)
+
+foreach ($d in $requested) {
+    $cfg = Read-AppConfig -AppDir $d.FullName
+    $id = [string]$cfg.Id
+    try {
+        $info = Resolve-VersionSource -Config $cfg -VersionOnly
+        $version = [string]$info.Version
+        if (-not $version) { throw 'empty version from probe' }
+        $rows += [pscustomobject]@{
+            App = $id
+            Installed = [string]$cfg.InstalledVersion
+            Latest = $version
+            Update = if (Compare-Version $version $cfg.InstalledVersion) { 'YES' } else { 'no' }
+            Released = $info.ReleaseDate
+        }
+        Write-Log "$id`: installed=$($cfg.InstalledVersion) latest=$version update=$($rows[-1].Update)"
+    } catch {
+        # One bad probe must not block the other apps.
+        Write-Log "$id`: version probe failed, skipping - $_" 'WARN'
+        continue
+    }
+
+    $fp = Get-AppBuildFingerprint -AppDir $d.FullName
+    $tag = '{0}-{1}-{2}' -f (ConvertTo-TagToken $id), (ConvertTo-TagToken $version), $fp.Substring(0, 12)
+
+    $exists = ((Invoke-GhNative -Arguments @('release', 'view', $tag)) -eq 0)
+    if ($exists) {
+        if (-not $Force) {
+            Write-Log "SKIP $id $version`: release $tag already exists"
+            continue
+        }
+        # Do NOT delete here: a failed build must not destroy the last good
+        # Release. The publish step replaces it only after the new package is
+        # built and verified.
+        Write-Log "Force requested: will republish release $tag after build" 'WARN'
+    }
+
+    Write-Log "BUILD $id $version -> $tag" 'OK'
+    $plan += [ordered]@{
+        app = $d.Name; id = $id; version = $version; tag = $tag; fingerprint = $fp
+    }
+}
+
+# -------------------------------------------------------------- outputs -----
+Write-Utf8NoBom (Join-Path $tools.LogsDir 'check-latest.json') ((ConvertTo-Json -InputObject $rows -Depth 6) + "`n")
+Write-Utf8NoBom (Join-Path $tools.LogsDir 'build-plan.json') ((ConvertTo-Json -InputObject $plan -Depth 6) + "`n")
+
+$matrix = @($plan | ForEach-Object {
+    [ordered]@{ app = $_.app; id = $_.id; version = $_.version; tag = $_.tag }
+})
+$matrixJson = ConvertTo-Json -InputObject $matrix -Compress -Depth 6
+$appIds = @($plan | ForEach-Object { $_.id }) -join ','
+$summary = "apps=$matrixJson`nappids=$appIds`ncount=$($plan.Count)`n"
+
+if ($env:GITHUB_OUTPUT) {
+    [System.IO.File]::AppendAllText($env:GITHUB_OUTPUT, $summary, (New-Object System.Text.UTF8Encoding($false)))
+    Write-Host $summary
+} else {
+    Write-Host "--- local decision (no GITHUB_OUTPUT) ---"
+    Write-Host $summary
+}
+
+Write-Log "Decision: $($plan.Count) of $($requested.Count) app(s) need a build."
+exit 0

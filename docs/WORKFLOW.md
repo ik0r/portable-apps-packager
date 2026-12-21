@@ -51,6 +51,32 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 
 构建会改变时间戳，导致同一版本的 `.paf.exe` 哈希每次都不同。每次构建后跑一次 `.\scripts\check.ps1 -RefreshHashes`：它从 `output\` 的产物 + 每个产物旁的 `.manifest.json` **合并** README 状态表（版本/哈希/显示名，按名排序，纯离线）。同 `appId` 只保留版本号最新的一份，匹配行更新、新行追加、其它行原样保留；`output\` 为空时直接跳过，新克隆仓库不会把表格清空。只有显式 `-PruneMissing` 才删除本地已无产物的行（空 `output\` 下拒绝执行）。构建清单 `.manifest.json` 记录上游 URL/SHA256、来源类型与哈希来源、脚本/7-Zip/官方工具包/构建输入指纹、构建时间、产物哈希和 `-Verify` 状态；`-NoUpdateCheck` 只在 config 没有显式 pin 时从它回退 URL/哈希。历史产物缺清单时 RefreshHashes 会自动回填一份标记为 `backfilled` 的精简清单。`-Verify` 失败的产物会被隔离到 `output\_failed\`。未重新构建的旧 manifest 仍是 legacy schema（`asset-digest-or-sidecar`、无构建输入指纹/`verified`），只读消费照常工作；`-Force -Verify` 重建后升级为新 schema。
 
+## CI 增量构建与 Release
+
+`.github/workflows/build.yml` 不再每次构建全部应用，而是按应用粒度判断：
+
+1. **触发**：推送 `main`、每周日 18:00（北京时间）计划任务、手动 `workflow_dispatch`。
+2. **判定**：`scripts\detect.ps1` 对每个应用联网解析版本，并计算稳定指纹 —— `config.json`（把 CI 回写的 `version.installed` 归一化掉）、`resources\` / `icons\` / `hooks\`、共享脚本（build/common/verify/check/bootstrap/gh-helpers/splash 生成器等）与工具链 pin。指纹拼上应用 Id 和版本得到 tag：`<AppId>-<版本>-<12位指纹>`。
+3. **跳过/构建**：`gh release view <tag>` 存在则跳过；不存在才加入构建矩阵。版本升级、资源/图标/hooks/config 变化都会产生新 tag；共享脚本变化会让所有应用指纹变化（与参考仓库“agent 变了就重建所有镜像”是同一思路，只是用指纹表达）。
+4. **发布**：每个应用只发布自己的 `.paf.exe` + `.manifest.json` 到自己的 Release，标题为 `<AppId> <版本>`。在 Release 列表搜索应用名即可下载对应安装包。
+5. **回写**：全部构建成功后 `sync-and-commit.ps1 -Apps <本次 Id 列表>` 只回写这些应用的版本，刷新 README，提交 `apps\*\config.json` / `README.md` / `output\*.manifest.json`；`GITHUB_TOKEN` 推送不会再次触发 workflow。
+
+手动运行有两个输入：
+
+- `apps`：`all`（默认，只构建“有变化”的应用），或逗号分隔子集，如 `pixpin,snipaste`。目录名（`pixpin`）和 config Id（`PixPinPortable`）都接受，大小写不敏感。
+- `force`：勾选后即使 tag 已存在也删除原 Release 并原样重建，用于“我就想重打这个包”。
+
+本地可离线查看判定结果（不构建、不发布）：
+
+```powershell
+.\scripts\detect.ps1                          # 全部应用
+.\scripts\detect.ps1 -Apps pixpin,snipaste    # 只看指定应用
+```
+
+会打印 `apps=`（供构建矩阵使用）、`appids=`、`count=`，并写 `logs\build-plan.json` / `logs\check-latest.json`。
+
+> 首次切换到该方案时，历史 `build-*` Release 不含按应用 tag，所以第一次会为每个应用各建一个 Release（一次性全量）；之后重复运行会全部跳过，直到某个应用真的变化。
+
 ## 常见问题
 
 | 现象 | 原因 / 处理 |

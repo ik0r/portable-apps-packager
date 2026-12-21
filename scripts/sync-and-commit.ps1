@@ -3,10 +3,13 @@
   After a successful CI build+Release, sync resolved versions back into the repo
   and commit the tracked state so a local build/push is no longer needed.
 .DESCRIPTION
-  Runs only in GitHub Actions (after publish). Reads logs\check-latest.json
-  (produced by check.ps1 in the detect step) for each app's resolved Latest
-  version, then:
-    1. Writes version.installed in every apps\*\config.json to that Latest.
+  Runs only in GitHub Actions (after the per-app build/Release jobs). Reads
+  logs\check-latest.json (produced by detect.ps1 and uploaded as an artifact)
+  and - when -Apps is given - restricts the sync to apps that were ACTUALLY
+  built this run. A failed or skipped app is never marked as installed.
+
+  It then:
+    1. Writes version.installed in each built app's config.json to that Latest.
     2. Refreshes the README status table from the freshly built output\ packages
        (check.ps1 -RefreshHashes; offline, reads manifests + .paf.exe only).
     3. Stages ONLY tracked state files: apps\*\config.json, README.md and
@@ -15,21 +18,24 @@
     4. Commits (if anything changed) and pushes to the current branch using
        GITHUB_TOKEN (actions/checkout persists credentials by default).
 
-  A force-rebuild of an unchanged version set produces NO commit: manifests
-  whose only differences from HEAD are buildTime/verifiedAt/packageSha256 are
-  unstaged, and README is left alone when no app version was actually synced.
-  (packageSha256 changes on every rebuild because the 7-Zip SFX embeds file
-  mtimes.) New manifests, deletions and genuine changes still commit.
+  Manifest-only volatile changes (buildTime/verifiedAt/packageSha256) are
+  unstaged, so a force-rebuild does not pile up meaningless commits. README is
+  kept whenever a build happened (its SHA256 column legitimately changes).
 
-  Detect's tag fingerprint is based on Latest, so writing installed back does
-  not change it: the next scheduled run still skips an unchanged version set.
-  Pushes made with GITHUB_TOKEN do not re-trigger workflows, so no build loop.
+  Detect's fingerprint normalizes version.installed away, so writing installed
+  back cannot invalidate its own tag. Pushes made with GITHUB_TOKEN do not
+  re-trigger workflows, so no build loop.
+.PARAMETER Apps
+  Comma-separated config Ids that were built this run (detect.ps1 outputs them
+  as `appids`). App directory names are also accepted. Empty means "all rows
+  in the report" (legacy behaviour, useful for a local dry-run).
 .PARAMETER DryRun
   Do not modify files or git; report what would be synced/committed.
 .PARAMETER NoPush
   Commit locally but do not push (useful for verifying the commit contents).
 #>
 param(
+    [string]$Apps = '',
     [switch]$DryRun,
     [switch]$NoPush
 )
@@ -67,6 +73,35 @@ $parsed = ConvertFrom-Json -InputObject (Get-Content -LiteralPath $reportPath -R
 $rows = @($parsed)
 if ($rows.Count -eq 0) { throw 'check-latest.json has no rows' }
 
+# Restrict the sync to apps that were actually built. detect.ps1 already drops
+# apps whose version probe failed, but be defensive if an older report is used.
+$targetKeys = @()
+if ($Apps) {
+    foreach ($token in ($Apps -split ',')) {
+        $k = $token.Trim().ToLowerInvariant()
+        if ($k) { $targetKeys += $k }
+    }
+}
+$allowedIds = @()
+if ($targetKeys.Count -gt 0) {
+    # detect.ps1 emits config Ids (check-latest.json uses App = Id), but accept
+    # app directory names too so a manual -Apps pixpin works locally.
+    foreach ($d in (Get-ChildItem -LiteralPath $tools.AppsDir -Directory)) {
+        $cfgPath = Join-Path $d.FullName 'config.json'
+        if (-not (Test-Path -LiteralPath $cfgPath)) { continue }
+        $id = [string]((Get-Content -LiteralPath $cfgPath -Raw -Encoding UTF8 | ConvertFrom-Json).Id)
+        if ($targetKeys -contains $d.Name.ToLowerInvariant() -or $targetKeys -contains $id.ToLowerInvariant()) {
+            $allowedIds += $id
+        }
+    }
+    $allowedIds += $targetKeys
+    $rows = @($rows | Where-Object {
+        $appId = ([string]$_.App).ToLowerInvariant()
+        @($allowedIds | Where-Object { ([string]$_).ToLowerInvariant() -eq $appId }).Count -gt 0
+    })
+    if ($rows.Count -eq 0) { throw "No version rows match built apps: $Apps" }
+}
+
 $bad = @($rows | Where-Object { $_.Latest -eq 'ERR' -or $_.Latest -eq '?' -or -not $_.Latest })
 if ($bad.Count -gt 0) {
     throw "Refusing to sync unresolved versions: $(($bad.App) -join ', ')"
@@ -88,7 +123,10 @@ foreach ($appDir in (Get-ChildItem -LiteralPath $tools.AppsDir -Directory)) {
     if (-not (Test-Path -LiteralPath $cfgPath)) { continue }
     $cfg = Read-AppConfig -AppDir $appDir.FullName
     if (-not $cfg.Id -or -not $latestById.ContainsKey($cfg.Id)) {
-        Write-Log "No version report row for $($appDir.Name) (id=$($cfg.Id)); leaving config unchanged" 'WARN'
+        # With -Apps this is expected for every unbuilt app; do not spam CI logs.
+        if ($targetKeys.Count -eq 0) {
+            Write-Log "No version report row for $($appDir.Name) (id=$($cfg.Id)); leaving config unchanged" 'WARN'
+        }
         continue
     }
     $latest = $latestById[$cfg.Id]
@@ -148,11 +186,11 @@ try {
         }
     }
 
-    # README's SHA256 column also changes on a force-rebuild (the regenerated
-    # .paf.exe has a different hash). When NO app version was actually synced,
-    # that README change is volatile-only too: drop it from the index so a pure
-    # force-rebuild produces no commit. A real version bump keeps README staged.
-    if ($synced.Count -eq 0) {
+    # README's SHA256 column changes whenever an app was rebuilt (the 7-Zip
+    # SFX embeds file mtimes). With per-app builds a run only happens when a
+    # version/resource/input changed, so that README update is meaningful and
+    # must be committed. Only a legacy no-app selection skips it.
+    if ($targetKeys.Count -eq 0) {
         git restore --staged -- README.md 2>$null
         git checkout -- README.md 2>$null
     }
