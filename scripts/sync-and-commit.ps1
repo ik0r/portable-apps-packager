@@ -19,8 +19,10 @@
 
   Writes version.installed in each affected config.json, refreshes the README
   status table offline, and commits ONLY tracked state files:
-  apps\*\config.json, README.md and output\*.manifest.json. .paf.exe stays
-  gitignored (Releases are the distribution channel).
+  apps\*\config.json, the exact version-keyed archive caches restored from the
+  downloaded Release manifests, README.md and output\*.manifest.json. Other
+  apps\*\files\* inputs (hand-maintained fixed sources) are never swept in.
+  .paf.exe stays gitignored (Releases are the distribution channel).
 
   Manifest comparison strips buildTime/verifiedAt only. packageSha256 is kept:
   README's SHA column is derived from the same manifest, so dropping the hash
@@ -34,6 +36,11 @@
 .PARAMETER FromManifests
   Read versions/hashes from output\*.paf.exe.manifest.json instead of
   logs\check-latest.json, and prune stale manifests per app.
+.PARAMETER Plan
+  JSON array of {id,version,file} describing the manifests actually downloaded
+  from Releases this run. When present it is authoritative (handles version
+  rollbacks) and also drives re-materialization of git-tracked version-keyed
+  archive caches.
 .PARAMETER DryRun
   Do not modify files or git; report what would be synced/committed.
 .PARAMETER NoPush
@@ -42,6 +49,7 @@
 param(
     [string]$Apps = '',
     [switch]$FromManifests,
+    [string]$Plan = '',
     [switch]$DryRun,
     [switch]$NoPush
 )
@@ -100,16 +108,39 @@ $wanted = [scriptblock]{
 
 # appId -> version from the authoritative source for this run.
 $latestById = @{}
+$planById = @{}
 if ($FromManifests) {
-    # A checkout already contains the previously committed manifest; a version
-    # upgrade downloads a second one into output\. Pick the newest per appId
-    # instead of throwing, exactly like check.ps1's README merge. The workflow
-    # passes only the apps whose manifest was actually downloaded, so failed
-    # build legs cannot be synced from their stale tracked manifest.
-    $manifests = Get-LatestManifestByApp -Path $tools.OutputDir -AllowedIds $allowedIds
-    if ($manifests.Count -eq 0) { throw "No usable manifests in $($tools.OutputDir); nothing to sync" }
-    foreach ($kv in $manifests.GetEnumerator()) {
-        $latestById[$kv.Key] = [string]$kv.Value.Version
+    if ($Plan) {
+        # The workflow knows exactly which Release manifests it downloaded.
+        # Prefer that list over "highest version in output\": an upstream
+        # rollback or a forced old-version rebuild must win over the newer
+        # manifest left in the checkout.
+        foreach ($r in (ConvertFrom-JsonArray -Json $Plan)) {
+            $id = [string]$r.id
+            $version = [string]$r.version
+            $file = [string]$r.file
+            if (-not $id -or -not $version -or -not $file -or -not (& $wanted $id)) { continue }
+            $full = Join-Path $tools.OutputDir $file
+            if (-not (Test-Path -LiteralPath $full)) { throw "Planned manifest missing: $full" }
+            try {
+                $mf = Get-Content -LiteralPath $full -Raw -Encoding UTF8 | ConvertFrom-Json
+            } catch { throw "Unreadable planned manifest: $full" }
+            if ([string]$mf.appId -ne $id -or [string]$mf.version -ne $version) {
+                throw "Planned manifest $file does not describe $id $version"
+            }
+            $planById[$id] = [pscustomobject]@{ Version = $version; File = $file; Manifest = $mf }
+            $latestById[$id] = $version
+        }
+    } else {
+        # Legacy local mode: a checkout already contains the previously
+        # committed manifest and a version upgrade leaves a second one in
+        # output\. Pick the newest per appId instead of throwing, exactly like
+        # check.ps1's README merge.
+        $manifests = Get-LatestManifestByApp -Path $tools.OutputDir -AllowedIds $allowedIds
+        if ($manifests.Count -eq 0) { throw "No usable manifests in $($tools.OutputDir); nothing to sync" }
+        foreach ($kv in $manifests.GetEnumerator()) {
+            $latestById[$kv.Key] = [string]$kv.Value.Version
+        }
     }
 } else {
     $reportPath = Join-Path $tools.LogsDir 'check-latest.json'
@@ -131,6 +162,7 @@ if ($FromManifests) {
 if ($latestById.Count -eq 0) { throw 'No app versions available to sync' }
 
 $synced = @()
+$restoredPaths = @()
 foreach ($appDir in (Get-ChildItem -LiteralPath $tools.AppsDir -Directory)) {
     if ($appDir.Name -eq '_template') { continue }
     if (-not $cfgByDir.ContainsKey($appDir.Name)) { continue }
@@ -151,9 +183,25 @@ foreach ($appDir in (Get-ChildItem -LiteralPath $tools.AppsDir -Directory)) {
     # A resource-only rebuild keeps the same version but still needs its
     # manifest/README refreshed, so track all affected apps, not only bumps.
     if (-not $DryRun -and $FromManifests) {
-        $pruned = Remove-StaleVersionArtifacts -OutputDir $tools.OutputDir -AppId $id -KeepVersion $latest
-        if ($pruned -and $pruned.Count -gt 0) {
-            Write-Log "Pruned stale artifacts of $id`: $($pruned -join ', ')"
+        if ($planById.ContainsKey($id)) {
+            $entry = $planById[$id]
+            $removed = Remove-OtherManifests -OutputDir $tools.OutputDir -AppId $id -KeepFileName $entry.File
+            if ($removed -and $removed.Count -gt 0) {
+                Write-Log "Removed manifests not downloaded this run for $id`: $($removed -join ', ')"
+            }
+            # build.ps1 changed tracked version-keyed caches on its own runner;
+            # bring them back from the same upstream bytes recorded in the
+            # Release manifest so main does not keep a stale ZIP forever.
+            $restored = Restore-TrackedArchiveCache -Config $cfg -Version $latest -Manifest $entry.Manifest -Tools $tools
+            if ($restored -and $restored.Count -gt 0) {
+                $restoredPaths += $restored
+                Write-Log "Restored tracked cache for $id`: $($restored -join ', ')"
+            }
+        } else {
+            $pruned = Remove-StaleVersionArtifacts -OutputDir $tools.OutputDir -AppId $id -KeepVersion $latest
+            if ($pruned -and $pruned.Count -gt 0) {
+                Write-Log "Pruned stale artifacts of $id`: $($pruned -join ', ')"
+            }
         }
     }
 }
@@ -173,9 +221,12 @@ Write-Log "Version sync: $($latestById.Count) app(s) in scope, $($synced.Count) 
 if ($DryRun) { exit 0 }
 
 # Stage only tracked state. Quoted pathspecs are expanded by git, not PowerShell.
+# Cache files are added by exact repo-relative path from the restore step: a
+# blanket 'apps/*/files/*' would also stage unrelated fixed source inputs.
 Push-Location $tools.Root
 try {
-    git add -A -- 'apps/*/config.json' 'README.md' 'output/*.manifest.json'
+    $stageArgs = @('-A', '--', 'apps/*/config.json', 'README.md', 'output/*.manifest.json') + $restoredPaths
+    git add @stageArgs
     if ($LASTEXITCODE -ne 0) { throw "git add failed (exit $LASTEXITCODE)" }
 
     # A rebuild can regenerate a manifest with a new buildTime/verifiedAt only.

@@ -40,6 +40,23 @@ Describe 'ConvertTo-TagToken' {
     }
 }
 
+Describe 'ConvertFrom-JsonArray' {
+    It 'expands a top-level JSON array into one element per object (Windows PowerShell 5.1)' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $json = '[{"id":"a","tag":"t1"},{"id":"b","tag":"t2"},{"id":"c","tag":"t3"}]'
+        $arr = @(ConvertFrom-JsonArray -Json $json)
+        Assert-Equal $arr.Count 3 'each object must be its own element'
+        Assert-Equal $arr[0].id 'a' 'first element id'
+        Assert-Equal $arr[2].tag 't3' 'last element tag'
+    }
+
+    It 'returns an empty array for empty or blank input' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        Assert-Equal @(ConvertFrom-JsonArray -Json '[]').Count 0 'empty JSON array'
+        Assert-Equal @(ConvertFrom-JsonArray -Json '').Count 0 'blank string'
+    }
+}
+
 Describe 'Test-AppNeedsSync' {
     It 'detects a missing manifest, a stale installed version and stale inputs' {
         . (Join-Path $PSScriptRoot 'test-helpers.ps1')
@@ -153,6 +170,154 @@ Describe 'Get-LatestManifestByApp' {
             Assert-Equal $filtered.Count 0 'unselected apps are ignored'
         } finally {
             Remove-TestPath $out
+        }
+    }
+
+    It 'removes non-downloaded manifests so a version rollback can win' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $out = Join-Path $env:TEMP ('pap_mfs_' + [guid]::NewGuid().ToString('N'))
+        try {
+            New-Item -ItemType Directory -Path $out -Force | Out-Null
+            foreach ($v in @('2.0', '1.9')) {
+                $mf = [ordered]@{ appId = 'FixturePortable'; version = $v; packageFile = "FixturePortable_$v.paf.exe"; packageSha256 = ('a' * 64) }
+                Set-Content -LiteralPath (Join-Path $out "FixturePortable_$v.paf.exe.manifest.json") `
+                    -Value ($mf | ConvertTo-Json -Depth 6) -Encoding UTF8
+            }
+            $removed = @(Remove-OtherManifests -OutputDir $out -AppId 'FixturePortable' -KeepFileName 'FixturePortable_1.9.paf.exe.manifest.json')
+            if (@($removed | Where-Object { $_ -eq 'FixturePortable_2.0.paf.exe.manifest.json' }).Count -ne 1) {
+                throw 'the higher-version manifest left in the checkout must be removed'
+            }
+            $byId = Get-LatestManifestByApp -Path $out
+            Assert-Equal $byId['FixturePortable'].Version '1.9' 'downloaded version must be authoritative'
+        } finally {
+            Remove-TestPath $out
+        }
+    }
+}
+
+Describe 'Tracked archiveCache fingerprint' {
+    It 'stays stable when build replaces the version-keyed ZIP' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $json = @'
+{
+  "Id": "FixturePortable", "Name": "Fixture", "AppDirName": "Fixture",
+  "Category": "Utilities", "License": { "Shareable": true, "OpenSource": false, "Freeware": true, "CommercialUse": true },
+  "version": { "probe": "fixed", "installed": "1.0.0" },
+  "bytes": { "source": "archiveCache", "url": "https://example.invalid/Fixture.zip", "path": "files\\Fixture-{version}.zip" },
+  "shape": { "type": "archive", "mainExe": "Fixture.exe" }
+}
+'@
+        $dir = New-ConfigFixture -Json $json
+        $out = Join-Path $env:TEMP ('pap_cache_' + [guid]::NewGuid().ToString('N'))
+        try {
+            New-Item -ItemType Directory -Path (Join-Path $dir 'files') -Force | Out-Null
+            New-Item -ItemType Directory -Path $out -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $dir 'files\Fixture-1.0.0.zip') -Value 'old' -Encoding ascii
+            Set-Content -LiteralPath (Join-Path $dir 'files\Fixture-1.0.0.zip.sha256') -Value ('a' * 64) -Encoding ascii
+            $inputs = Get-AppInputHashes -AppDir $dir
+            $fp = Get-InputHashFingerprint -InputHashes $inputs
+
+            # build runner fetches 2.0 and removes the old versioned cache.
+            Set-Content -LiteralPath (Join-Path $dir 'files\Fixture-2.0.0.zip') -Value 'new' -Encoding ascii
+            Set-Content -LiteralPath (Join-Path $dir 'files\Fixture-2.0.0.zip.sha256') -Value ('b' * 64) -Encoding ascii
+            Remove-Item -LiteralPath (Join-Path $dir 'files\Fixture-1.0.0.zip') -Force
+            Remove-Item -LiteralPath (Join-Path $dir 'files\Fixture-1.0.0.zip.sha256') -Force
+            $after = Get-AppInputHashes -AppDir $dir
+            Assert-Equal (Get-InputHashFingerprint -InputHashes $after) $fp 'tag and manifest fingerprint must agree pre/post download'
+
+            # A manifest recorded at build time with those inputs must not make
+            # the old-cache checkout look stale forever.
+            $cfg = Read-AppConfig -AppDir $dir
+            $mf = [ordered]@{
+                appId = 'FixturePortable'; version = '1.0.0'; buildFingerprint = $fp
+                buildInputsSha256 = [ordered]@{
+                    resourcesSha256 = $inputs['resourcesSha256']; iconsSha256 = $inputs['iconsSha256']
+                    hooksSha256 = $inputs['hooksSha256']; filesSha256 = $inputs['filesSha256']
+                }
+            }
+            Set-Content -LiteralPath (Join-Path $out 'FixturePortable_1.0.0.paf.exe.manifest.json') `
+                -Value ($mf | ConvertTo-Json -Depth 6) -Encoding UTF8
+            if (Test-AppNeedsSync -Config $cfg -Version '1.0.0' -InputHashes $after -OutputDir $out) {
+                throw 'version-keyed cache swap must not cause a permanent sync-only loop'
+            }
+        } finally {
+            Remove-TestPath $dir
+            Remove-TestPath $out
+        }
+    }
+
+    It 'restores a tracked version-keyed cache from the Release manifest' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $json = @'
+{
+  "Id": "FixturePortable", "Name": "Fixture", "AppDirName": "Fixture",
+  "Category": "Utilities", "License": { "Shareable": true, "OpenSource": false, "Freeware": true, "CommercialUse": true },
+  "version": { "probe": "fixed", "installed": "1.0.0" },
+  "bytes": { "source": "archiveCache", "url": "https://example.invalid/Fixture.zip", "path": "files\\Fixture-{version}.zip" },
+  "shape": { "type": "archive", "mainExe": "Fixture.exe" }
+}
+'@
+        $root = Join-Path $env:TEMP ('pap_restore_' + [guid]::NewGuid().ToString('N'))
+        $appDir = Join-Path $root 'apps\Fixture'
+        try {
+            New-Item -ItemType Directory -Path (Join-Path $appDir 'files') -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $appDir 'config.json') -Value $json -Encoding UTF8
+            $newZip = Join-Path $appDir 'files\Fixture-1.0.0.zip'
+            Set-Content -LiteralPath $newZip -Value 'new-bytes' -Encoding ascii
+            $sha = Get-FileHashSHA256 $newZip
+            Set-Content -LiteralPath "$newZip.sha256" -Value $sha -Encoding ascii
+            Set-Content -LiteralPath (Join-Path $appDir 'files\Fixture-0.9.zip') -Value 'old-bytes' -Encoding ascii
+            Set-Content -LiteralPath (Join-Path $appDir 'files\Fixture-0.9.zip.sha256') -Value ('a' * 64) -Encoding ascii
+
+            $cfg = Read-AppConfig -AppDir $appDir
+            $tools = [pscustomobject]@{ Root = $root; AppsDir = (Join-Path $root 'apps') }
+            $mf = [pscustomobject]@{ upstreamUrl = 'https://example.invalid/Fixture.zip'; upstreamSha256 = $sha }
+            $changed = @(Restore-TrackedArchiveCache -Config $cfg -Version '1.0.0' -Manifest $mf -Tools $tools)
+            if (Test-Path -LiteralPath (Join-Path $appDir 'files\Fixture-0.9.zip')) {
+                throw 'old versioned cache must be removed during restore'
+            }
+            if (-not (Test-Path -LiteralPath $newZip)) { throw 'current versioned cache must be kept' }
+            if (@($changed | Where-Object { $_ -eq 'apps/Fixture/files/Fixture-0.9.zip' }).Count -ne 1) {
+                throw 'removed cache must be reported as a repo-relative path so git can commit the deletion'
+            }
+            if (@($changed | Where-Object { $_ -match '^[^/]+\.zip$' }).Count -ne 0) {
+                throw 'restore must not report bare filenames (would stage the wrong files)'
+            }
+        } finally {
+            Remove-TestPath $root
+        }
+    }
+
+    It 'skips a tracked cache restore when upstream bytes drifted from the manifest SHA' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $json = @'
+{
+  "Id": "FixturePortable", "Name": "Fixture", "AppDirName": "Fixture",
+  "Category": "Utilities", "License": { "Shareable": true, "OpenSource": false, "Freeware": true, "CommercialUse": true },
+  "version": { "probe": "fixed", "installed": "1.0.0" },
+  "bytes": { "source": "archiveCache", "url": "https://example.invalid/Fixture.zip", "path": "files\\Fixture-{version}.zip" },
+  "shape": { "type": "archive", "mainExe": "Fixture.exe" }
+}
+'@
+        $root = Join-Path $env:TEMP ('pap_drift_' + [guid]::NewGuid().ToString('N'))
+        $appDir = Join-Path $root 'apps\Fixture'
+        try {
+            New-Item -ItemType Directory -Path (Join-Path $appDir 'files') -Force | Out-Null
+            New-Item -ItemType Directory -Path (Join-Path $root 'source') -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $appDir 'config.json') -Value $json -Encoding UTF8
+            $sourceZip = Join-Path $root 'source\Fixture.zip'
+            Set-Content -LiteralPath $sourceZip -Value 'newer-upstream-bytes' -Encoding ascii
+
+            $cfg = Read-AppConfig -AppDir $appDir
+            $tools = [pscustomobject]@{ Root = $root; AppsDir = (Join-Path $root 'apps') }
+            $mf = [pscustomobject]@{ upstreamUrl = ([uri]$sourceZip).AbsoluteUri; upstreamSha256 = ('0' * 64) }
+            $changed = @(Restore-TrackedArchiveCache -Config $cfg -Version '1.0.0' -Manifest $mf -Tools $tools)
+            if ($changed.Count -ne 0) { throw 'a failed restore must not report cache changes' }
+            if (Test-Path -LiteralPath (Join-Path $appDir 'files\Fixture-1.0.0.zip')) {
+                throw 'drifted bytes must not be written into the tracked cache'
+            }
+        } finally {
+            Remove-TestPath $root
         }
     }
 }

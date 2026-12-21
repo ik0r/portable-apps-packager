@@ -3,6 +3,19 @@
 
 $ErrorActionPreference = 'Stop'
 
+# Windows PowerShell 5.1's ConvertFrom-Json writes a top-level JSON array with
+# -NoEnumerate, so `@(ConvertFrom-Json ...)` captures the WHOLE array as ONE
+# element (its .id/.tag then enumerate all items). Assigning to a variable
+# first and wrapping THAT in @() expands correctly. Use this helper for every
+# top-level JSON array so the workflow behaves identically on 5.1 and 7+.
+function ConvertFrom-JsonArray {
+    param([string]$Json)
+    if ([string]::IsNullOrWhiteSpace($Json)) { return @() }
+    $parsed = ConvertFrom-Json -InputObject $Json
+    if ($null -eq $parsed) { return @() }
+    return @($parsed)
+}
+
 function Write-Log {
     param([string]$Message, [string]$Level = 'INFO')
     $ts = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
@@ -507,6 +520,23 @@ function Get-AppArchiveCachePath {
     return @{ Path = (Join-Path $AppDir $expanded); Tracked = $true; Versioned = $versioned; Template = $normalized }
 }
 
+# Regex for files produced by a version-keyed cache template (plus sidecars).
+# Shared by cache cleanup and by fingerprinting, so "which files are build-time
+# generated caches" has exactly one definition.
+function Get-VersionedCacheFileNamePattern {
+    param([string]$Template)
+    if (-not $Template -or $Template -notmatch '\{version\}') { return $null }
+    $leaf = Split-Path -Leaf ($Template -replace '/', '\')
+    # Split on the literal {version} token, escape each side, then join with a
+    # version-like token pattern. Avoids relying on [regex]::Escape's handling
+    # of braces (it escapes '{' but not '}', which makes a post-escape replace
+    # of '\{version\}' fragile).
+    $parts = $leaf -split '\{version\}', 2
+    $pattern = '^' + [regex]::Escape($parts[0]) + '[0-9][0-9A-Za-z._-]*'
+    if ($parts.Count -gt 1) { $pattern += [regex]::Escape($parts[1]) }
+    return $pattern + '(\.sha256)?$'
+}
+
 # After a versioned cache write, delete sibling caches of other versions so
 # only the current one remains (user choice: keep repo small, no rollback copies).
 # Matches the literal template with {version} replaced by a version-like token.
@@ -515,15 +545,8 @@ function Remove-StaleVersionCaches {
     if (-not $Cache.Versioned -or -not $Cache.Template) { return }
     $dir = Split-Path -Parent $Cache.Path
     if (-not (Test-Path -LiteralPath $dir)) { return }
-    $leaf = Split-Path -Leaf $Cache.Template
-    # Split on the literal {version} token, escape each side, then join with a
-    # version-like token pattern. Avoids relying on [regex]::Escape's handling
-    # of braces (it escapes '{' but not '}', which makes a post-escape replace
-    # of '\{version\}' fragile).
-    $parts = $leaf -split '\{version\}', 2
-    $pattern = '^' + [regex]::Escape($parts[0]) + '[0-9][0-9A-Za-z._-]*'
-    if ($parts.Count -gt 1) { $pattern += [regex]::Escape($parts[1]) }
-    $pattern += '(\.sha256)?$'
+    $pattern = Get-VersionedCacheFileNamePattern -Template $Cache.Template
+    if (-not $pattern) { return }
     # Protect the current cache AND its sidecar: the sidecar records the hash
     # anchor for the bytes we just fetched, so deleting it would silently turn
     # the next run into a first-seen (TOFU) cache again.
@@ -646,11 +669,13 @@ function Get-TextSha256 {
 # timestamps and enumerated order are ignored. .gitkeep placeholders carry no
 # build input, so they are excluded too.
 function Get-DirectoryTreeSha256 {
-    param([string]$Path)
+    param([string]$Path, [string]$ExcludePattern = '')
     if (-not (Test-Path -LiteralPath $Path -PathType Container)) { return $null }
     $root = (Resolve-Path -LiteralPath $Path).Path
     $entries = [System.Collections.Generic.List[string]]::new()
-    Get-ChildItem -LiteralPath $root -Recurse -File -Force | Where-Object { $_.Name -ne '.gitkeep' } | ForEach-Object {
+    Get-ChildItem -LiteralPath $root -Recurse -File -Force | Where-Object {
+        $_.Name -ne '.gitkeep' -and (-not $ExcludePattern -or $_.Name -notmatch $ExcludePattern)
+    } | ForEach-Object {
         $rel = $_.FullName.Substring($root.Length).TrimStart('\', '/').Replace('\', '/')
         $entries.Add("$rel`t$(Get-FileHashSHA256 $_.FullName)")
     }
@@ -688,8 +713,26 @@ function Get-AppInputHashes {
 
     $parts = [ordered]@{}
     $parts['config'] = Get-TextSha256 -Text $normalized
+
+    # A version-keyed tracked archiveCache (e.g. files\hashmyfiles-{version}.zip)
+    # is a BUILD-TIME GENERATED artifact: build downloads the new version and
+    # deletes the old one, but detect runs on the pre-download checkout. Hashing
+    # those files would make the tag differ from the manifest (and could loop
+    # forever if sync cannot commit them). The version itself is already in the
+    # tag, so exclude the cache template (and its sidecar) from files\ here.
+    $filesExclude = $null
+    try {
+        $cfgObj = $text | ConvertFrom-Json
+        if ($cfgObj.bytes.source -eq 'archiveCache') {
+            $tpl = [string]$cfgObj.bytes.path
+            if ($tpl -match '\{version\}' -and $tpl -notmatch '^downloads\\') {
+                $filesExclude = Get-VersionedCacheFileNamePattern -Template $tpl
+            }
+        }
+    } catch { }
     foreach ($sub in @('resources', 'icons', 'hooks', 'files')) {
-        $parts[$sub] = Get-DirectoryTreeSha256 -Path (Join-Path $AppDir $sub)
+        $parts[$sub] = Get-DirectoryTreeSha256 -Path (Join-Path $AppDir $sub) `
+            -ExcludePattern $(if ($sub -eq 'files') { $filesExclude } else { '' })
     }
 
     # Shared build engine. A change here can change every package, so it is
@@ -786,6 +829,94 @@ function Get-LatestManifestByApp {
         $result[$kv.Key] = $winner
     }
     return $result
+}
+
+# A legacy Release manifest has no buildFingerprint. Syncing it again can never
+# make the repo current (the authoritative manifest stays legacy), so detect
+# must turn that case into a BUILD instead of an endless SYNC-ONLY.
+function Test-AppManifestHasFingerprint {
+    param([object]$Config, [string]$Version, [string]$OutputDir)
+    $mfPath = Join-Path $OutputDir "$($Config.Id)_$Version.paf.exe.manifest.json"
+    if (-not (Test-Path -LiteralPath $mfPath)) { return $false }
+    try { $mf = Get-Content -LiteralPath $mfPath -Raw -Encoding UTF8 | ConvertFrom-Json } catch { return $false }
+    return [bool]($mf.PSObject.Properties['buildFingerprint'] -and [string]$mf.buildFingerprint)
+}
+
+# Remove manifests of the same app that are NOT the one downloaded this run.
+# Needed for upstream version rollbacks: "highest version wins" would otherwise
+# keep the older, higher-numbered manifest from the checkout.
+function Remove-OtherManifests {
+    param([string]$OutputDir, [string]$AppId, [string]$KeepFileName)
+    if (-not $OutputDir -or -not $AppId -or -not $KeepFileName) { return @() }
+    if (-not (Test-Path -LiteralPath $OutputDir -PathType Container)) { return @() }
+    $removed = @()
+    foreach ($mf in @(Get-ChildItem -LiteralPath $OutputDir -Filter '*.paf.exe.manifest.json' -File)) {
+        if ($mf.Name -eq $KeepFileName) { continue }
+        try {
+            $obj = Get-Content -LiteralPath $mf.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+        } catch { continue }
+        if ([string]$obj.appId -ne $AppId) { continue }
+        Remove-Item -LiteralPath $mf.FullName -Force
+        $removed += $mf.Name
+    }
+    return $removed
+}
+
+# Re-materialize a git-tracked, version-keyed archiveCache from the authoritative
+# Release manifest. build.ps1 downloads/deletes these files on its OWN runner,
+# so the sync runner must bring them back from upstream and commit them; without
+# this, main keeps the old version's ZIP while config/manifest point at the new
+# one. Files are small (the two current apps are <100 KB) and the hash comes
+# from the manifest, so no Actions artifact quota is consumed.
+#
+# Returns REPO-RELATIVE paths (forward slashes) of files actually changed, so
+# the caller stages exactly those instead of a blanket 'apps/*/files/*' that
+# would also sweep in hand-maintained fixed source inputs of unrelated apps.
+function Restore-TrackedArchiveCache {
+    param([object]$Config, [string]$Version, [object]$Manifest, [object]$Tools)
+    if (-not $Config.ArchiveCachePath -or $Config.ArchiveCachePath -notmatch '\{version\}') { return @() }
+    $appDir = Join-Path $Tools.AppsDir ([string]$Config.AppDirName)
+    $cache = Get-AppArchiveCachePath -Config $Config -AppDir $appDir -Tools $Tools -Version $Version
+    if (-not $cache.Tracked -or -not $cache.Versioned) { return @() }
+    $url = if ($Manifest.PSObject.Properties['upstreamUrl']) { [string]$Manifest.upstreamUrl } else { '' }
+    $sha = if ($Manifest.PSObject.Properties['upstreamSha256']) { [string]$Manifest.upstreamSha256 } else { '' }
+    if (-not $url -or $sha -notmatch '^[0-9a-fA-F]{64}$') {
+        Write-Log "$($Config.Id): manifest lacks upstreamUrl/upstreamSha256; cannot restore tracked cache" 'WARN'
+        return @()
+    }
+    $dir = Split-Path -Parent $cache.Path
+    $before = @{}
+    if (Test-Path -LiteralPath $dir -PathType Container) {
+        foreach ($f in (Get-ChildItem -LiteralPath $dir -File)) { $before[$f.FullName] = Get-FileHashSHA256 $f.FullName }
+    }
+    $collectChanges = {
+        $result = @()
+        if (Test-Path -LiteralPath $dir -PathType Container) {
+            foreach ($f in (Get-ChildItem -LiteralPath $dir -File)) {
+                $h = Get-FileHashSHA256 $f.FullName
+                if (-not $before.ContainsKey($f.FullName) -or $before[$f.FullName] -ne $h) {
+                    $result += $f.FullName.Substring($Tools.Root.Length).TrimStart('\', '/').Replace('\', '/')
+                }
+            }
+        }
+        foreach ($old in @($before.Keys | Where-Object { -not (Test-Path -LiteralPath $_) })) {
+            $result += $old.Substring($Tools.Root.Length).TrimStart('\', '/').Replace('\', '/')
+        }
+        return @($result | Sort-Object -Unique)
+    }
+    try {
+        Invoke-Download -Url $url -Destination $cache.Path -Sha256 $sha -Sidecar -ShaSource 'manifest-sidecar' | Out-Null
+        Remove-StaleVersionCaches -Cache $cache -KeepPath $cache.Path
+    } catch {
+        # A fixed upstream URL can be overwritten by a newer publisher release
+        # after this manifest was built. The manifest SHA catches that drift;
+        # skip this restore instead of failing the whole sync job. The next
+        # normal build re-probes the version and rewrites the cache on its own
+        # runner, so nothing is permanently stuck. Report any deletions that
+        # Invoke-Download already made so git can stage them.
+        Write-Log "$($Config.Id): tracked cache restore skipped (upstream bytes no longer match manifest): $_" 'WARN'
+    }
+    return @(& $collectChanges)
 }
 
 # True when a Release exists but the repo has not caught up with it: a version

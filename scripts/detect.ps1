@@ -130,8 +130,7 @@ function Invoke-DetectMain {
             Write-Log "$id`: installed=$($cfg.InstalledVersion) latest=$version update=$($rows[-1].Update)"
 
             $inputs = Get-AppInputHashes -AppDir $d.FullName
-            $canonical = (@($inputs.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join "`n")
-            $fp = Get-TextSha256 -Text $canonical
+            $fp = Get-InputHashFingerprint -InputHashes $inputs
         } catch {
             Write-Log "$id`: version probe / fingerprint failed, skipping - $_" 'WARN'
             continue
@@ -141,10 +140,15 @@ function Invoke-DetectMain {
 
         $exists = ((Invoke-GhNative -Arguments @('release', 'view', $tag)) -eq 0)
         $stale = $false
+        $legacyManifest = $false
         if ($exists -and -not $Force) {
+            $legacyManifest = -not (Test-AppManifestHasFingerprint -Config $cfg -Version $version -OutputDir $tools.OutputDir)
             $stale = Test-AppNeedsSync -Config $cfg -Version $version -InputHashes $inputs -OutputDir $tools.OutputDir
         }
+        # A legacy manifest can never be repaired by syncing the same legacy
+        # Release again: rebuild once so the published manifest gains the field.
         $decision = Get-AppDecision -ReleaseExists $exists -NeedsSync $stale -Force:$Force
+        if ($legacyManifest -and $decision -eq 'sync') { $decision = 'build' }
 
         if ($decision -eq 'skip') {
             Write-Log "SKIP $id $version`: release $tag already exists and repo is current"

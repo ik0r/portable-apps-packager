@@ -76,7 +76,7 @@ jobs:
 
   build:
     needs: changes
-    if: needs.changes.outputs.count != '0'
+    if: ${{ needs.changes.result == 'success' && needs.changes.outputs.count != '0' }}
     runs-on: windows-latest
     timeout-minutes: 90
     strategy:
@@ -132,7 +132,7 @@ jobs:
     # to succeed: a partial matrix failure must still sync the apps that did
     # publish. `needs.build.result != 'failure'` is intentionally NOT used.
     needs: [changes, build]
-    if: ${{ !cancelled() && (needs.changes.outputs.count != '0' || needs.changes.outputs.synccount != '0') }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.changes.outputs.count != '0' || needs.changes.outputs.synccount != '0') }}
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -150,12 +150,16 @@ jobs:
           SYNCAPPS: ${{ needs.changes.outputs.syncapps }}
         run: |
           . .\scripts\gh-helpers.ps1
+          . .\scripts\common.ps1
           New-Item -ItemType Directory -Path output -Force | Out-Null
           $builtJson = if ($env:BUILTAPPS) { $env:BUILTAPPS } else { '[]' }
           $syncJson = if ($env:SYNCAPPS) { $env:SYNCAPPS } else { '[]' }
-          $built = @(ConvertFrom-Json -InputObject $builtJson)
-          $syncOnly = @(ConvertFrom-Json -InputObject $syncJson)
+          # ConvertFrom-JsonArray assigns to a variable before @() so Windows
+          # PowerShell 5.1 does not collapse the array into one element.
+          $built = ConvertFrom-JsonArray -Json $builtJson
+          $syncOnly = ConvertFrom-JsonArray -Json $syncJson
           $downloaded = @()
+          $plan = @()
           foreach ($a in @($built) + @($syncOnly)) {
             $tag = [string]$a.tag
             $code = Invoke-GhNative -Arguments @(
@@ -166,16 +170,25 @@ jobs:
               Write-Host "No manifest for $($a.id) ($($a.tag)); skipping (build may have failed)" -ForegroundColor Yellow
               continue
             }
+            $file = "$($a.id)_$($a.version).paf.exe.manifest.json"
+            if (-not (Test-Path -LiteralPath (Join-Path output $file))) {
+              Write-Host "Downloaded Release for $($a.id) has no expected manifest $file; skipping" -ForegroundColor Yellow
+              continue
+            }
             # Only apps whose Release manifest really arrived may be synced.
             # Otherwise a failed build leg would be "synced" from the stale
             # manifest that came from the checkout.
             if ($downloaded -notcontains [string]$a.id) { $downloaded += [string]$a.id }
+            $plan += [ordered]@{ id = [string]$a.id; version = [string]$a.version; file = $file }
           }
-          # AppendAllText with an explicit BOM-less UTF8 keeps the output key
+          $planJson = ConvertTo-Json -InputObject $plan -Compress -Depth 6
+          if (-not $planJson -or $planJson -eq '{}') { $planJson = '[]' }
+          # AppendAllText with an explicit BOM-less UTF8 keeps the output keys
           # parseable under Windows PowerShell 5.1 (Out-File -Encoding utf8
           # would prepend a BOM).
           [System.IO.File]::AppendAllText(
-            $env:GITHUB_OUTPUT, "ids=$($downloaded -join ',')`n",
+            $env:GITHUB_OUTPUT,
+            "ids=$($downloaded -join ',')`nplan=$planJson`n",
             (New-Object System.Text.UTF8Encoding($false)))
           Write-Host "Manifests fetched for: $($downloaded -join ', ')"
           exit 0
@@ -186,4 +199,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SYNCEDIDS: ${{ steps.fetch.outputs.ids }}
-        run: .\scripts\sync-and-commit.ps1 -Apps $env:SYNCEDIDS -FromManifests
+          MANIFESTPLAN: ${{ steps.fetch.outputs.plan }}
+        run: .\scripts\sync-and-commit.ps1 -Apps $env:SYNCEDIDS -Plan $env:MANIFESTPLAN -FromManifests
