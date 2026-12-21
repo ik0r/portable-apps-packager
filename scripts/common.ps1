@@ -932,21 +932,22 @@ function Test-AppNeedsSync {
         $mf = Get-Content -LiteralPath $mfPath -Raw -Encoding UTF8 | ConvertFrom-Json
     } catch { return $true }
     if ($mf.appId -ne $Config.Id -or $mf.version -ne $Version) { return $true }
-    if (-not $mf.buildInputsSha256) { return $true }
 
-    # The whole fingerprint covers config (minus installed) and the shared
-    # build engine/toolchain, which the four directory hashes below do not.
-    # A manifest produced before this field existed is treated as stale once,
+    # buildFingerprint is the single source of truth: it covers config (minus
+    # the CI-written installed value), resources/icons/hooks/files (with the
+    # versioned-archiveCache exclusion), the shared build engine and the
+    # toolchain pins. buildInputsSha256 stays in manifests as provenance only.
+    #
+    # Comparing those four directory hashes here was wrong twice over: the
+    # lookup used 'resourcesSha256'-style keys that Get-AppInputHashes never
+    # returns, so every real manifest was judged stale and detect could never
+    # reach SKIP; and filesSha256 was recorded by build.ps1 from the full files\
+    # tree while the fingerprint excludes version-keyed caches. One aligned
+    # fingerprint removes both disagreement paths.
+    # A manifest produced before the field existed is treated as stale once,
     # so legacy manifests get one self-healing sync-only repair.
     $recorded = if ($mf.PSObject.Properties['buildFingerprint']) { [string]$mf.buildFingerprint } else { '' }
     if (-not $recorded -or $recorded -ne (Get-InputHashFingerprint -InputHashes $InputHashes)) { return $true }
-
-    foreach ($k in @('resourcesSha256', 'iconsSha256', 'hooksSha256', 'filesSha256')) {
-        $expected = $InputHashes[$k]
-        $actual = $mf.buildInputsSha256.PSObject.Properties[$k]
-        if ($actual -and $expected -ne $actual.Value) { return $true }
-        if (-not $actual -and $expected) { return $true }
-    }
     return $false
 }
 

@@ -66,6 +66,14 @@ Describe 'Test-AppNeedsSync' {
             New-Item -ItemType Directory -Path $out -Force | Out-Null
             $cfg = Read-AppConfig -AppDir $dir
             $inputs = Get-AppInputHashes -AppDir $dir
+            # These are the keys Get-AppInputHashes really returns. The old
+            # fixture used '-Sha256' suffixed keys, wrote $null into every
+            # manifest field, and hid the lookup bug from the whole suite.
+            # (Values may legitimately be $null for absent directories; what
+            # matters here is that the unsuffixed key exists.)
+            foreach ($k in @('config', 'resources', 'icons', 'hooks', 'files', 'engine')) {
+                if (-not $inputs.Contains($k)) { throw "Get-AppInputHashes has no '$k' key" }
+            }
 
             if (-not (Test-AppNeedsSync -Config $cfg -Version '1.0.0' -InputHashes $inputs -OutputDir $out)) {
                 throw 'missing manifest must require a sync'
@@ -75,10 +83,10 @@ Describe 'Test-AppNeedsSync' {
                 appId = 'FixturePortable'; version = '1.0.0'
                 buildFingerprint = Get-InputHashFingerprint -InputHashes $inputs
                 buildInputsSha256 = [ordered]@{
-                    resourcesSha256 = $inputs['resourcesSha256']
-                    iconsSha256 = $inputs['iconsSha256']
-                    hooksSha256 = $inputs['hooksSha256']
-                    filesSha256 = $inputs['filesSha256']
+                    resourcesSha256 = $inputs['resources']
+                    iconsSha256 = $inputs['icons']
+                    hooksSha256 = $inputs['hooks']
+                    filesSha256 = $inputs['files']
                 }
             }
             Set-Content -LiteralPath (Join-Path $out 'FixturePortable_1.0.0.paf.exe.manifest.json') `
@@ -94,7 +102,7 @@ Describe 'Test-AppNeedsSync' {
 
             $staleInputs = [ordered]@{}
             foreach ($k in $inputs.Keys) { $staleInputs[$k] = $inputs[$k] }
-            $staleInputs['filesSha256'] = '0' * 64
+            $staleInputs['files'] = '0' * 64
             if (-not (Test-AppNeedsSync -Config $cfg -Version '1.0.0' -InputHashes $staleInputs -OutputDir $out)) {
                 throw 'changed files hash must require a sync'
             }
@@ -116,8 +124,8 @@ Describe 'Test-AppNeedsSync' {
             $mf = [ordered]@{
                 appId = 'FixturePortable'; version = '1.0.0'; buildFingerprint = '0' * 64
                 buildInputsSha256 = [ordered]@{
-                    resourcesSha256 = $inputs['resourcesSha256']; iconsSha256 = $inputs['iconsSha256']
-                    hooksSha256 = $inputs['hooksSha256']; filesSha256 = $inputs['filesSha256']
+                    resourcesSha256 = $inputs['resources']; iconsSha256 = $inputs['icons']
+                    hooksSha256 = $inputs['hooks']; filesSha256 = $inputs['files']
                 }
             }
             Set-Content -LiteralPath $mfPath -Value ($mf | ConvertTo-Json -Depth 6) -Encoding UTF8
@@ -130,6 +138,43 @@ Describe 'Test-AppNeedsSync' {
             Set-Content -LiteralPath $mfPath -Value ($mf | ConvertTo-Json -Depth 6) -Encoding UTF8
             if (Test-AppNeedsSync -Config $cfg -Version '1.0.0' -InputHashes $inputs -OutputDir $out) {
                 throw 'matching fingerprint must not require a sync'
+            }
+        } finally {
+            Remove-TestPath $dir
+            Remove-TestPath $out
+        }
+    }
+
+    It 'reaches SKIP with a real manifest whose buildInputsSha256 fields are non-null' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $dir = New-ConfigFixture
+        $out = Join-Path $env:TEMP ('pap_real_' + [guid]::NewGuid().ToString('N'))
+        try {
+            foreach ($sub in @('resources', 'icons', 'hooks', 'files')) {
+                New-Item -ItemType Directory -Path (Join-Path $dir $sub) -Force | Out-Null
+                Set-Content -LiteralPath (Join-Path $dir "$sub\sample.txt") -Value "sample-$sub" -Encoding ascii
+            }
+            New-Item -ItemType Directory -Path $out -Force | Out-Null
+            $inputs = Get-AppInputHashes -AppDir $dir
+            foreach ($k in @('config', 'resources', 'icons', 'hooks', 'files', 'engine')) {
+                if (-not $inputs[$k]) { throw "Get-AppInputHashes returned no non-empty '$k' hash" }
+            }
+            $cfg = Read-AppConfig -AppDir $dir
+            $mf = [ordered]@{
+                appId = 'FixturePortable'; version = '1.0.0'
+                buildFingerprint = Get-InputHashFingerprint -InputHashes $inputs
+                buildInputsSha256 = [ordered]@{
+                    configSha256    = $inputs['config']
+                    resourcesSha256 = $inputs['resources']
+                    iconsSha256     = $inputs['icons']
+                    hooksSha256     = $inputs['hooks']
+                    filesSha256     = $inputs['files']
+                }
+            }
+            Set-Content -LiteralPath (Join-Path $out 'FixturePortable_1.0.0.paf.exe.manifest.json') `
+                -Value ($mf | ConvertTo-Json -Depth 6) -Encoding UTF8
+            if (Test-AppNeedsSync -Config $cfg -Version '1.0.0' -InputHashes $inputs -OutputDir $out) {
+                throw 'a real manifest with a matching fingerprint must reach SKIP, not endless SYNC-ONLY'
             }
         } finally {
             Remove-TestPath $dir
@@ -231,8 +276,8 @@ Describe 'Tracked archiveCache fingerprint' {
             $mf = [ordered]@{
                 appId = 'FixturePortable'; version = '1.0.0'; buildFingerprint = $fp
                 buildInputsSha256 = [ordered]@{
-                    resourcesSha256 = $inputs['resourcesSha256']; iconsSha256 = $inputs['iconsSha256']
-                    hooksSha256 = $inputs['hooksSha256']; filesSha256 = $inputs['filesSha256']
+                    resourcesSha256 = $inputs['resources']; iconsSha256 = $inputs['icons']
+                    hooksSha256 = $inputs['hooks']; filesSha256 = $inputs['files']
                 }
             }
             Set-Content -LiteralPath (Join-Path $out 'FixturePortable_1.0.0.paf.exe.manifest.json') `

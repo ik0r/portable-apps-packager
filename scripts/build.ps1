@@ -674,17 +674,20 @@ function Write-BuildManifest {
             $toolHashes["$($spec.Name)KeySha256"] = Get-FileHashSHA256 $keyPath
         }
     }
-    # Fingerprint the build inputs too: changing resources\config.ini or a
-    # hook must be distinguishable from changing the upstream binary.
+    # One input snapshot drives BOTH the provenance fields and the Release-tag
+    # fingerprint. Reading the app tree twice used to record a full files\ hash
+    # here while the fingerprint excluded version-keyed archiveCache ZIPs; the
+    # two disagreed for hash/hashmyfiles and made published Releases look stale
+    # to detect.ps1 forever. Get-AppInputHashes normalizes away the CI-written
+    # installed value in 'config' and applies the same cache exclusion to
+    # 'files', so provenance and fingerprint now share one definition.
+    $inputHashes = Get-AppInputHashes -AppDir $Context.AppDir
     $buildInputs = [ordered]@{
-        configSha256    = Get-FileHashSHA256 (Join-Path $Context.AppDir 'config.json')
-        resourcesSha256 = Get-DirectoryTreeSha256 -Path (Join-Path $Context.AppDir 'resources')
-        hooksSha256     = Get-DirectoryTreeSha256 -Path (Join-Path $Context.AppDir 'hooks')
-        iconsSha256     = Get-DirectoryTreeSha256 -Path (Join-Path $Context.AppDir 'icons')
-        # localDir / localArchive / git-tracked archiveCache apps take their
-        # program bytes from files\; without this hash a language-file or ZIP
-        # swap would be invisible in the manifest and in the Release tag.
-        filesSha256     = Get-DirectoryTreeSha256 -Path (Join-Path $Context.AppDir 'files')
+        configSha256    = $inputHashes['config']
+        resourcesSha256 = $inputHashes['resources']
+        hooksSha256     = $inputHashes['hooks']
+        iconsSha256     = $inputHashes['icons']
+        filesSha256     = $inputHashes['files']
     }
     $sourceKind = if ($Context.SourceKind) { $Context.SourceKind } else { 'downloaded' }
     $hashOrigin = if ($Context.HashOrigin) { $Context.HashOrigin }
@@ -708,10 +711,11 @@ function Write-BuildManifest {
         verified          = $null                   # patched by -Verify after build
         toolchainSha256   = $toolHashes
         buildInputsSha256 = $buildInputs
-        # Same fingerprint detect.ps1 puts in the Release tag. sync-only repair
+        # Same fingerprint detect.ps1 puts in the Release tag, derived from the
+        # exact same snapshot as buildInputsSha256 above. sync-only repair
         # compares this with the current inputs so a config/engine change that
         # keeps the version unchanged cannot be mistaken for an up-to-date repo.
-        buildFingerprint  = Get-AppBuildFingerprint -AppDir $Context.AppDir
+        buildFingerprint  = Get-InputHashFingerprint -InputHashes $inputHashes
     }
     $manifestPath = "$PackagePath.manifest.json"
     Write-Utf8NoBom $manifestPath (($manifest | ConvertTo-Json -Depth 8) + "`n")
