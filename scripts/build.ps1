@@ -493,12 +493,6 @@ function Get-AppSourceRoot {
         # the network entirely ("no version change / bytes already present").
         $cache = Get-AppArchiveCachePath -Config $Config -AppDir $Context.AppDir -Tools $Context.Tools -Version $Context.Version
         $dl = $cache.Path
-        # Record the repo-relative path in the manifest so the finalize job can
-        # re-materialize this exact tracked cache from upstreamUrl/Sha256.
-        if ($cache.Tracked) {
-            $rel = $cache.Path.Substring($Context.AppDir.Length).TrimStart('\', '/') -replace '\\', '/'
-            $Context.CacheFile = $rel
-        }
     } else {
         # bytes.source=download: cache by URL leaf in gitignored downloads\.
         # Fixed URLs that overwrite in place should use archiveCache + {version}.
@@ -711,7 +705,6 @@ function Write-BuildManifest {
     $hashOrigin = if ($Context.HashOrigin) { $Context.HashOrigin }
                   elseif ($sourceKind -eq 'downloaded') { $Context.ExpectedShaSource }
                   else { 'none' }
-    $cacheFile = if ($Context.CacheFile) { [string]$Context.CacheFile } else { $null }
     $manifest = [ordered]@{
         schema            = 1
         appId             = $Config.Id
@@ -725,10 +718,6 @@ function Write-BuildManifest {
         hashOrigin        = $hashOrigin
         configDownloadUrl = $Config.CurrentDownloadUrl   # provenance hint only
         dimensions        = $Config._dims                # authored 3D model (probe/source/shape/tracked)
-        # Repo-relative path of a git-tracked versioned archiveCache (e.g.
-        # "files/hashmyfiles-2.53.zip"). Absent for all other apps. finalize.ps1
-        # uses it with upstreamUrl/upstreamSha256 to re-materialize the bytes.
-        cacheFile         = $cacheFile
         packageFile       = Split-Path $PackagePath -Leaf
         packageSha256     = Get-FileHashSHA256 $PackagePath
         verified          = $null                   # patched by -Verify after build

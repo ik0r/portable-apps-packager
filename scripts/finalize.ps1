@@ -9,9 +9,9 @@
 
     * sets config.json version.installed from manifest.version
     * refreshes the README status table from manifest.packageSha256
-    * for git-tracked versioned archiveCache apps, downloads the exact ZIP from
-      manifest.upstreamUrl/upstreamSha256 into files/<cacheFile> and removes
-      stale sibling versions
+    * for git-tracked versioned archiveCache apps (detected from config.json),
+      downloads the exact ZIP from manifest.upstreamUrl/upstreamSha256 into the
+      config's files/<versioned path> and removes stale sibling versions
 
   It then commits config.json / README / manifests / restored caches once and
   pushes. No version probing, no hash recomputation, no fingerprint, no plan
@@ -107,15 +107,27 @@ foreach ($entry in $entries) {
         $failed += $app
         continue
     }
+    # A git-tracked versioned archiveCache is an authored property of config
+    # (bytes.source=archiveCache + files\xxx-{version}.zip), visible in every
+    # checkout. No manifest field needed to announce it: ask the config.
+    $appDir = Join-Path $tools.AppsDir $app
+    $cfg = Read-AppConfig -AppDir $appDir
+    $cache = $null
+    if ($cfg.ArchiveCachePath) {
+        $candidate = Get-AppArchiveCachePath -Config $cfg -AppDir $appDir -Tools $tools -Version $version
+        if ($candidate.Tracked -and $candidate.Versioned) { $cache = $candidate }
+    }
+
     if ($DryRun) {
-        Write-Log "[DryRun] would write back $id -> $version (cache: $([string]$mf.cacheFile))"
+        $cacheHint = if ($cache) { [string]$cache.Path } else { 'none' }
+        Write-Log "[DryRun] would write back $id -> $version (cache: $cacheHint)"
         $written += $app
         continue
     }
 
     # 1) config.json installed <- manifest.version
-    $cfgPath = Join-Path $tools.AppsDir "$app\config.json"
-    if ((Read-AppConfig -AppDir (Join-Path $tools.AppsDir $app)).InstalledVersion -ne $version) {
+    $cfgPath = Join-Path $appDir 'config.json'
+    if ($cfg.InstalledVersion -ne $version) {
         Set-ConfigJsonProperty -Path $cfgPath -Property 'installed' -Value $version
         Write-Log "$id`: installed -> $version" 'OK'
     }
@@ -127,21 +139,18 @@ foreach ($entry in $entries) {
 
     # 3) git-tracked versioned archiveCache: re-materialize the exact bytes the
     #    build used, from the manifest's own URL/anchor. Hash match = no network.
-    $cacheFile = [string]$mf.cacheFile
-    if ($cacheFile) {
-        $cfg = Read-AppConfig -AppDir (Join-Path $tools.AppsDir $app)
+    if ($cache) {
         $url = if ($mf.PSObject.Properties['upstreamUrl']) { [string]$mf.upstreamUrl } else { '' }
         $sha = if ($mf.PSObject.Properties['upstreamSha256']) { [string]$mf.upstreamSha256 } else { '' }
         if (-not $url -or $sha -notmatch '^[0-9a-fA-F]{64}$') {
-            Write-Log "$id`: cacheFile set but manifest lacks upstreamUrl/upstreamSha256; skipping cache" 'WARN'
+            Write-Log "$id`: tracked cache but manifest lacks upstreamUrl/upstreamSha256; skipping cache" 'WARN'
         } else {
-            $cache = Get-AppArchiveCachePath -Config $cfg -AppDir (Join-Path $tools.AppsDir $app) -Tools $tools -Version $version
             $dest = $cache.Path
             try {
                 Invoke-Download -Url $url -Destination $dest -Sha256 $sha -Sidecar -ShaSource 'manifest-sidecar' | Out-Null
                 Remove-StaleVersionCaches -Cache $cache -KeepPath $dest
                 $cacheRestored += $app
-                Write-Log "$id`: cache ready at $cacheFile" 'OK'
+                Write-Log "$id`: cache ready at $dest" 'OK'
             } catch {
                 # Upstream drift must not block the rest of the write-back: the
                 # config/README/manifest state is still consistent. Leave the
