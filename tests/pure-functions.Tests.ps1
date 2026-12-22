@@ -226,6 +226,14 @@ Describe 'Remove-StaleVersionArtifacts' {
             Assert-Equal (Test-Path (Join-Path $tmp 'BitwardenPortable_2026.11.1.paf.exe')) $true 'its installer left too'
         } finally { Remove-TestPath $tmp }
     }
+    It 'is invoked by both build and finalize so upgrades cannot leave stale git manifests' {
+        . (Join-Path $PSScriptRoot 'test-helpers.ps1')
+        $root = Split-Path $PSScriptRoot -Parent
+        $build = [System.IO.File]::ReadAllText((Join-Path $root 'scripts/build.ps1'))
+        $finalize = [System.IO.File]::ReadAllText((Join-Path $root 'scripts/finalize.ps1'))
+        Assert-Equal ($build -match 'Remove-StaleVersionArtifacts') $true 'build.ps1 prunes on the runner'
+        Assert-Equal ($finalize -match 'Remove-StaleVersionArtifacts') $true 'finalize.ps1 prunes the checkout that gets committed'
+    }
 }
 
 Describe 'Set-ConfigJsonProperty' {

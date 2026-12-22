@@ -137,6 +137,15 @@ foreach ($entry in $entries) {
     $destMf = Join-Path $tools.OutputDir "$($manifests[0].Name)"
     Copy-Item -LiteralPath $mfPath -Destination $destMf -Force
 
+    # Version upgrades write a NEW versioned filename, so the old manifest would
+    # linger forever in git (git add -A stages adds, never removals). build.ps1
+    # prunes on its own ephemeral runner; here in finalize we must prune the
+    # checkout that actually gets committed. Reuse the same tested helper.
+    $pruned = Remove-StaleVersionArtifacts -OutputDir $tools.OutputDir -AppId $id -KeepVersion $version
+    if ($pruned -and $pruned.Count -gt 0) {
+        Write-Log "$id`: pruned stale artifacts: $($pruned -join ', ')" 'OK'
+    }
+
     # 3) git-tracked versioned archiveCache: re-materialize the exact bytes the
     #    build used, from the manifest's own URL/anchor. Hash match = no network.
     if ($cache) {
