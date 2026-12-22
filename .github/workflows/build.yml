@@ -58,39 +58,39 @@ jobs:
               - '.github/workflows/**'
               - 'apps/_template/**'
             airplay:
-              - 'apps/airplay/**'
+              - 'apps/AirPlay/**'
             bandizip6:
-              - 'apps/bandizip6/**'
+              - 'apps/Bandizip6/**'
             bitwarden:
-              - 'apps/bitwarden/**'
+              - 'apps/Bitwarden/**'
             coretemp:
-              - 'apps/coretemp/**'
+              - 'apps/CoreTemp/**'
             deskflow:
-              - 'apps/deskflow/**'
+              - 'apps/Deskflow/**'
             hash:
-              - 'apps/hash/**'
+              - 'apps/Hash/**'
             hashmyfiles:
-              - 'apps/hashmyfiles/**'
+              - 'apps/HashMyFiles/**'
             hfs2:
-              - 'apps/hfs2/**'
+              - 'apps/HFS2/**'
             hfs3:
-              - 'apps/hfs3/**'
+              - 'apps/HFS3/**'
             honeyview:
-              - 'apps/honeyview/**'
+              - 'apps/Honeyview/**'
             mobaxterm:
-              - 'apps/mobaxterm/**'
+              - 'apps/MobaXterm/**'
             netcatty:
-              - 'apps/netcatty/**'
+              - 'apps/Netcatty/**'
             pixpin:
-              - 'apps/pixpin/**'
+              - 'apps/PixPin/**'
             snipaste:
-              - 'apps/snipaste/**'
+              - 'apps/Snipaste/**'
             termark:
-              - 'apps/termark/**'
+              - 'apps/Termark/**'
             winbox:
-              - 'apps/winbox/**'
+              - 'apps/WinBox/**'
             windterm:
-              - 'apps/windterm/**'
+              - 'apps/WindTerm/**'
 
       - name: Decide which apps to build
         id: detect

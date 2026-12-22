@@ -36,23 +36,23 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 
 ```powershell
 .\scripts\check.ps1                              # 检查上游版本
-.\scripts\build.ps1 -App netcatty -DryRun        # 预览，不打包
-.\scripts\build.ps1 -App netcatty                # 构建指定应用
-.\scripts\build.ps1 -App netcatty -Force         # 强制重建同版本
-.\scripts\build.ps1 -App netcatty -InstalledSource "D:\path\to\extracted\app"  # 用本地已解压拷贝打包（不下载，路径自定；不能与 -App all 同用）
+.\scripts\build.ps1 -App Netcatty -DryRun        # 预览，不打包
+.\scripts\build.ps1 -App Netcatty                # 构建指定应用
+.\scripts\build.ps1 -App Netcatty -Force         # 强制重建同版本
+.\scripts\build.ps1 -App Netcatty -InstalledSource "D:\path\to\extracted\app"  # 用本地已解压拷贝打包（不下载，路径自定；不能与 -App all 同用）
 .\scripts\build.ps1 -App <name> -NoUpdateCheck   # 版本源不可自动查询时
 .\scripts\build.ps1 -App <name> -Verify          # 构建后自检包结构（失败则退出码 1）
 .\scripts\build.ps1 -App <name> -CleanStage      # 构建成功后删除本次 staging
-.\scripts\verify.ps1 -App netcatty               # 单独验证已有产物的包结构
+.\scripts\verify.ps1 -App Netcatty               # 单独验证已有产物的包结构
 .\scripts\build.ps1 -App all                     # 构建全部
 .\scripts\detect.ps1                             # CI 判定预览：哪些应用本次要构建（不下载字节）
 .\scripts\detect.ps1 -Event push -Changed '["pixpin"]'  # 模拟某次 push 的判定
-.\scripts\publish.ps1 -PlanEntry '{"app":"hash","id":"HashPortable","version":"1.04","url":"...","sha256":"..."}' -DryRun  # 预览单个 matrix leg
+.\scripts\publish.ps1 -PlanEntry '{"app":"Hash","id":"HashPortable","version":"1.04","url":"...","sha256":"..."}' -DryRun  # 预览单个 matrix leg
 .\scripts\finalize.ps1 -Plan '[]' -DryRun         # 预览回写（不会下载/提交/推送）
 .\scripts\check.ps1 -RefreshHashes               # 离线合并产物到上表：同 appId 只取最新版，其它行保留
 .\scripts\check.ps1 -RefreshHashes -PruneMissing # 显式删除本地已无产物的行（空 output 会拒绝执行）
-.\scripts\check.ps1 -App winbox -MarkInstalled 4.5  # 安装后统一回写 version.installed，避免多处手改
-.\scripts\check.ps1 -App hashmyfiles              # urlHtml probe：抓官网版本号（几 KB 网页），只读不改仓库
+.\scripts\check.ps1 -App WinBox -MarkInstalled 4.5  # 安装后统一回写 version.installed，避免多处手改
+.\scripts\check.ps1 -App HashMyFiles              # urlHtml probe：抓官网版本号（几 KB 网页），只读不改仓库
 .\scripts\check.ps1 -FailOnUpdate                # CI/计划任务：有更新或错误时退出码 1
 .\scripts\clean.ps1                              # 预览可清理的 staging 目录（dry-run）
 .\scripts\clean.ps1 -Keep 2 -Apply               # 确认后真正清理，构建目录每应用保留最新 2 个；verify 残留单独分组保留
@@ -106,7 +106,7 @@ PortableApps 菜单读取 `App\AppInfo\appicon.ico` 和 `appicon_16/32/75/128.pn
 portable-apps-packager/
   apps/
     _template/           config.json + icons/ hooks/ resources/
-    airplay/  bandizip6/  bitwarden/  coretemp/  deskflow/  hfs2/  hfs3/  hash/  hashmyfiles/  honeyview/  mobaxterm/  netcatty/  pixpin/  snipaste/  termark/  winbox/  windterm/
+    AirPlay/  Bandizip6/  Bitwarden/  CoreTemp/  Deskflow/  HFS2/  HFS3/  Hash/  HashMyFiles/  Honeyview/  MobaXterm/  Netcatty/  PixPin/  Snipaste/  Termark/  WinBox/  WindTerm/
       config.json        版本源、exe 名、数据映射等配置
       icons/             真实图标 appicon.ico / PNG（可选，缺失回退模板）
       files/             上游已冻结时 git 跟踪的原始程序文件或 ZIP（可选）

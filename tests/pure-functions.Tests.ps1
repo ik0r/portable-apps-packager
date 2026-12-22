@@ -72,7 +72,7 @@ Describe 'Get-AppArchiveCachePath' {
     It 'treats files\ paths as tracked and downloads\ paths as ignored' {
         . (Join-Path $PSScriptRoot 'test-helpers.ps1')
         $tools = Get-ToolPaths
-        $appDir = Join-Path $tools.AppsDir 'hashmyfiles'
+        $appDir = Join-Path $tools.AppsDir 'HashMyFiles'
         $cfg = [pscustomobject]@{
             ArchiveCachePath = 'files\hashmyfiles-{version}.zip'
             CurrentDownloadUrl = 'https://www.nirsoft.net/utils/hashmyfiles-x64.zip'
@@ -147,7 +147,7 @@ Describe 'Resolve-VersionSource fixed probe' {
     It 'reports InstalledVersion without network for a fixed probe' {
         . (Join-Path $PSScriptRoot 'test-helpers.ps1')
         $tools = Get-ToolPaths
-        $cfg = Read-AppConfig -AppDir (Join-Path $tools.AppsDir 'bandizip6')
+        $cfg = Read-AppConfig -AppDir (Join-Path $tools.AppsDir 'Bandizip6')
         Assert-Equal $cfg.VersionSource.Type 'Manual' 'fixed probe maps to Manual'
         $info = Resolve-VersionSource -Config $cfg -VersionOnly
         Assert-Equal $info.Version $cfg.InstalledVersion 'fixed check reports InstalledVersion'
