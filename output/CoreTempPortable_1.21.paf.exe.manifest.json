@@ -3,7 +3,7 @@
     "appId":  "CoreTempPortable",
     "name":  "Core Temp Portable",
     "version":  "1.21",
-    "buildTime":  "2026-12-22T00:41:22.4764771+00:00",
+    "buildTime":  "2026-12-22T01:24:48.3688719+00:00",
     "sourceKind":  "downloads-archive-cache",
     "upstreamUrl":  "https://www.alcpu.com/CoreTemp/CoreTemp64.zip",
     "upstreamSha256":  "407a5dffbcaf43098200b7f6ae7875974cb7f1891b535837055de09a1f3d154f",
@@ -17,7 +17,7 @@
                        "shape":  "archive"
                    },
     "packageFile":  "CoreTempPortable_1.21.paf.exe",
-    "packageSha256":  "a22ed2c061d2a55abd1050d606a5a99e23edd773ec8503c21a43ed11950cd411",
+    "packageSha256":  "a92e0b0f063e2962f4a6eb3a563543c054d03b9b9f4df121f93c1ee44086a24e",
     "toolchainSha256":  {
                             "build.ps1":  "eafa0bca4de8347793e236eb07e05721e9086b9331d240ced97962982faa44ae",
                             "common.ps1":  "c66f951d53494bb1529050b135ca24d31e0ceb0b97d819d9c0e37f68b46ef4f7",
@@ -37,5 +37,5 @@
                               "filesSha256":  null
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-22T00:41:22.6846529+00:00"
+    "verifiedAt":  "2026-12-22T01:24:48.4995444+00:00"
 }

@@ -3,7 +3,7 @@
     "appId":  "HashMyFilesPortable",
     "name":  "HashMyFiles Portable",
     "version":  "2.52",
-    "buildTime":  "2026-12-22T00:41:19.2413038+00:00",
+    "buildTime":  "2026-12-22T01:24:52.1664188+00:00",
     "sourceKind":  "git-tracked-archive-cache",
     "upstreamUrl":  "https://www.nirsoft.net/utils/hashmyfiles-x64.zip",
     "upstreamSha256":  "892b7ce8d40e50bcfa2619110828eb76b2733145f5f3dd392d6e1fc97563261b",
@@ -17,7 +17,7 @@
                        "shape":  "archive"
                    },
     "packageFile":  "HashMyFilesPortable_2.52.paf.exe",
-    "packageSha256":  "a7117c2aeb8087478f4e3074130f3a04a426967e6798424db9d44d4b3a46af79",
+    "packageSha256":  "b375f5c458b1cc49bcbeb61cf6081e80eb91a5d064a2169121afd99b8ef93410",
     "toolchainSha256":  {
                             "build.ps1":  "eafa0bca4de8347793e236eb07e05721e9086b9331d240ced97962982faa44ae",
                             "common.ps1":  "c66f951d53494bb1529050b135ca24d31e0ceb0b97d819d9c0e37f68b46ef4f7",
@@ -37,5 +37,5 @@
                               "filesSha256":  "5446ff1ab99ff57366c385a2d8600ff0f59400da0db103910e2c0043b5cc2d34"
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-22T00:41:19.4715673+00:00"
+    "verifiedAt":  "2026-12-22T01:24:52.3325555+00:00"
 }

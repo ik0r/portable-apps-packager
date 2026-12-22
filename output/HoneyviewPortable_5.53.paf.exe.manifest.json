@@ -3,7 +3,7 @@
     "appId":  "HoneyviewPortable",
     "name":  "Honeyview Portable",
     "version":  "5.53",
-    "buildTime":  "2026-12-22T00:41:23.9299098+00:00",
+    "buildTime":  "2026-12-22T01:24:53.0852048+00:00",
     "sourceKind":  "git-tracked-archive",
     "upstreamUrl":  "https://bandisoft.app/honeyview/HONEYVIEW-PORTABLE.ZIP",
     "upstreamSha256":  "953a77eab404711c0503f379237a5bdbc90c2e1718f04ca5c5d2e7eff19eab9e",
@@ -17,7 +17,7 @@
                        "shape":  "archive"
                    },
     "packageFile":  "HoneyviewPortable_5.53.paf.exe",
-    "packageSha256":  "8122efe378f3ff2cda43afc25fda6e062aa5420a816d447b44a12d79f6ff5e97",
+    "packageSha256":  "c6dcb056fe0932a30400e4826e78a33a81e930f2169153c8d343d73c485c8109",
     "toolchainSha256":  {
                             "build.ps1":  "eafa0bca4de8347793e236eb07e05721e9086b9331d240ced97962982faa44ae",
                             "common.ps1":  "c66f951d53494bb1529050b135ca24d31e0ceb0b97d819d9c0e37f68b46ef4f7",
@@ -37,5 +37,5 @@
                               "filesSha256":  "6d21574b561de51bd14a141215dc862f78fe755aabd77d6a5e181095b70bf88e"
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-22T00:41:24.1121626+00:00"
+    "verifiedAt":  "2026-12-22T01:24:53.2568929+00:00"
 }

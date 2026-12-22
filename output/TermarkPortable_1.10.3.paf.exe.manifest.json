@@ -3,7 +3,7 @@
     "appId":  "TermarkPortable",
     "name":  "Termark Portable",
     "version":  "1.10.3",
-    "buildTime":  "2026-12-22T00:45:43.7115366+00:00",
+    "buildTime":  "2026-12-22T01:29:27.3278657+00:00",
     "sourceKind":  "downloaded",
     "upstreamUrl":  "https://f.next-terminal.com/termark/Termark-1.10.3-portable-x64.zip",
     "upstreamSha256":  "11962008748a201234509532b63ac04223423dea061a74a95f5c505aa90159a9",
@@ -17,7 +17,7 @@
                        "shape":  "archive"
                    },
     "packageFile":  "TermarkPortable_1.10.3.paf.exe",
-    "packageSha256":  "75978227b716346dc874a086c8e00ff426fc6a8ba6c57a756d4af9a6694febef",
+    "packageSha256":  "3166337c88f5746d2d1647806df98c82117535071bd293a1abd7bc705cb77f61",
     "toolchainSha256":  {
                             "build.ps1":  "eafa0bca4de8347793e236eb07e05721e9086b9331d240ced97962982faa44ae",
                             "common.ps1":  "c66f951d53494bb1529050b135ca24d31e0ceb0b97d819d9c0e37f68b46ef4f7",
@@ -30,12 +30,12 @@
                             "TemplateKeySha256":  "e020042a9fa6c88fc1f9b1b0ae0c596fbe364b80b995179e8d67f6e778e30450"
                         },
     "buildInputsSha256":  {
-                              "configSha256":  "592e14c011f084c74b9df928f5c2282b892a86bb2046a2dc9724adaf50af8b18",
+                              "configSha256":  "0fc1afca20d9a6221902720fb32311b02623d7222a591bea9e344ea5429f96ac",
                               "resourcesSha256":  "4f5fc0f8883e694ec743489c24d7920d58d5e500350a173ea0ce5ae226daa6b3",
                               "hooksSha256":  null,
                               "iconsSha256":  "6d4548d09681f90fd83430bbc31c01e75f7a18b0a5f1ee0eb783cc5e0776ff29",
                               "filesSha256":  null
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-22T00:45:44.2833727+00:00"
+    "verifiedAt":  "2026-12-22T01:29:27.8913225+00:00"
 }

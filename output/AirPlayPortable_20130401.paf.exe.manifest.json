@@ -3,7 +3,7 @@
     "appId":  "AirPlayPortable",
     "name":  "AirPlay Portable",
     "version":  "20130401",
-    "buildTime":  "2026-12-22T00:41:15.1526777+00:00",
+    "buildTime":  "2026-12-22T01:24:50.2822312+00:00",
     "sourceKind":  "git-tracked-dir",
     "upstreamUrl":  null,
     "upstreamSha256":  null,
@@ -17,7 +17,7 @@
                        "shape":  "directory"
                    },
     "packageFile":  "AirPlayPortable_20130401.paf.exe",
-    "packageSha256":  "45f8dfe3b7f770f7cb4707e607530997cdb1f40243b26b7f7cafddb0e7237181",
+    "packageSha256":  "8153a2e0045b221963f55fc8f87e0a09a80f0424bd0646908c73e37d1d87586b",
     "toolchainSha256":  {
                             "build.ps1":  "eafa0bca4de8347793e236eb07e05721e9086b9331d240ced97962982faa44ae",
                             "common.ps1":  "c66f951d53494bb1529050b135ca24d31e0ceb0b97d819d9c0e37f68b46ef4f7",
@@ -37,5 +37,5 @@
                               "filesSha256":  "9e508aea8790cfaa21fa746738fc48fd09d3b658815d1fcdaa85c0d3a76e50c9"
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-22T00:41:15.3719561+00:00"
+    "verifiedAt":  "2026-12-22T01:24:50.5480639+00:00"
 }

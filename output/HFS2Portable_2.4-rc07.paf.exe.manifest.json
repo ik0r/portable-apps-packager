@@ -3,7 +3,7 @@
     "appId":  "HFS2Portable",
     "name":  "HFS 2 Portable",
     "version":  "2.4-rc07",
-    "buildTime":  "2026-12-22T00:41:20.5619823+00:00",
+    "buildTime":  "2026-12-22T01:24:51.4419271+00:00",
     "sourceKind":  "git-tracked-dir",
     "upstreamUrl":  null,
     "upstreamSha256":  null,
@@ -17,7 +17,7 @@
                        "shape":  "directory"
                    },
     "packageFile":  "HFS2Portable_2.4-rc07.paf.exe",
-    "packageSha256":  "228645998cc2ecc8b32a34034c96dc12cd8dc2ce62a5cb3f3d377fc105436317",
+    "packageSha256":  "81644ad832e0604ca1bc58a66cec459318f049924b34aa0b9604c2e1548765b3",
     "toolchainSha256":  {
                             "build.ps1":  "eafa0bca4de8347793e236eb07e05721e9086b9331d240ced97962982faa44ae",
                             "common.ps1":  "c66f951d53494bb1529050b135ca24d31e0ceb0b97d819d9c0e37f68b46ef4f7",
@@ -37,5 +37,5 @@
                               "filesSha256":  "821bf5a48e5bdf3a3d997fb0909e53f28e7256199599d47d5358bbccce99ca81"
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-22T00:41:20.7994149+00:00"
+    "verifiedAt":  "2026-12-22T01:24:51.6166335+00:00"
 }
