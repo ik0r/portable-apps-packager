@@ -1,0 +1,41 @@
+{
+    "schema":  1,
+    "appId":  "TermarkPortable",
+    "name":  "Termark Portable",
+    "version":  "1.10.3",
+    "buildTime":  "2026-12-22T00:45:43.7115366+00:00",
+    "sourceKind":  "downloaded",
+    "upstreamUrl":  "https://f.next-terminal.com/termark/Termark-1.10.3-portable-x64.zip",
+    "upstreamSha256":  "11962008748a201234509532b63ac04223423dea061a74a95f5c505aa90159a9",
+    "sourceSha256":  "11962008748a201234509532b63ac04223423dea061a74a95f5c505aa90159a9",
+    "hashOrigin":  "sidecar",
+    "configDownloadUrl":  "",
+    "dimensions":  {
+                       "probe":  "urlYaml",
+                       "source":  "download",
+                       "tracked":  false,
+                       "shape":  "archive"
+                   },
+    "packageFile":  "TermarkPortable_1.10.3.paf.exe",
+    "packageSha256":  "75978227b716346dc874a086c8e00ff426fc6a8ba6c57a756d4af9a6694febef",
+    "toolchainSha256":  {
+                            "build.ps1":  "eafa0bca4de8347793e236eb07e05721e9086b9331d240ced97962982faa44ae",
+                            "common.ps1":  "c66f951d53494bb1529050b135ca24d31e0ceb0b97d819d9c0e37f68b46ef4f7",
+                            "7z.exe":  "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76",
+                            "LauncherPackageSha256":  "7bc93e47b885d5e953fa2082a2e65169ae98128026ac4d747f774a23bd01345b",
+                            "LauncherKeySha256":  "29dd8077d33dabff79fcb4356e66d4b27f2a561c9ef53537430e7e847c8dd1a0",
+                            "InstallerPackageSha256":  "819cf1edd6203255804125849ef2444e431624c42d9d44daff2cb135ba3f26aa",
+                            "InstallerKeySha256":  "af7a9386b5cca1538fa501f0416eb0946686f5dc1bfdef6b6a21eed23687878e",
+                            "TemplatePackageSha256":  "8aaf17a33b3cc8e9bf759578e8664f15fbd0b08d4643abf003f7efa7021369f6",
+                            "TemplateKeySha256":  "e020042a9fa6c88fc1f9b1b0ae0c596fbe364b80b995179e8d67f6e778e30450"
+                        },
+    "buildInputsSha256":  {
+                              "configSha256":  "592e14c011f084c74b9df928f5c2282b892a86bb2046a2dc9724adaf50af8b18",
+                              "resourcesSha256":  "4f5fc0f8883e694ec743489c24d7920d58d5e500350a173ea0ce5ae226daa6b3",
+                              "hooksSha256":  null,
+                              "iconsSha256":  "6d4548d09681f90fd83430bbc31c01e75f7a18b0a5f1ee0eb783cc5e0776ff29",
+                              "filesSha256":  null
+                          },
+    "verified":  true,
+    "verifiedAt":  "2026-12-22T00:45:44.2833727+00:00"
+}

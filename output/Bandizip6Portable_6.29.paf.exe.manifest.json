@@ -3,7 +3,7 @@
     "appId":  "Bandizip6Portable",
     "name":  "Bandizip 6 Portable",
     "version":  "6.29",
-    "buildTime":  "2026-12-21T11:59:10.6580468+00:00",
+    "buildTime":  "2026-12-22T00:41:30.8523931+00:00",
     "sourceKind":  "git-tracked-archive",
     "upstreamUrl":  "https://dl.bandisoft.com/bandizip.old/BANDIZIP6-PORTABLE.ZIP",
     "upstreamSha256":  "fb3f9db5e0a93aeca35f975cb54893bbc46eecedecf4d9b1088dbb1c378569b1",
@@ -17,7 +17,7 @@
                        "shape":  "archive"
                    },
     "packageFile":  "Bandizip6Portable_6.29.paf.exe",
-    "packageSha256":  "825eb230af7d0f740bbc2d960f6fba68ad53d952de719a8a0a716c4abc182b55",
+    "packageSha256":  "8bfa3ee18b8faf2baf4c3505eb1e463782db635bb374e4c1f3101df12e51a170",
     "toolchainSha256":  {
                             "build.ps1":  "eafa0bca4de8347793e236eb07e05721e9086b9331d240ced97962982faa44ae",
                             "common.ps1":  "c66f951d53494bb1529050b135ca24d31e0ceb0b97d819d9c0e37f68b46ef4f7",
@@ -37,5 +37,5 @@
                               "filesSha256":  "3f7d9e78b63b3d4c0fa10b05de76ee8f0c658f8de97d64f3c55014cf10ea9ca8"
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-21T11:59:10.8130376+00:00"
+    "verifiedAt":  "2026-12-22T00:41:31.1541516+00:00"
 }

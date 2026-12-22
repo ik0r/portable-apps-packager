@@ -18,7 +18,7 @@
                     "VersionRegex":  "version:\\s*([0-9.]+)",
                     "DownloadUrlTemplate":  "https://f.next-terminal.com/termark/Termark-{version}-portable-x64.zip",
                     "FallbackUrlTemplate":  "https://ff.next-terminal.com/termark/Termark-{version}-portable-x64.zip",
-                    "installed":  "1.10.2"
+                    "installed":  "1.10.3"
                 },
     "bytes":  {
                   "source":  "download"

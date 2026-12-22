@@ -3,7 +3,7 @@
     "appId":  "HashPortable",
     "name":  "Hash Portable",
     "version":  "1.04",
-    "buildTime":  "2026-12-21T11:59:10.3188733+00:00",
+    "buildTime":  "2026-12-22T00:41:20.9414586+00:00",
     "sourceKind":  "git-tracked-archive-cache",
     "upstreamUrl":  "https://keir.net/download/hash.zip",
     "upstreamSha256":  "33a09e669c70216e1cf30b0194127a59b9cfc1d342984c9d98bcaf91601e9110",
@@ -17,7 +17,7 @@
                        "shape":  "archive"
                    },
     "packageFile":  "HashPortable_1.04.paf.exe",
-    "packageSha256":  "27ddd97a72afd7bd87d8a02302a8d42c14b20154b85dd0048cb91b2646736f89",
+    "packageSha256":  "4575d7ff03388c191fc92341fee6edad2527aa20fa6da47a4877ae2cadbcc4e3",
     "toolchainSha256":  {
                             "build.ps1":  "eafa0bca4de8347793e236eb07e05721e9086b9331d240ced97962982faa44ae",
                             "common.ps1":  "c66f951d53494bb1529050b135ca24d31e0ceb0b97d819d9c0e37f68b46ef4f7",
@@ -37,5 +37,5 @@
                               "filesSha256":  "b6467e662194050491677571a147cd83ee65a48e919ce9dba795571ce4d18ea1"
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-21T11:59:10.5001317+00:00"
+    "verifiedAt":  "2026-12-22T00:41:21.1345532+00:00"
 }

@@ -3,7 +3,7 @@
     "appId":  "BitwardenPortable",
     "name":  "Bitwarden Portable",
     "version":  "2026.11.2",
-    "buildTime":  "2026-12-21T12:01:50.3436778+00:00",
+    "buildTime":  "2026-12-22T00:43:53.0231588+00:00",
     "sourceKind":  "downloaded",
     "upstreamUrl":  "https://github.com/bitwarden/clients/releases/download/desktop-v2026.11.2/bit-Bitwarden-Portable-2026.11.2.exe",
     "upstreamSha256":  "59e21a8cc923d8ba5fae20724cdf8b12d1a2792cc53a03a02a7ffd6122237bcd",
@@ -17,7 +17,7 @@
                        "shape":  "singleFile"
                    },
     "packageFile":  "BitwardenPortable_2026.11.2.paf.exe",
-    "packageSha256":  "6e30d02967556b60e20cac2dbca65b3de47d2fd8f0495ee36db157362fec2ce9",
+    "packageSha256":  "46d3edfcaf014771f74e4b0f167524f682b9e2c71a8d17255c9ec33cb965c118",
     "toolchainSha256":  {
                             "build.ps1":  "eafa0bca4de8347793e236eb07e05721e9086b9331d240ced97962982faa44ae",
                             "common.ps1":  "c66f951d53494bb1529050b135ca24d31e0ceb0b97d819d9c0e37f68b46ef4f7",
@@ -37,5 +37,5 @@
                               "filesSha256":  null
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-21T12:01:51.2189604+00:00"
+    "verifiedAt":  "2026-12-22T00:43:53.9051388+00:00"
 }

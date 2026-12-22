@@ -3,7 +3,7 @@
     "appId":  "SnipastePortable",
     "name":  "Snipaste Portable",
     "version":  "2.11.3",
-    "buildTime":  "2026-12-21T11:59:22.7397228+00:00",
+    "buildTime":  "2026-12-22T00:42:36.7812359+00:00",
     "sourceKind":  "downloaded",
     "upstreamUrl":  "https://download.snipaste.com/archives/Snipaste-2.11.3-x64.zip",
     "upstreamSha256":  "cbf572e18a79c93f9a573bbccab2ed8566141759a0c656c768932f0fedf94189",
@@ -17,7 +17,7 @@
                        "shape":  "archive"
                    },
     "packageFile":  "SnipastePortable_2.11.3.paf.exe",
-    "packageSha256":  "4816de0382926e3684f34a01950882e0c1e2a5ad446ef19f4b472aa62b6115c0",
+    "packageSha256":  "960b61546d77a32241d2fea5def53dc2410498b13714edc587bf7b9761751292",
     "toolchainSha256":  {
                             "build.ps1":  "eafa0bca4de8347793e236eb07e05721e9086b9331d240ced97962982faa44ae",
                             "common.ps1":  "c66f951d53494bb1529050b135ca24d31e0ceb0b97d819d9c0e37f68b46ef4f7",
@@ -37,5 +37,5 @@
                               "filesSha256":  null
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-21T11:59:22.9527396+00:00"
+    "verifiedAt":  "2026-12-22T00:42:37.0725498+00:00"
 }
