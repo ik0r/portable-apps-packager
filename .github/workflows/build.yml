@@ -87,6 +87,8 @@ jobs:
               - 'apps/Snipaste/**'
             termark:
               - 'apps/Termark/**'
+            videoduplicatefinder:
+              - 'apps/VideoDuplicateFinder/**'
             winbox:
               - 'apps/WinBox/**'
             windterm:
