@@ -21,6 +21,7 @@
 | PixPin Portable | 3.7.4.8 | `output\PixPinPortable_3.7.4.8.paf.exe` | `ad293bac74dca5542d22c2591f931b3772285378cbc952c4274d6fdb349fb056` |
 | Snipaste Portable | 2.11.3 | `output\SnipastePortable_2.11.3.paf.exe` | `960b61546d77a32241d2fea5def53dc2410498b13714edc587bf7b9761751292` |
 | Termark Portable | 1.10.3 | `output\TermarkPortable_1.10.3.paf.exe` | `3166337c88f5746d2d1647806df98c82117535071bd293a1abd7bc705cb77f61` |
+| VideoDuplicateFinder Portable | 4.1.1 | `output\VideoDuplicateFinderPortable_4.1.1.paf.exe` | `b916200dd0b9489f603baa700180a0dcf3f5033643737b1c4e3bf6a9a2ed9bfd` |
 | WinBox Portable | 4.5 | `output\WinBoxPortable_4.5.paf.exe` | `1f13faded9b87093e13497ab0de45d1ef3f116b80956447125f9477874918cc3` |
 | WindTerm Portable | 2.7.0 | `output\WindTermPortable_2.7.0.paf.exe` | `64ea48192b2f0b42d2d0db118f1f8e427ea46c848a380723f6f4406be95e67c6` |
 

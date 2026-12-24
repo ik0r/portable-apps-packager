@@ -1,0 +1,49 @@
+{
+    "Id":  "VideoDuplicateFinderPortable",
+    "Name":  "VideoDuplicateFinder Portable",
+    "Publisher":  "0x90d",
+    "Homepage":  "https://github.com/0x90d/videoduplicatefinder",
+    "Category":  "Music & Video",
+    "Description":  "Find duplicate and similar videos and images by visual content",
+    "Language":  "Multilingual",
+    "License":  {
+                    "Shareable":  true,
+                    "OpenSource":  true,
+                    "Freeware":  true,
+                    "CommercialUse":  true
+                },
+    "version":  {
+                    "probe":  "github",
+                    "Owner":  "0x90d",
+                    "Repo":  "videoduplicatefinder",
+                    "AssetPattern":  "GUI-win-x64.zip",
+                    "installed":  "4.1.1"
+                },
+    "bytes":  {
+                  "source":  "download"
+              },
+    "shape":  {
+                  "type":  "archive",
+                  "mainExe":  "VDF.GUI.exe"
+              },
+    "AppDirName":  "VideoDuplicateFinder",
+    "DataFiles":  [
+                      "Settings.json",
+                      "ScannedFiles.db"
+                  ],
+    "BundledFiles":  [
+                         {
+                             "Url":  "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-24-14-01/ffmpeg-n9.1-58-gdc3fa0e87b-win64-gpl-shared-9.1.zip",
+                             "Destination":  "ffmpeg-bin.zip",
+                             "Sha256":  "590a5ed3a7ce224f96afeb0732ceff800e0e2f5beb889d912efb1756d44fe94f"
+                         }
+                     ],
+    "_notes":  [
+                   "Video Duplicate Finder (0x90d/videoduplicatefinder, AGPL-3.0, 4k+ stars) finds duplicate/similar videos and images by visual similarity rather than filename or hash. GitHub releases publish fixed asset names without a version segment (GUI-win-x64.zip, 78.2 MB); version comes from tag v4.1.1 and the asset digest from GitHub's API provides the github-digest integrity anchor.",
+                   "Native FFmpeg binding (FFmpeg.AutoGen) requires FFmpeg 9.x SHARED libraries (not master, not static), and README requires ffmpeg.exe + ffprobe.exe plus the av*.dll / sw*.dll in the same folder as VDF.GUI.exe. The official GUI-win-x64.zip ships neither; on first launch VDF tries to auto-download them from ffmpeg.org, which is unreliable in mainland China and breaks offline portability.",
+                   "BundledFiles downloads a pinned FFmpeg 9.1 GPL shared Windows x64 build from BtbN/FFmpeg-Builds at a specific immutable autobuild tag (autobuild-2026-12-24-14-01, asset ffmpeg-n9.1-58-gdc3fa0e87b-win64-gpl-shared-9.1.zip, SHA256 pinned as bundled-pin). Using a dated tag instead of the rolling 'latest' tag makes the hash stable and reproducible. hooks/pre-package.ps1 unpacks it and places ffmpeg.exe, ffprobe.exe, the 7 DLLs and LICENSE.txt into App\\VideoDuplicateFinder\\, then removes the zip so no duplicate archive is packed.",
+                   "Data location confirmed from source (VDF.Core/Utils/CoreUtils.cs): CurrentFolder = AppContext.BaseDirectory, and when the app folder is writable and not in a container, both SettingsFolder and StateFolder resolve to CurrentFolder. So Settings.json (GUI settings) and ScannedFiles.db (scan database) are written next to VDF.GUI.exe in portable mode; DataFiles maps them to PAF Data\\ via [FilesMove] / [FilesToPreserve]. If the folder is ever read-only, VDF falls back to %APPDATA%\\VDF (settings) and %LOCALAPPDATA%\\VDF (database); PAF installs into a user-writable directory so the portable layout is the normal path.",
+                   "Both VDF (AGPL-3.0) and the bundled FFmpeg GPL shared build (GPL) are GPL-family open source; appinfo.ini marks OpenSource/Freeware/Shareable true and the FFmpeg LICENSE.txt is included alongside the binaries.",
+                   "Requires an x64 CPU with SSE4.2 + POPCNT (.NET runtime bundled in the zip)."
+               ]
+}
