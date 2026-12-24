@@ -3,7 +3,7 @@
     "appId":  "VideoDuplicateFinderPortable",
     "name":  "VideoDuplicateFinder Portable",
     "version":  "4.1.1",
-    "buildTime":  "2026-12-24T23:49:10.2753791+08:00",
+    "buildTime":  "2026-12-24T16:13:28.0467020+00:00",
     "sourceKind":  "downloaded",
     "upstreamUrl":  "https://github.com/0x90d/videoduplicatefinder/releases/download/v4.1.1/GUI-win-x64.zip",
     "upstreamSha256":  "516be461af61a137fa355975971d7ee6645cfdd7d60b1bfa1a6f6f75bee457d1",
@@ -17,7 +17,7 @@
                        "shape":  "archive"
                    },
     "packageFile":  "VideoDuplicateFinderPortable_4.1.1.paf.exe",
-    "packageSha256":  "b916200dd0b9489f603baa700180a0dcf3f5033643737b1c4e3bf6a9a2ed9bfd",
+    "packageSha256":  "c483b0dbb750f091817bf742c340b42b3d92da9d5e62f4d65dfd8beee3bd5087",
     "toolchainSha256":  {
                             "build.ps1":  "eafa0bca4de8347793e236eb07e05721e9086b9331d240ced97962982faa44ae",
                             "common.ps1":  "c66f951d53494bb1529050b135ca24d31e0ceb0b97d819d9c0e37f68b46ef4f7",
@@ -31,11 +31,11 @@
                         },
     "buildInputsSha256":  {
                               "configSha256":  "081fc72d3fe373198c077df86a6cce93676b611bac4e96c13cfc2765b8ffbc81",
-                              "resourcesSha256":  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                              "resourcesSha256":  null,
                               "hooksSha256":  "caa49813f93d906021d3bcc1477969464cd787cd708c40c3a5defaadd79b079f",
                               "iconsSha256":  "5a2d41c550467d07504e204368b4b187366f2226dcbab015422475ad9265546e",
                               "filesSha256":  null
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-24T23:49:11.8927144+08:00"
+    "verifiedAt":  "2026-12-24T16:13:28.4601892+00:00"
 }
