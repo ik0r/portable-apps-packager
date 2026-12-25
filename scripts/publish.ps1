@@ -97,7 +97,7 @@ if ($view -eq 0) {
         exit 1
     }
 }
-$notes = "App: $manifestId`nVersion: $manifestVersion`nTag: $tag`nSource commit: $env:GITHUB_SHA`nSHA256: $hash"
+$notes = "App: $manifestId`nVersion: $manifestVersion`nTag: $tag`nSource commit: $env:GITHUB_SHA`nSHA256: $hash`n`nPersonal use only by the repository owner; no redistribution or commercial use is granted. Upstream software remains the property of its respective authors. See README disclaimer."
 $ghArgs = @('release', 'create', $tag, $pkg, $mfPath) + @(
     '--title', "$manifestId $manifestVersion", '--notes', $notes
 )
