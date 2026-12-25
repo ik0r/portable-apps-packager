@@ -1,0 +1,51 @@
+{
+    "Id":  "TTPlayerRebuildPortable",
+    "Name":  "TTPlayerRebuild Portable",
+    "Publisher":  "Sonic853",
+    "Homepage":  "https://github.com/Sonic853/TTPlayer",
+    "Category":  "Music & Video",
+    "Description":  "Community rebuild of the classic TTPlayer (千千静听) audio player, bundled with codec, skin and language add-ons",
+    "Language":  "Multilingual",
+    "License":  {
+                    "Shareable":  true,
+                    "OpenSource":  true,
+                    "Freeware":  true,
+                    "CommercialUse":  true
+                },
+    "version":  {
+                    "probe":  "github",
+                    "Owner":  "Sonic853",
+                    "Repo":  "TTPlayer",
+                    "AssetPattern":  "TTPlayerRebuild-{version}.zip",
+                    "installed":  "2026.11.28"
+                },
+    "bytes":  {
+                  "source":  "download"
+              },
+    "shape":  {
+                  "type":  "archive",
+                  "mainExe":  "TTPlayerRebuild.exe"
+              },
+    "AppDirName":  "TTPlayerRebuild",
+    "DataFiles":  [
+                      "TTPlayerRebuild.xml"
+                  ],
+    "DataDirectories":  [
+                            "PlayList",
+                            "HttpDownloads"
+                        ],
+    "BundledFiles":  [
+                         {
+                             "Url":  "https://github.com/user-attachments/files/34619509/TTPlayer.zip",
+                             "Destination":  "extlib.zip",
+                             "Sha256":  "1f406b8b9ede396a43d63658d6947b9e87eb5d680ca88c919bc8ae0a9c567d97"
+                         }
+                     ],
+    "_notes":  [
+                   "Sonic853/TTPlayer (Thousand Tunes Player) is an open-source (MIT) from-scratch community rebuild of the discontinued 千千静听 / TTPlayer 5.7.9. It is NOT the original binary: the release ships a rebuilt TTPlayerRebuild.exe alongside rebuilt ttpcomm.dll / ttpres.dll and AddIn/ttp_https.dll + ttp_lrcsh.dll, and is fully independent of any original TTPlayer install. Named TTPlayerRebuild (not TTPlayer) to distinguish this community rebuild from the original player and avoid colliding with an already-installed original TTPlayer.",
+                   "Version probe uses the dated release tag (e.g. 2026.11.28) and the matching TTPlayerRebuild-{version}.zip asset (the project also ships a TTPlayer-{version}.zip with original naming; we deliberately pick the Rebuild-named package). SHA256 integrity comes from the GitHub API asset digest (github-digest).",
+                   "Three optional add-on packages are merged into the same App\\TTPlayerRebuild\\ folder at build time by hooks/pre-package.ps1, matching the official install instructions (extract to the player directory, merge AddIn/i18n/Skin): (1) CodecAddIn-Rebuild-{version}.zip (18 codec plugins: WebM/APE/FLAC/MP3-WMA enc/OGG-Opus/AAC/MPC/AC3-DTS/MOD/CLI enc/ASF/TAK/RM/VQF/DSD/OFR/MKV/WavPack -- essential for broad format support); (2) ExtraAddIn-{version}.zip (Winamp skins, MAKI VM, i18n incl. zh-CN/zh-TW, ttpbrowser.dll, ttp_osu.dll); (3) the fixed 'TTPlayer外部引用库.zip' (legacy skins, legacy AddIn, mp3PRO.dll, from a GitHub user-attachments link, pinned by SHA256 in BundledFiles). The two versioned add-on zips are downloaded at the same release tag and verified against the official SHA256SUMS.txt in that release, so they auto-follow upstream version bumps. Per-package SHA256SUMS.txt and addin-manifest.json metadata files are excluded from the merge to avoid overwriting each other.",
+                   "Data layout confirmed from source (src/settings/settings.cpp, src/settings/runtime_settings.cpp, docs/BUILDING.md): the player reads/writes its main config TTPlayerRebuild.xml next to the EXE (importing legacy TTPlayer.xml once on first run), and creates PlayList\\ and HttpDownloads\\ at runtime. DataFiles/DataDirectories map the main config + those two runtime folders into PAF Data\\ so settings/playlists survive upgrades. Skin\\*.xml per-skin preferences are written into the read-only shipped Skin\\ tree and intentionally not mapped (minor cosmetic prefs reset on upgrade); %LOCALAPPDATA%\\TTPlayerRebuild\\TaskbarIcons is only a Windows jump-list icon cache and is left to the OS.",
+                   "MIT-licensed open source, freeware, commercial use allowed. ExtraAddIn ships multilingual i18n including SimpChinese/TradChinese."
+               ]
+}

@@ -92,6 +92,8 @@ jobs:
               - 'apps/Snipaste/**'
             termark:
               - 'apps/Termark/**'
+            ttplayerrebuild:
+              - 'apps/TTPlayerRebuild/**'
             videoduplicatefinder:
               - 'apps/VideoDuplicateFinder/**'
             winbox:
