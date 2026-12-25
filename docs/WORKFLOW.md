@@ -51,6 +51,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 
 构建会改变时间戳，导致同一版本的 `.paf.exe` 哈希每次都不同。每个 `output\*.paf.exe` 旁的 `.manifest.json` 是**状态唯一来源**（随仓库提交，不另维护 README 汇总表）：记录上游 URL/SHA256、来源类型与哈希来源、脚本/7-Zip/官方工具包/构建输入指纹、构建时间、产物哈希和 `-Verify` 状态；要查已打包应用与校验哈希看这些 manifest 或对应 Release 的 manifest 资产。`-NoUpdateCheck` 只在 config 没有显式 pin 时从它回退 URL/哈希。`-Verify` 失败的产物会被隔离到 `output\_failed\`。未重新构建的旧 manifest 仍是 legacy schema（`asset-digest-or-sidecar`、无构建输入指纹/`verified`），只读消费照常工作；`-Force -Verify` 重建后升级为新 schema。
 
+**旧版本自动清理**：某应用成功构建出新版本后，`build.ps1` 自动删除 `output\` 里该应用**更旧版本**的 `.paf.exe` 与 manifest（按清单内容里的 `appId` / `version` 判定，不按文件名；只删严格更旧的，重建旧版不会误删新版；坏清单跳过保留待查）。因此仓库里每个应用始终只留当前版本，历史版本由 GitHub Release 保存。`-NoPruneStale` 可关闭该行为。
+
 ## CI 按应用增量构建与 Release
 
 `.github/workflows/build.yml` 是**三个 job**，每个只做一件事：

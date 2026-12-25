@@ -87,6 +87,18 @@ config 把原来揉在 `VersionSource.Type` 里的三件事拆成正交的三维
 
 ### 4.2 配置选择
 
+配置字段按数据位置选择：
+
+| 配置字段 | 用途 | 例子 |
+|---|---|---|
+| `DataDirectories` | 软件目录内需持久化的目录 | Netcatty/Termark 的 `data`、WindTerm 的 `.wind`、Deskflow 的 `settings`、Bitwarden 的 `bitwarden-appdata`、Advanced Renamer 的 `AdvData` |
+| `ExternalDataDirectories` | 写在 APPDATA 等系统目录的数据 | WinBox 的 `%APPDATA%\MikroTik\WinBox`；Krokiet 的 `%APPDATA%\Qarmin\Krokiet` 与 `%LOCALAPPDATA%\Qarmin\Czkawka` |
+| `DataFiles` | 应用根目录的单个配置/会话文件 | MobaXterm 的 `MobaXterm.ini`、`MobaXterm backup.zip`；Core Temp 的 `CoreTemp.ini`；Bandizip 6 的 `Bandizip.ini`；HashMyFiles 的 `HashMyFiles.cfg`；VideoDuplicateFinder 的 `Settings.json`、`ScannedFiles.db` |
+| `SeedDataFiles` | 需在 `App\DefaultData\` 预置、首次运行复制到 `Data\` 的初始文件 | Deskflow 的 `settings\Deskflow.conf` |
+| `BundledFiles` | 构建时从官网下载的附加文件，复制进 `App\<AppDir>\` | Core Temp 官网的 `Languages\zh-CN.lng` |
+| `RunAsAdmin` | Launcher 请求管理员权限：`force`（拒绝则不启动）、`try`（拒绝则降级）、`compile-force` | Core Temp 的 `force`（驱动需要提权） |
+| `CommandLineArguments` / `WorkingDirectory` | 启动参数与工作目录 | HFS 3 的 `--port 8080 --cwd .`，工作目录指向映射后的 `Data\HFSData` |
+
 只列**程序运行时会写入、且升级后要保留**的目录；不要列自带只读资源（`resources`、`locales` 等）。
 
 - 软件目录内的数据目录 → `DataDirectories`。
@@ -164,6 +176,8 @@ ${EndIf}
 | 静默安装验证被安全策略拦下 | `.paf.exe /S /D=...` 用 `Start-Process`/`Process.Start` 均失败；靠 staging 结构 + 安装器源码 + 实机反馈验证，GUI 安装流程列为待人工确认 |
 
 ## 6. 新增软件检查清单
+
+`Category` 必须是 PortableApps 官方合法值之一：`Accessibility` / `Development` / `Education` / `Games` / `Graphics & Pictures` / `Internet` / `Music & Video` / `Office` / `Security` / `Utilities`（大小写与 `&` 精确匹配）；写错（如 `Graphics & Media`）平台不报错，但会把软件归到"其它"类别。看图用 `Graphics & Pictures`，SSH/终端/网络工具用 `Internet`，压缩/硬件监控用 `Utilities`。
 
 - [ ] 复制 `apps\_template\` 为 `apps\<name>\`，`Id` 全局唯一（通常以 `Portable` 结尾）。
 - [ ] 先用 7-Zip `l <archive>` 看包内结构；`AppDirName` 与包内目录一致，`MainExe` 用官方真实文件名。
