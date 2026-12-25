@@ -1,0 +1,54 @@
+{
+    "Id":  "KrokietPortable",
+    "Name":  "Krokiet Portable",
+    "Publisher":  "qarmin",
+    "Homepage":  "https://github.com/qarmin/czkawka",
+    "Category":  "Utilities",
+    "Description":  "Find duplicate and similar files, images, music and videos, plus empty folders and large files",
+    "Language":  "Multilingual",
+    "License":  {
+                    "Shareable":  true,
+                    "OpenSource":  true,
+                    "Freeware":  true,
+                    "CommercialUse":  true
+                },
+    "version":  {
+                    "probe":  "github",
+                    "Owner":  "qarmin",
+                    "Repo":  "czkawka",
+                    "AssetPattern":  "windows_krokiet_on_windows_all_backends.zip",
+                    "installed":  "12.0.2"
+                },
+    "bytes":  {
+                  "source":  "download"
+              },
+    "shape":  {
+                  "type":  "archive",
+                  "mainExe":  "krokiet.exe"
+              },
+    "AppDirName":  "Krokiet",
+    "ExternalDataDirectories":  [
+                                    {
+                                        "Name":  "KrokietConfig",
+                                        "Target":  "%APPDATA%\\Qarmin\\Krokiet"
+                                    },
+                                    {
+                                        "Name":  "KrokietCache",
+                                        "Target":  "%LOCALAPPDATA%\\Qarmin\\Czkawka"
+                                    }
+                                ],
+    "BundledFiles":  [
+                         {
+                             "Url":  "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-24-14-01/ffmpeg-n9.1-58-gdc3fa0e87b-win64-gpl-shared-9.1.zip",
+                             "Destination":  "ffmpeg-bin.zip",
+                             "Sha256":  "590a5ed3a7ce224f96afeb0732ceff800e0e2f5beb889d912efb1756d44fe94f"
+                         }
+                     ],
+    "_notes":  [
+                   "Czkawka project (qarmin/czkawka, 36.5k stars) ships two GUI frontends: Krokiet (new Slint-based Rust native frontend, actively maintained) and Czkawka GUI (legacy GTK 4 frontend; README states 'Version 12.0 is the last released version - no new binaries will be provided'). This app packages Krokiet only, the maintained successor; both share czkawka_core, so the two GUIs are functionally redundant. The CLI (windows_czkawka_cli.exe) is also excluded as non-GUI.",
+                   "Windows asset windows_krokiet_on_windows_all_backends.zip (27.4 MB) unpacks to a single self-contained krokiet.exe (74.7 MB, all Slint render backends built in, no external GTK runtime) plus 5 optional .bat launchers that set SLINT_BACKEND. Running krokiet.exe directly auto-selects the first working renderer. Version comes from the release tag (12.0.2); the asset has a fixed filename without a version segment, and the GitHub API asset digest provides the github-digest integrity anchor (same shape as VideoDuplicateFinder).",
+                   "Config/cache location confirmed from source (czkawka_core/src/common/config_cache_path.rs, krokiet/src/main.rs:143 set_config_cache_path('Czkawka','Krokiet')): Windows defaults are %APPDATA%\\Qarmin\\Krokiet\\config and %LOCALAPPDATA%\\Qarmin\\Czkawka\\cache, both overridable by CZKAWKA_CONFIG_PATH / CZKAWKA_CACHE_PATH. ExternalDataDirectories maps the two Qarmin parent folders into PAF Data\\ so settings, scan caches and saved states stay off the host profile and survive upgrades. DirectoriesMove handles nested paths.",
+                   "ffmpeg.exe / ffprobe.exe are OPTIONAL runtime dependencies used only by video/audio tools (similar videos, audio fingerprint, video optimizer), invoked via Command::new('ffmpeg') from PATH (czkawka_core/src/common/ffmpeg_utils.rs). On Windows CreateProcess searches the executable's own directory first, so BundledFiles + hooks/pre-package.ps1 place a pinned FFmpeg 9.1 GPL shared build (ffmpeg.exe, ffprobe.exe, 7 DLLs, LICENSE) next to krokiet.exe. This makes all features work offline without touching PATH or the shared launcher script. Same pinned BtbN autobuild tag and SHA256 as VideoDuplicateFinder for reproducibility.",
+                   "Krokiet is GPL-3.0-only (Slint license requirement) while czkawka_core / CLI are MIT; both are GPL-family open source and freeware, and the bundled FFmpeg GPL license text is shipped alongside the binaries. Official i18n includes zh-CN and zh-TW embedded in the executable."
+               ]
+}

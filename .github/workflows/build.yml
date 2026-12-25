@@ -77,6 +77,8 @@ jobs:
               - 'apps/HFS3/**'
             honeyview:
               - 'apps/Honeyview/**'
+            krokiet:
+              - 'apps/Krokiet/**'
             mobaxterm:
               - 'apps/MobaXterm/**'
             netcatty:
