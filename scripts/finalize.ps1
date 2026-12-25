@@ -8,13 +8,13 @@
   of what build produced — and:
 
     * sets config.json version.installed from manifest.version
-    * refreshes the README status table from manifest.packageSha256
+    * copies the authoritative manifest into output\ (the state source of truth)
     * for git-tracked versioned archiveCache apps (detected from config.json),
       downloads the exact ZIP from manifest.upstreamUrl/upstreamSha256 into the
       config's files/<versioned path> and removes stale sibling versions
 
-  It then commits config.json / README / manifests / restored caches once and
-  pushes. No version probing, no hash recomputation, no fingerprint, no plan
+  It then commits config.json / manifests / restored caches once and pushes.
+  No version probing, no hash recomputation, no fingerprint, no plan
   arbitration: every value comes from the manifest build already published.
 
   Only apps whose Release exists and whose manifest version matches the plan
@@ -132,8 +132,8 @@ foreach ($entry in $entries) {
         Write-Log "$id`: installed -> $version" 'OK'
     }
 
-    # 2) copy the authoritative manifest into output\ so check.ps1 can refresh
-    #    the README SHA column from it (never recomputing a .paf.exe hash).
+    # 2) copy the authoritative manifest into output\ — the single state source
+    #    of truth for version, SHA256 and provenance (never recompute a hash).
     $destMf = Join-Path $tools.OutputDir "$($manifests[0].Name)"
     Copy-Item -LiteralPath $mfPath -Destination $destMf -Force
 
@@ -162,7 +162,7 @@ foreach ($entry in $entries) {
                 Write-Log "$id`: cache ready at $dest" 'OK'
             } catch {
                 # Upstream drift must not block the rest of the write-back: the
-                # config/README/manifest state is still consistent. Leave the
+                # config/manifest state is still consistent. Leave the
                 # existing cache untouched; the next real build re-probes.
                 Write-Log "$id`: cache re-materialization failed - $_" 'WARN'
             }
@@ -179,29 +179,13 @@ if ($written.Count -eq 0) {
 }
 
 if ($DryRun) {
-    Write-Log "[DryRun] would refresh README and commit state for: $($written -join ', ')"
+    Write-Log "[DryRun] would commit state for: $($written -join ', ')"
     exit 0
 }
 
-# README's SHA column comes from the manifests just downloaded from Releases.
-$check = Join-Path $PSScriptRoot 'check.ps1'
-$ids = @()
-foreach ($app in $written) {
-    try { $ids += [string](Read-AppConfig -AppDir (Join-Path $tools.AppsDir $app)).Id } catch { }
-}
-# Named parameters, NOT array splatting: on Windows PowerShell 5.1,
-# `& $check @checkArgs` with a string script path binds positionally, so
-# '-RefreshHashes' landed in $App and check.ps1 tried apps/-RefreshHashes.
-$appsCsv = if ($ids.Count -gt 0) { $ids -join ',' } else { '' }
-$global:LASTEXITCODE = 0
-& $check -RefreshHashes -FromManifests -Apps $appsCsv
-$checkCode = $LASTEXITCODE
-if ($null -eq $checkCode) { $checkCode = 0 }
-if ($checkCode -ne 0) { throw "check.ps1 -RefreshHashes failed (exit $checkCode)" }
-
 Push-Location $root
 try {
-    $stageArgs = @('add', '-A', '--', 'apps/*/config.json', 'README.md', 'output/*.manifest.json')
+    $stageArgs = @('add', '-A', '--', 'apps/*/config.json', 'output/*.manifest.json')
     # Only apps whose cache was actually restored: never stage another app's
     # hand-maintained files\ sources, and never stage a non-existent pathspec.
     foreach ($app in ($cacheRestored | Select-Object -Unique)) {

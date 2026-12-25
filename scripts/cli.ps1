@@ -7,7 +7,7 @@ Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 
 $a = @($args)
 if ($a.Count -eq 0) {
-    Write-Host 'Usage: build.bat check [-RefreshHashes] | <app> [options] | all [options]'
+    Write-Host 'Usage: build.bat check | <app> [options] | all [options]'
     exit 0
 }
 $cmd = [string]$a[0]

@@ -62,7 +62,7 @@ config 把原来揉在 `VersionSource.Type` 里的三件事拆成正交的三维
 - `type`：`archive`（ZIP/7z 解压）、`directory`（已解压文件直接复制）、`singleFile`（单个便携 EXE 直接放入 `App\<AppDir>\`，数据目录通常写在 EXE 同级，配进 `DataDirectories`）。
 - `mainExe` / `mainExePattern` + `launcherExe`（EXE 名带版本时归一化，以官方 zip 内实际文件名为准）/ `archiveRoot`。
 
-`version.installed`、README 状态表、本文档清单不再是三份手工状态：README 表由 `-RefreshHashes` 从产物 + manifest **增量合并**，`-NoUpdateCheck` 只在 config 没有显式 pin 时从 manifest 读 URL/哈希。
+`version.installed` 与 `output\*.manifest.json` 不再是两份手工状态：manifest 随仓库提交、作为版本/哈希/溯源的唯一来源，`-NoUpdateCheck` 只在 config 没有显式 pin 时从 manifest 读 URL/哈希。
 
 **上游完整性校验**：主程序下载按优先级取 SHA256 锚点 —— config `bytes.sha256` > GitHub Release asset 的 `digest`（API 返回 `sha256:<hex>`）> 缓存 sidecar。`Invoke-Download -Sidecar` 首次下载/命中旧缓存时写入 `downloads\<file>.sha256`，之后命中缓存先校验，防止上游同名覆盖或缓存损坏；显式哈希不符则删除重下并再次校验。各来源的可信度不同，清单用 `hashOrigin` 明确记录：`config` / `github-digest` 是本次配置或上游接口背书，`sidecar` 只是首次见到的 TOFU 基线，`manifest-sidecar` 表示本次锚点复用了历史构建清单里的基线（不是本次从上游或配置取得）。`archiveCache` 无 pin 时记 `sidecar`（版本来自官网页面、字节由首次记录的 sidecar 背书），有 pin 时为 `config`；缓存字节哈希记为 `upstreamSha256`，`sourceKind` 区分 `git-tracked-archive-cache` / `downloads-archive-cache`。离线源另记 `git-tracked-archive`（原 ZIP 哈希，构建时用 `bytes.sha256` pin 校验，不符即报错）、`git-tracked-dir-tree`（按相对路径排序的稳定树哈希，`localDir` 不支持单文件 pin）；显式 `-InstalledSource` 记 `installed-source-tree` 且 `upstreamUrl`/`upstreamSha256` 为 `null`，不把 config 里的 URL 冒充本地目录的事实来源。manifest 的 `dimensions` 字段记录本次构建的三维值（`probe` / `source` / `shape` / `tracked`）。工具链（bootstrap/IrfanView/7-Zip）始终用写死的官方 SHA256。
 
@@ -226,7 +226,7 @@ hook 是可选 PowerShell 脚本，声明 `param([hashtable]$Context)`；`$Conte
 
 ## 9. 验证状态
 
-安装包清单与完整 SHA256 见 README“当前状态”（由 `check.ps1 -RefreshHashes` 从产物 + manifest 按 appId 合并并排序，不覆盖缺失行）。每个 `output\*.paf.exe` 旁有 `.manifest.json`（版本、上游 URL/SHA256、来源类型与树哈希、`hashOrigin`、脚本/7-Zip/官方工具包/构建输入指纹、产物哈希、`-Verify` 状态）；历史产物由 `-RefreshHashes` 回填标记为 `backfilled` 的清单，未来重建则生成完整清单。通用核对：7-Zip 识别各包为 NSIS 安装包，含 launcher、appinfo、`App\`、`Other\`；各 launcher 的 `[DirectoriesMove]` / `[FilesMove]` 正确；`check.ps1` 全部应用解析正常（Bitwarden、Termark 报上游有更新，属既有情况）。
+安装包清单与完整 SHA256 见入库的 `output\*.manifest.json`（版本、上游 URL/SHA256、来源类型与树哈希、`hashOrigin`、脚本/7-Zip/官方工具包/构建输入指纹、产物哈希、`-Verify` 状态），或对应 GitHub Release 的 manifest 资产；manifest 是状态的唯一来源，不再维护 README 汇总表。通用核对：7-Zip 识别各包为 NSIS 安装包，含 launcher、appinfo、`App\`、`Other\`；各 launcher 的 `[DirectoriesMove]` / `[FilesMove]` 正确；`check.ps1` 全部应用解析正常（Bitwarden、Termark 报上游有更新，属既有情况）。
 
 逐应用核对要点：
 
@@ -246,7 +246,7 @@ hook 是可选 PowerShell 脚本，声明 `param([hashtable]$Context)`；`$Conte
 | WinBox | `urlHtml` probe（版本与下载链接同一正则锚定） | 两个 `ExternalDataDirectories`（APPDATA/LOCALAPPDATA）映射 + Data 占位 |
 | Netcatty / WindTerm | GitHub；WindTerm 用 `ExcludePaths` 绕过超长路径 | `DataDirectories`（`data` / `.wind`）映射 |
 
-以上包均由 `build.ps1` 实际编译产出；哈希此前手工记录易漂移，现由 `check.ps1 -RefreshHashes` 统一维护。
+以上包均由 `build.ps1` 实际编译产出；哈希与溯源由各自 `output\*.manifest.json` 统一记录，不再手工维护。
 
 尚未验证：
 

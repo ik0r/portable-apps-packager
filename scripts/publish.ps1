@@ -5,7 +5,7 @@
 .DESCRIPTION
   A matrix leg owns exactly one app: build, verify, then publish <AppId>-<Version>
   with the .paf.exe and its manifest as assets. It does NOT write any git state
-  (no config.json, no README, no commit) — that is finalize.ps1's single job,
+  (no config.json, no output manifests, no commit) — that is finalize.ps1's single job,
   so 17 parallel legs never race on main.
 
   The version comes from detect.ps1's plan (the only version probe this run),

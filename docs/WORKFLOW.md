@@ -49,7 +49,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 
 `fixed` probe 的离线源（`bytes.source: localDir` 的 HFS2 / AirPlay，`localArchive` 的 Bandizip 6 / Honeyview）不联网、不走缓存，直接从 git 跟踪的目录/ZIP 构建；`localArchive` 的 pin 校验本地字节完整性。
 
-构建会改变时间戳，导致同一版本的 `.paf.exe` 哈希每次都不同。每次构建后跑一次 `.\scripts\check.ps1 -RefreshHashes`：它从 `output\` 的产物 + 每个产物旁的 `.manifest.json` **合并** README 状态表（版本/哈希/显示名，按名排序，纯离线）。同 `appId` 只保留版本号最新的一份，匹配行更新、新行追加、其它行原样保留；`output\` 为空时直接跳过，新克隆仓库不会把表格清空。只有显式 `-PruneMissing` 才删除本地已无产物的行（空 `output\` 下拒绝执行）。构建清单 `.manifest.json` 记录上游 URL/SHA256、来源类型与哈希来源、脚本/7-Zip/官方工具包/构建输入指纹、构建时间、产物哈希和 `-Verify` 状态；`-NoUpdateCheck` 只在 config 没有显式 pin 时从它回退 URL/哈希。历史产物缺清单时 RefreshHashes 会自动回填一份标记为 `backfilled` 的精简清单。`-Verify` 失败的产物会被隔离到 `output\_failed\`。未重新构建的旧 manifest 仍是 legacy schema（`asset-digest-or-sidecar`、无构建输入指纹/`verified`），只读消费照常工作；`-Force -Verify` 重建后升级为新 schema。
+构建会改变时间戳，导致同一版本的 `.paf.exe` 哈希每次都不同。每个 `output\*.paf.exe` 旁的 `.manifest.json` 是**状态唯一来源**（随仓库提交，不另维护 README 汇总表）：记录上游 URL/SHA256、来源类型与哈希来源、脚本/7-Zip/官方工具包/构建输入指纹、构建时间、产物哈希和 `-Verify` 状态；要查已打包应用与校验哈希看这些 manifest 或对应 Release 的 manifest 资产。`-NoUpdateCheck` 只在 config 没有显式 pin 时从它回退 URL/哈希。`-Verify` 失败的产物会被隔离到 `output\_failed\`。未重新构建的旧 manifest 仍是 legacy schema（`asset-digest-or-sidecar`、无构建输入指纹/`verified`），只读消费照常工作；`-Force -Verify` 重建后升级为新 schema。
 
 ## CI 按应用增量构建与 Release
 
@@ -57,7 +57,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 
 1. **detect**（只读）：决定本次构建哪些应用，并把每个应用的版本/URL/SHA **解析好**写进 plan（`apps` 输出）。push 用 `dorny/paths-filter@v4` 按 `apps/<name>/**` 判断目录变化；schedule 逐个探测版本，仅当 `<AppId>-<版本>` 的 Release 不存在时纳入；手动按 `apps` 选子集。改 `scripts/**`、workflow 或 `_template` 则重建全部。detect 只读网页/API 文本，不下载 ZIP，不写 git。
 2. **build**（matrix 并行）：`fromJSON(needs.detect.outputs.apps)` 一个 leg 一个应用。每个 leg checkout 默认 commit（**不用 `ref: main`**），bootstrap 工具后调 `publish.ps1 -PlanEntry <该应用 plan 条目>`：build.ps1 用 plan 里解析好的版本/URL/SHA 构建（`-PlanEntry`，不再联网探测版本），`-Verify` 通过后发 `<AppId>-<版本>` Release，assets 只有该应用的 `.paf.exe` + manifest。leg 不写任何 git 状态，所以 17 个并行 leg 不会抢 main。fail-fast 关闭，单个失败不影响其它。
-3. **finalize**（一次写回）：`if: always()`，即使部分 leg 失败也跑，只处理 Release 确实存在且 manifest 版本匹配 plan 的应用。对每个应用从该 Release 下载几 KB manifest 到临时目录，读字段：`version` → `config.json` 的 `version.installed`；`packageSha256` 经 `check.ps1 -RefreshHashes -FromManifests` 刷新 README；git 跟踪的 archiveCache 应用从 config 的 `bytes.path` 识别（不依赖 manifest 额外字段），按 `upstreamUrl`/`upstreamSha256` 用 `Invoke-Download` 还原到该版本化路径（哈希命中零网络）并清理旧版本。然后提交 `apps\*\config.json` / `README.md` / `output\*.manifest.json` 和**确实恢复过缓存**的应用的 `files\`，push 一次。其他应用手工维护的 `files\` 输入不会被扫入。`.paf.exe` 仍 gitignore，只在 Release 分发；`GITHUB_TOKEN` 推送不触发 workflow，回写不成环。缓存还原若因上游漂移失败只告警跳过，不阻断其他应用的状态回写。
+3. **finalize**（一次写回）：`if: always()`，即使部分 leg 失败也跑，只处理 Release 确实存在且 manifest 版本匹配 plan 的应用。对每个应用从该 Release 下载几 KB manifest 到临时目录，读字段：`version` → `config.json` 的 `version.installed`；把 manifest 复制到 `output\*.manifest.json` 作为状态唯一来源；git 跟踪的 archiveCache 应用从 config 的 `bytes.path` 识别（不依赖 manifest 额外字段），按 `upstreamUrl`/`upstreamSha256` 用 `Invoke-Download` 还原到该版本化路径（哈希命中零网络）并清理旧版本。然后提交 `apps\*\config.json` / `output\*.manifest.json` 和**确实恢复过缓存**的应用的 `files\`，push 一次。其他应用手工维护的 `files\` 输入不会被扫入。`.paf.exe` 仍 gitignore，只在 Release 分发；`GITHUB_TOKEN` 推送不触发 workflow，回写不成环。缓存还原若因上游漂移失败只告警跳过，不阻断其他应用的状态回写。
 
 三个 job 都用**默认 checkout（触发 commit）**，没有 `ref: main`、没有跨 runner 状态猜测、没有 artifact、没有指纹。manifest 的 `buildInputsSha256` 仅作溯源，不参与判定；目录变化由 push 的 git diff 捕获，版本变化由 Release tag 是否存在捕获。版本只在 detect 探测一次，build 和 finalize 全程消费现成值。
 

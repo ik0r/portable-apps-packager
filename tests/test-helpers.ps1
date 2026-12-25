@@ -45,37 +45,19 @@ function New-ConfigFixture {
 }
 
 function New-StatusFixture {
-    param([string]$ReadmeLineEnding = "`n")
     $root = Join-Path $env:TEMP ('pap_status_' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path (Join-Path $root 'apps\AppA') -Force | Out-Null
-    New-Item -ItemType Directory -Path (Join-Path $root 'apps\AppB') -Force | Out-Null
     New-Item -ItemType Directory -Path (Join-Path $root 'output') -Force | Out-Null
 
-    foreach ($pair in @(@('AppA', 'App A'), @('AppB', 'App B'))) {
-        $cfg = [ordered]@{
-            Id = $pair[0]; Name = $pair[1]; AppDirName = $pair[0]; MainExe = "$($pair[0]).exe"
-            Category = 'Utilities'; License = [ordered]@{ Shareable = $true; OpenSource = $false; Freeware = $true; CommercialUse = $true }
-            VersionSource = [ordered]@{ Type = 'Manual' }; InstalledVersion = '1.0'
-        }
-        Set-Content -LiteralPath (Join-Path $root "apps\$($pair[0])\config.json") -Value ($cfg | ConvertTo-Json -Depth 5) -Encoding UTF8
+    $cfg = [ordered]@{
+        Id = 'AppA'; Name = 'App A'; AppDirName = 'AppA'; MainExe = 'AppA.exe'
+        Category = 'Utilities'; License = [ordered]@{ Shareable = $true; OpenSource = $false; Freeware = $true; CommercialUse = $true }
+        VersionSource = [ordered]@{ Type = 'Manual' }; InstalledVersion = '1.0'
     }
+    Set-Content -LiteralPath (Join-Path $root 'apps\AppA\config.json') -Value ($cfg | ConvertTo-Json -Depth 5) -Encoding UTF8
 
-    $lines = @(
-        '# portable-apps-packager',
-        '',
-        '## Status (ASCII fixture)',
-        '| App | Version | Package | SHA256 |',
-        '|---|---:|---|---|',
-        '| App A | 0.1 | `output\AppA_0.1.paf.exe` | `aaaa` |',
-        '| App B | 0.2 | `output\AppB_0.2.paf.exe` | `bbbb` |',
-        '',
-        '## Quick start',
-        ''
-    )
-    $readme = Join-Path $root 'README.md'
-    [System.IO.File]::WriteAllText($readme, ($lines -join $ReadmeLineEnding))
     return [pscustomobject]@{
-        Root = $root; Readme = $readme
+        Root = $root
         Tools = [pscustomobject]@{ Root = $root; AppsDir = (Join-Path $root 'apps'); OutputDir = (Join-Path $root 'output') }
     }
 }

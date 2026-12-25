@@ -7,7 +7,8 @@ name: Build PortableApps installers
 #   build     - matrix: one leg per app, builds + publishes <AppId>-<Version>
 #               to that app's own Release. No git writes.
 #   finalize  - downloads the published manifests and writes back config.json,
-#               README and the git-tracked caches in ONE commit. No recompute.
+#               output\*.manifest.json and the git-tracked caches in ONE commit.
+#               No recompute; output manifests are the single state source.
 #
 # All three use the default checkout (the triggering commit) — no ref:main and
 # no cross-runner state guessing. GITHUB_TOKEN pushes do not re-trigger this
@@ -144,7 +145,7 @@ jobs:
         uses: actions/checkout@v4
 
       # No bootstrap here: finalize only downloads manifests, downloads git-
-      # tracked cache ZIPs via curl, and refreshes README from manifest text.
+      # tracked cache ZIPs via curl, and copies manifests into output\.
       # It never builds .paf.exe, so it needs none of the PAF build tools.
       - name: Write back published state
         shell: powershell

@@ -486,13 +486,6 @@ function Compare-Version {
     try { return ([version](Get-SemVer $A)) -gt ([version](Get-SemVer $B)) } catch { return $false }
 }
 
-# Sortable form of an arbitrary upstream version string. Used by check.ps1
-# when merging the newest artifact per app into the README status table.
-function Get-VersionSortKey {
-    param([string]$Version)
-    try { return [version](ConvertTo-PackageVersion $Version) } catch { return [version]'0.0.0.0' }
-}
-
 # Resolve the persistent cache path for an online app's downloaded bytes.
 # - ArchiveCachePath starting with "downloads\" lives under the repo's
 #   gitignored downloads\ tree (not tracked).

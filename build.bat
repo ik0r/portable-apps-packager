@@ -2,7 +2,6 @@
 chcp 65001 >nul
 REM Convenience launcher for portable-apps-packager. Usage:
 REM   build.bat check
-REM   build.bat check -RefreshHashes
 REM   build.bat check hashmyfiles                  (urlHtml: online version from official page, read-only)
 REM   build.bat netcatty
 REM   build.bat netcatty -InstalledSource "D:\path with spaces\app" -Force
