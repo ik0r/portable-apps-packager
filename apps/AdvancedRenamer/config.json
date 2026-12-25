@@ -1,0 +1,56 @@
+{
+    "Id":  "AdvancedRenamerPortable",
+    "Name":  "Advanced Renamer Portable",
+    "Publisher":  "Hulubulu Software",
+    "Homepage":  "https://www.advancedrenamer.com/",
+    "Category":  "Utilities",
+    "Description":  "Batch rename files and folders using rules, regex, scripts and metadata",
+    "Language":  "Multilingual",
+    "License":  {
+                    "Shareable":  true,
+                    "OpenSource":  false,
+                    "Freeware":  true,
+                    "CommercialUse":  false
+                },
+    "version":  {
+                    "probe":  "urlHtml",
+                    "VersionUrl":  "https://www.advancedrenamer.com/download",
+                    "VersionRegex":  "Download Advanced Renamer ([0-9.]+)",
+                    "DownloadUrlRegex":  "(/down/win/advanced_renamer_portable_[0-9_]+\\.zip)",
+                    "installed":  "4.30"
+                },
+    "bytes":  {
+                  "source":  "download"
+              },
+    "shape":  {
+                  "type":  "archive",
+                  "mainExe":  "aren.exe",
+                  "archiveRoot":  "auto"
+              },
+    "AppDirName":  "AdvancedRenamer",
+    "DataDirectories":  [
+                            "AdvData"
+                        ],
+    "ExternalDataDirectories":  [
+
+                                ],
+    "DataFiles":  [
+
+                  ],
+    "SeedDataFiles":  [
+
+                      ],
+    "BundledFiles":  [
+
+                      ],
+    "ExcludePaths":  [
+
+                      ],
+    "_notes":  [
+                   "Advanced Renamer (Hulubulu Software / Kim Jensen) is a Windows batch file/folder renamer. Official download page https://www.advancedrenamer.com/download publishes both an installer and a portable ZIP (advanced_renamer_portable_4_30.zip, 18.2 MB, SHA256 19e9587cd69366be539ab204618647dad8ca4e9b9218108ff993bb12b4eaeebc). The portable ZIP is the vendor's green build: no installer, no registry writes, aren.exe plus arenc.exe (CLI), arencm64.dll, quickjs64.dll, exiftool.json, lang\\ (gettext .mo incl. zh.mo), ExifTool\\ and license.txt/acknowledgements.txt at the archive root (no single wrapper folder), so shape.archiveRoot=auto resolves to the extract root.",
+                   "Version probe reads the page's 'Download Advanced Renamer 4.30' heading; the download link is a site-relative href (/down/win/advanced_renamer_portable_4_30.zip) that uses underscores for the version, so DownloadUrlRegex captures the exact live href from the same page and Resolve-VersionSource prepends the scheme/host, rather than templating with dotted {version}. Every first-party release updates both the heading and the portable ZIP together, keeping the probe and URL in sync.",
+                   "PORTABLE MODE CONFIRMED BY RUNTIME PROBE 2026-12-25: globalsettings ships with [globalsettings] location=1, which the official Environment Settings guide documents as 'store settings where aren.exe is located' (the portable default). Launching aren.exe creates an AdvData\\ folder next to the exe containing UndoLists and update ([update] writecheck=...); no files are written to %APPDATA%\\Hulubulu\\Advanced Renamer 3 (that is the installed build's location). DataDirectories maps AdvData so per-user settings and undo lists persist in PAF Data\\ across upgrades.",
+                   "Bundled ExifTool\\ (with its own Strawberry Perl runtime) and quickjs64.dll provide EXIF/ID3/GPS metadata and JavaScript scripting with no extra downloads; all language packs are inside lang\\, so no BundledFiles are needed.",
+                   "LICENSING NOTE: Advanced Renamer is free for casual/occasional personal use (free tier capped at 10,000 files and 5 methods per batch); frequent personal use asks for a paid personal license, and any business/education/NGO/government use requires a commercial license. Its license.txt also states 'You may NOT ... repackage the software in a different installer for use outside your configuration'. This PAF is built for the user's own personal PortableApps setup from their own GitHub Release and is not a public redistribution; CommercialUse is marked false accordingly."
+               ]
+}

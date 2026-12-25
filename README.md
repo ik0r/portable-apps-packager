@@ -6,6 +6,7 @@
 
 | 应用 | 版本 | 安装包 | SHA256 |
 |---|---:|---|---|
+| Advanced Renamer Portable | 4.30 | `output\AdvancedRenamerPortable_4.30.paf.exe` | `pending` |
 | AirPlay Portable | 20130401 | `output\AirPlayPortable_20130401.paf.exe` | `8153a2e0045b221963f55fc8f87e0a09a80f0424bd0646908c73e37d1d87586b` |
 | Bandizip 6 Portable | 6.29 | `output\Bandizip6Portable_6.29.paf.exe` | `abc22649c31d701f2c73fde632252ba3aff22e213ae59daf9cdd87daffc758b8` |
 | Bitwarden Portable | 2026.11.2 | `output\BitwardenPortable_2026.11.2.paf.exe` | `cef46c872fe0f392e7c79e844609deccce6269782fe720d81851775f1a55c3ff` |

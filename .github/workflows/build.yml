@@ -57,6 +57,8 @@ jobs:
               - 'scripts/**'
               - '.github/workflows/**'
               - 'apps/_template/**'
+            advancedrenamer:
+              - 'apps/AdvancedRenamer/**'
             airplay:
               - 'apps/AirPlay/**'
             bandizip6:

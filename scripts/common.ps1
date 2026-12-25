@@ -392,7 +392,7 @@ function Resolve-VersionSource {
             } else {
                 throw "UrlHtml for $($Config.Id) needs DownloadUrlRegex or DownloadUrlTemplate"
             }
-            if ($dl -match '^/') { $dl = ([uri]$vs.VersionUrl).GetLeftPart([uri]::Partial) + $dl }
+            if ($dl -match '^/') { $dl = ([uri]$vs.VersionUrl).GetLeftPart([System.UriPartial]::Authority) + $dl }
             $result.Url = $dl
             $result.AssetName = [System.IO.Path]::GetFileName($dl)
         }
