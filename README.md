@@ -16,7 +16,7 @@
 | HFS 2 Portable | 2.4-rc07 | `output\HFS2Portable_2.4-rc07.paf.exe` | `81644ad832e0604ca1bc58a66cec459318f049924b34aa0b9604c2e1548765b3` |
 | HFS 3 Portable | 3.4.3 | `output\HFS3Portable_3.4.3.paf.exe` | `8d0f2666a31925a96b3967b2297dc287def457404b6d434eaea885be0325b502` |
 | Honeyview Portable | 5.53 | `output\HoneyviewPortable_5.53.paf.exe` | `c6dcb056fe0932a30400e4826e78a33a81e930f2169153c8d343d73c485c8109` |
-| Krokiet Portable | 12.0.2 | `output\KrokietPortable_12.0.2.paf.exe` | `3184da2e6b2afcafe94ad09664ad821033142d7e44cf4f76cbc1650732cd86d0` |
+| Krokiet Portable | 12.0.2 | `output\KrokietPortable_12.0.2.paf.exe` | `1f1a56bf463d6976832efe6c5fa90dfd2f443b06476d23343bd74170129a8af6` |
 | MobaXterm Portable | 26.7 | `output\MobaXtermPortable_26.7.paf.exe` | `0f468dc7f91d1d64932129a132a8e6e13b49f31ca3ae1b3b168c9a923a1f5a41` |
 | Netcatty Portable | 1.2.4 | `output\NetcattyPortable_1.2.4.paf.exe` | `3047454e41d46fa9de1042b3eb3ffa3d5534df5d21ec4f1fcc9c9960b5c487f3` |
 | PixPin Portable | 3.7.4.8 | `output\PixPinPortable_3.7.4.8.paf.exe` | `ad293bac74dca5542d22c2591f931b3772285378cbc952c4274d6fdb349fb056` |

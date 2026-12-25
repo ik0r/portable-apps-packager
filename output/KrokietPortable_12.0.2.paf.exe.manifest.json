@@ -3,7 +3,7 @@
     "appId":  "KrokietPortable",
     "name":  "Krokiet Portable",
     "version":  "12.0.2",
-    "buildTime":  "2026-12-25T08:19:51.1997641+08:00",
+    "buildTime":  "2026-12-25T00:25:17.7458727+00:00",
     "sourceKind":  "downloaded",
     "upstreamUrl":  "https://github.com/qarmin/czkawka/releases/download/12.0.2/windows_krokiet_on_windows_all_backends.zip",
     "upstreamSha256":  "e1448221dd5df8c79653e25d094ec138150632a7b1929454648e0015ca4066ac",
@@ -17,7 +17,7 @@
                        "shape":  "archive"
                    },
     "packageFile":  "KrokietPortable_12.0.2.paf.exe",
-    "packageSha256":  "3184da2e6b2afcafe94ad09664ad821033142d7e44cf4f76cbc1650732cd86d0",
+    "packageSha256":  "1f1a56bf463d6976832efe6c5fa90dfd2f443b06476d23343bd74170129a8af6",
     "toolchainSha256":  {
                             "build.ps1":  "eafa0bca4de8347793e236eb07e05721e9086b9331d240ced97962982faa44ae",
                             "common.ps1":  "c66f951d53494bb1529050b135ca24d31e0ceb0b97d819d9c0e37f68b46ef4f7",
@@ -31,11 +31,11 @@
                         },
     "buildInputsSha256":  {
                               "configSha256":  "380b8ce3f643ae6e75d0c3bf35a1c66d5c7bd7277e61059c6d36a2cabf8a479b",
-                              "resourcesSha256":  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                              "resourcesSha256":  null,
                               "hooksSha256":  "ab522132863e6442db1333db7e3ac0b79c43d0a19d033c81e1372f171e486e69",
                               "iconsSha256":  "66b9e5cc280cdbe03e036cce24cfcc331afa27bde98297aa6654c7846f633095",
                               "filesSha256":  null
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-25T08:19:52.5883435+08:00"
+    "verifiedAt":  "2026-12-25T00:25:18.1402626+00:00"
 }
