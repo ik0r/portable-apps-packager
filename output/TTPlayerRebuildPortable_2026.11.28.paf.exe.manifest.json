@@ -1,0 +1,41 @@
+{
+    "schema":  1,
+    "appId":  "TTPlayerRebuildPortable",
+    "name":  "TTPlayerRebuild Portable",
+    "version":  "2026.11.28",
+    "buildTime":  "2026-12-25T04:09:10.1448091+00:00",
+    "sourceKind":  "downloaded",
+    "upstreamUrl":  "https://github.com/Sonic853/TTPlayer/releases/download/2026.11.28/TTPlayerRebuild-2026.11.28.zip",
+    "upstreamSha256":  "6d7c8431809ba02801433f41198af8c4d297122dc29f0c7efdf5081ea18a67a9",
+    "sourceSha256":  "6d7c8431809ba02801433f41198af8c4d297122dc29f0c7efdf5081ea18a67a9",
+    "hashOrigin":  "github-digest",
+    "configDownloadUrl":  "",
+    "dimensions":  {
+                       "probe":  "github",
+                       "source":  "download",
+                       "tracked":  false,
+                       "shape":  "archive"
+                   },
+    "packageFile":  "TTPlayerRebuildPortable_2026.11.28.paf.exe",
+    "packageSha256":  "19e36e16282a8df34fc01c65a7761d30cf8a1a6413aafa920bfc4233ae9b94c3",
+    "toolchainSha256":  {
+                            "build.ps1":  "eafa0bca4de8347793e236eb07e05721e9086b9331d240ced97962982faa44ae",
+                            "common.ps1":  "fffc2604a33fcd6514e64cc86fb938949e5f819d802fe6a2f2ac0377c3877375",
+                            "7z.exe":  "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76",
+                            "LauncherPackageSha256":  "7bc93e47b885d5e953fa2082a2e65169ae98128026ac4d747f774a23bd01345b",
+                            "LauncherKeySha256":  "29dd8077d33dabff79fcb4356e66d4b27f2a561c9ef53537430e7e847c8dd1a0",
+                            "InstallerPackageSha256":  "819cf1edd6203255804125849ef2444e431624c42d9d44daff2cb135ba3f26aa",
+                            "InstallerKeySha256":  "af7a9386b5cca1538fa501f0416eb0946686f5dc1bfdef6b6a21eed23687878e",
+                            "TemplatePackageSha256":  "8aaf17a33b3cc8e9bf759578e8664f15fbd0b08d4643abf003f7efa7021369f6",
+                            "TemplateKeySha256":  "e020042a9fa6c88fc1f9b1b0ae0c596fbe364b80b995179e8d67f6e778e30450"
+                        },
+    "buildInputsSha256":  {
+                              "configSha256":  "4774f242089ce8b7a5d522362de0cf7ab3a70c699a436bfea0854e258f9bcdae",
+                              "resourcesSha256":  null,
+                              "hooksSha256":  "7abf83357d980e33869f2d9824a89faa713e7e0719a1ab6cd054e84f18ead073",
+                              "iconsSha256":  "1a1a2b4d052ac998ee82d1b39767009636807504594f87542921e564c6d856b7",
+                              "filesSha256":  null
+                          },
+    "verified":  true,
+    "verifiedAt":  "2026-12-25T04:09:10.4059175+00:00"
+}
