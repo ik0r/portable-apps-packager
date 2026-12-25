@@ -3,7 +3,7 @@
     "appId":  "AdvancedRenamerPortable",
     "name":  "Advanced Renamer Portable",
     "version":  "4.30",
-    "buildTime":  "2026-12-25T08:52:37.7045559+08:00",
+    "buildTime":  "2026-12-25T00:54:56.7491838+00:00",
     "sourceKind":  "downloaded",
     "upstreamUrl":  "https://www.advancedrenamer.com/down/win/advanced_renamer_portable_4_30.zip",
     "upstreamSha256":  "19e9587cd69366be539ab204618647dad8ca4e9b9218108ff993bb12b4eaeebc",
@@ -17,8 +17,7 @@
                        "shape":  "archive"
                    },
     "packageFile":  "AdvancedRenamerPortable_4.30.paf.exe",
-    "packageSha256":  "424e0f060e32da7d2a0d733b74210940d3384dc8ce3fc63f0cf777f8bcdfd0ec",
-    "verified":  null,
+    "packageSha256":  "3304209eb7bb1bbd9cf7dd795f69abee8d7f44fe5e4931261c0875b3cdff959d",
     "toolchainSha256":  {
                             "build.ps1":  "eafa0bca4de8347793e236eb07e05721e9086b9331d240ced97962982faa44ae",
                             "common.ps1":  "442cc0a083533035d418064ec6a79da19ab9013f0810ed18ec2d1c452bffd676",
@@ -36,5 +35,7 @@
                               "hooksSha256":  null,
                               "iconsSha256":  "3affb856a5f0c7a5933af5ad698fd3f64daece1f3524ab3318a66b634daf4482",
                               "filesSha256":  null
-                          }
+                          },
+    "verified":  true,
+    "verifiedAt":  "2026-12-25T00:54:57.2728756+00:00"
 }
