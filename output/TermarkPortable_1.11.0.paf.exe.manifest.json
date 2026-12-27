@@ -2,12 +2,12 @@
     "schema":  1,
     "appId":  "TermarkPortable",
     "name":  "Termark Portable",
-    "version":  "1.10.3",
-    "buildTime":  "2026-12-22T01:29:27.3278657+00:00",
+    "version":  "1.11.0",
+    "buildTime":  "2026-12-27T16:55:00.9441817+00:00",
     "sourceKind":  "downloaded",
-    "upstreamUrl":  "https://f.next-terminal.com/termark/Termark-1.10.3-portable-x64.zip",
-    "upstreamSha256":  "11962008748a201234509532b63ac04223423dea061a74a95f5c505aa90159a9",
-    "sourceSha256":  "11962008748a201234509532b63ac04223423dea061a74a95f5c505aa90159a9",
+    "upstreamUrl":  "https://f.next-terminal.com/termark/Termark-1.11.0-portable-x64.zip",
+    "upstreamSha256":  "7352fb6cfd12e522829e048209a6432208c916641826277e61e5695c398592bb",
+    "sourceSha256":  "7352fb6cfd12e522829e048209a6432208c916641826277e61e5695c398592bb",
     "hashOrigin":  "sidecar",
     "configDownloadUrl":  "",
     "dimensions":  {
@@ -16,11 +16,11 @@
                        "tracked":  false,
                        "shape":  "archive"
                    },
-    "packageFile":  "TermarkPortable_1.10.3.paf.exe",
-    "packageSha256":  "3166337c88f5746d2d1647806df98c82117535071bd293a1abd7bc705cb77f61",
+    "packageFile":  "TermarkPortable_1.11.0.paf.exe",
+    "packageSha256":  "c169f2f1f668cc0117d5c6fc640031d69ee2304cb7a048f4842476eb42d7c2d6",
     "toolchainSha256":  {
                             "build.ps1":  "eafa0bca4de8347793e236eb07e05721e9086b9331d240ced97962982faa44ae",
-                            "common.ps1":  "c66f951d53494bb1529050b135ca24d31e0ceb0b97d819d9c0e37f68b46ef4f7",
+                            "common.ps1":  "fffc2604a33fcd6514e64cc86fb938949e5f819d802fe6a2f2ac0377c3877375",
                             "7z.exe":  "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76",
                             "LauncherPackageSha256":  "7bc93e47b885d5e953fa2082a2e65169ae98128026ac4d747f774a23bd01345b",
                             "LauncherKeySha256":  "29dd8077d33dabff79fcb4356e66d4b27f2a561c9ef53537430e7e847c8dd1a0",
@@ -37,5 +37,5 @@
                               "filesSha256":  null
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-22T01:29:27.8913225+00:00"
+    "verifiedAt":  "2026-12-27T16:55:01.4108505+00:00"
 }
