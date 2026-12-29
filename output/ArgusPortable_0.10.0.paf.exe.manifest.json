@@ -3,7 +3,7 @@
     "appId":  "ArgusPortable",
     "name":  "Argus Portable",
     "version":  "0.10.0",
-    "buildTime":  "2026-12-29T08:31:55.0144707+08:00",
+    "buildTime":  "2026-12-29T00:36:34.0502765+00:00",
     "sourceKind":  "downloaded",
     "upstreamUrl":  "https://github.com/Ray-lea/Argus/releases/download/v0.10.0/Argus_0.10.0_x64.exe",
     "upstreamSha256":  "8f7a86405e7ac0cd9d9dcf28151a664c95ab430f9cb5025bc734effc5550e3e4",
@@ -17,7 +17,7 @@
                        "shape":  "singleFile"
                    },
     "packageFile":  "ArgusPortable_0.10.0.paf.exe",
-    "packageSha256":  "460de156a3d2fb6bcb44e992997e8d36f92697f2921789d5a83aac1d15a87e67",
+    "packageSha256":  "2f0a8b541904534f1eeeaf727b3a3dae365a5790424ad3836fb082f5ff0b6200",
     "toolchainSha256":  {
                             "build.ps1":  "eafa0bca4de8347793e236eb07e05721e9086b9331d240ced97962982faa44ae",
                             "common.ps1":  "fffc2604a33fcd6514e64cc86fb938949e5f819d802fe6a2f2ac0377c3877375",
@@ -37,5 +37,5 @@
                               "filesSha256":  null
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-29T08:31:56.0284198+08:00"
+    "verifiedAt":  "2026-12-29T00:36:34.2462572+00:00"
 }

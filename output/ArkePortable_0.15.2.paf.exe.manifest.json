@@ -3,7 +3,7 @@
     "appId":  "ArkePortable",
     "name":  "Arke Portable",
     "version":  "0.15.2",
-    "buildTime":  "2026-12-29T08:30:48.4937822+08:00",
+    "buildTime":  "2026-12-29T00:36:42.0166885+00:00",
     "sourceKind":  "downloaded",
     "upstreamUrl":  "https://github.com/Koimsurai/Arke/releases/download/v0.15.2/arke-0.15.2.exe",
     "upstreamSha256":  "76e37c4e9deba407470cc51fe8dad23609e622340f9c1f2379cfb150fdb2aa03",
@@ -17,7 +17,7 @@
                        "shape":  "singleFile"
                    },
     "packageFile":  "ArkePortable_0.15.2.paf.exe",
-    "packageSha256":  "20de0e1a1bf7a2ec9ac7a4a743c05ff3adfe89bb261dd048be205617cd2155c8",
+    "packageSha256":  "12bf69aec4706d7b9f5fb0509113e2d2ba82c50820fc941257e55c22fdb0c638",
     "toolchainSha256":  {
                             "build.ps1":  "eafa0bca4de8347793e236eb07e05721e9086b9331d240ced97962982faa44ae",
                             "common.ps1":  "fffc2604a33fcd6514e64cc86fb938949e5f819d802fe6a2f2ac0377c3877375",
@@ -37,5 +37,5 @@
                               "filesSha256":  null
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-29T08:30:49.8213466+08:00"
+    "verifiedAt":  "2026-12-29T00:36:42.2860140+00:00"
 }
