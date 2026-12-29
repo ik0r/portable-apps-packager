@@ -1,0 +1,41 @@
+{
+    "schema":  1,
+    "appId":  "ArgusPortable",
+    "name":  "Argus Portable",
+    "version":  "0.10.0",
+    "buildTime":  "2026-12-29T08:31:55.0144707+08:00",
+    "sourceKind":  "downloaded",
+    "upstreamUrl":  "https://github.com/Ray-lea/Argus/releases/download/v0.10.0/Argus_0.10.0_x64.exe",
+    "upstreamSha256":  "8f7a86405e7ac0cd9d9dcf28151a664c95ab430f9cb5025bc734effc5550e3e4",
+    "sourceSha256":  "8f7a86405e7ac0cd9d9dcf28151a664c95ab430f9cb5025bc734effc5550e3e4",
+    "hashOrigin":  "github-digest",
+    "configDownloadUrl":  "",
+    "dimensions":  {
+                       "probe":  "github",
+                       "source":  "download",
+                       "tracked":  false,
+                       "shape":  "singleFile"
+                   },
+    "packageFile":  "ArgusPortable_0.10.0.paf.exe",
+    "packageSha256":  "460de156a3d2fb6bcb44e992997e8d36f92697f2921789d5a83aac1d15a87e67",
+    "toolchainSha256":  {
+                            "build.ps1":  "eafa0bca4de8347793e236eb07e05721e9086b9331d240ced97962982faa44ae",
+                            "common.ps1":  "fffc2604a33fcd6514e64cc86fb938949e5f819d802fe6a2f2ac0377c3877375",
+                            "7z.exe":  "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76",
+                            "LauncherPackageSha256":  "7bc93e47b885d5e953fa2082a2e65169ae98128026ac4d747f774a23bd01345b",
+                            "LauncherKeySha256":  "29dd8077d33dabff79fcb4356e66d4b27f2a561c9ef53537430e7e847c8dd1a0",
+                            "InstallerPackageSha256":  "819cf1edd6203255804125849ef2444e431624c42d9d44daff2cb135ba3f26aa",
+                            "InstallerKeySha256":  "af7a9386b5cca1538fa501f0416eb0946686f5dc1bfdef6b6a21eed23687878e",
+                            "TemplatePackageSha256":  "8aaf17a33b3cc8e9bf759578e8664f15fbd0b08d4643abf003f7efa7021369f6",
+                            "TemplateKeySha256":  "e020042a9fa6c88fc1f9b1b0ae0c596fbe364b80b995179e8d67f6e778e30450"
+                        },
+    "buildInputsSha256":  {
+                              "configSha256":  "cf1e2dd9da19588b2744e4c376c3d507fa979e5d261ae74c9a189594c41155bd",
+                              "resourcesSha256":  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                              "hooksSha256":  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                              "iconsSha256":  "3185d3e06ef47557a20367946322ec5d82090e62ce1559b30cbbd64822cb54af",
+                              "filesSha256":  null
+                          },
+    "verified":  true,
+    "verifiedAt":  "2026-12-29T08:31:56.0284198+08:00"
+}

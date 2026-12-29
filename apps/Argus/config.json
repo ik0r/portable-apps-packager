@@ -1,0 +1,49 @@
+{
+    "Id":  "ArgusPortable",
+    "Name":  "Argus Portable",
+    "Publisher":  "Argus contributors",
+    "Homepage":  "https://argustask.com/",
+    "Category":  "Utilities",
+    "Description":  "Fast modern Windows task manager with resource history",
+    "Language":  "Multilingual",
+    "License":  {
+                    "Shareable":  true,
+                    "OpenSource":  true,
+                    "Freeware":  true,
+                    "CommercialUse":  true
+                },
+    "version":  {
+                    "probe":  "github",
+                    "Owner":  "Ray-lea",
+                    "Repo":  "Argus",
+                    "AssetPattern":  "Argus_{version}_x64.exe",
+                    "installed":  "0.10.0"
+                },
+    "bytes":  {
+                  "source":  "download"
+              },
+    "shape":  {
+                  "type":  "singleFile",
+                  "mainExe":  "Argus.exe"
+              },
+    "AppDirName":  "Argus",
+    "ExternalDataDirectories":  [
+                                    {
+                                        "Name":  "ArgusConfig",
+                                        "Target":  "%APPDATA%\\dev.argus.taskmanager"
+                                    },
+                                    {
+                                        "Name":  "ArgusLocal",
+                                        "Target":  "%LOCALAPPDATA%\\dev.argus.taskmanager"
+                                    }
+                                ],
+    "DataFiles":  [
+
+                  ],
+    "_notes":  [
+                   "Argus's official portable build is a single self-contained EXE (Argus_<version>_x64.exe), not a zip. shape.type=singleFile stages it directly as App\\Argus\\Argus.exe. AssetPattern 'Argus_{version}_x64.exe' matches only the x64 portable exe (arm64 and -setup.exe are excluded).",
+                   "Version comes from the GitHub release tag 'v0.10.0'; Get-SemVer strips the 'v', giving '0.10.0', matching 'Argus_0.10.0_x64.exe'.",
+                   "Argus has no built-in portable mode: settings/history/logs always live in %APPDATA%\\dev.argus.taskmanager and %LOCALAPPDATA%\\dev.argus.taskmanager (per docs/start/install.md). Two ExternalDataDirectories entries redirect both via [DirectoriesMove] into PAF Data\\, the same mechanism already used by WinBox and Krokiet.",
+                   "The portable exe cannot self-update, install the privileged service or replace Task Manager automatically. That is fine for a PAF package: no admin rights are requested, and the privileged service / task-manager replacement are optional system features not needed here. AGPL-3.0-or-later, free and open source, no telemetry."
+               ]
+}

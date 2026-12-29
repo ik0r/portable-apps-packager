@@ -1,0 +1,42 @@
+{
+    "Id":  "WincPortable",
+    "Name":  "Winc Portable",
+    "Publisher":  "DEEIX AI",
+    "Homepage":  "https://winc.si",
+    "Category":  "Development",
+    "Description":  "Lightweight Rust desktop editor with Git and terminal",
+    "Language":  "Multilingual",
+    "License":  {
+                    "Shareable":  true,
+                    "OpenSource":  true,
+                    "Freeware":  true,
+                    "CommercialUse":  true
+                },
+    "version":  {
+                    "probe":  "github",
+                    "Owner":  "DEEIX-AI",
+                    "Repo":  "Winc",
+                    "AssetPattern":  "Winc-{version}-windows-x64-portable.zip",
+                    "installed":  "0.4.0"
+                },
+    "bytes":  {
+                  "source":  "download"
+              },
+    "shape":  {
+                  "type":  "archive",
+                  "mainExe":  "winc.exe"
+              },
+    "AppDirName":  "Winc",
+    "DataDirectories":  [
+                            "data"
+                        ],
+    "DataFiles":  [
+
+                  ],
+    "_notes":  [
+                   "Winc's official Windows portable ZIP (Winc-<version>-windows-x64-portable.zip) unpacks flat: winc.exe, winc-pty.exe, conpty.dll, OpenConsole.exe, winc-server-Linux-x86_64, bin\\, data\\README.txt, winc.ico, LICENSE, NOTICE at the root. No nested folder, so archiveRoot=auto and mainExe='winc.exe' locate it directly.",
+                   "Version comes from the GitHub release tag 'v0.4.0'; Get-SemVer strips the 'v', giving '0.4.0', matching 'Winc-0.4.0-windows-x64-portable.zip'.",
+                   "Per data\\README.txt in the official ZIP, winc keeps settings, recently opened folders and unsaved-change backups in the 'data' folder next to winc.exe; deleting that folder falls back to %APPDATA%\\winc and %LOCALAPPDATA%\\winc. DataDirectories=['data'] maps App\\Winc\\data -> Data\\data so all of it stays portable.",
+                   "GPL-3.0-or-later from 0.2.0 (Apache-2.0 before), free and open source. Same 'data beside exe' portable pattern as Netcatty and Arke."
+               ]
+}

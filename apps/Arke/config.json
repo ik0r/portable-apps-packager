@@ -1,0 +1,42 @@
+{
+    "Id":  "ArkePortable",
+    "Name":  "Arke Portable",
+    "Publisher":  "Koimsurai",
+    "Homepage":  "https://github.com/Koimsurai/Arke",
+    "Category":  "Utilities",
+    "Description":  "Fast GPU-rendered Windows file manager",
+    "Language":  "Multilingual",
+    "License":  {
+                    "Shareable":  true,
+                    "OpenSource":  true,
+                    "Freeware":  true,
+                    "CommercialUse":  true
+                },
+    "version":  {
+                    "probe":  "github",
+                    "Owner":  "Koimsurai",
+                    "Repo":  "Arke",
+                    "AssetPattern":  "arke-{version}.exe",
+                    "installed":  "0.15.2"
+                },
+    "bytes":  {
+                  "source":  "download"
+              },
+    "shape":  {
+                  "type":  "singleFile",
+                  "mainExe":  "Arke.exe"
+              },
+    "AppDirName":  "Arke",
+    "DataDirectories":  [
+                            "data"
+                        ],
+    "DataFiles":  [
+
+                  ],
+    "_notes":  [
+                   "Arke's official portable build is a single self-contained EXE (arke-<version>.exe, x64), not a zip. shape.type=singleFile stages it directly as App\\Arke\\Arke.exe so the normal launcher/installer pipeline works unchanged. Note: arke-<version>-arm64.exe and arke-<version>-setup.exe also exist in the release; AssetPattern 'arke-{version}.exe' matches only the x64 portable exe.",
+                   "Version comes from the GitHub release tag 'v0.15.2'; Get-SemVer strips the 'v', giving '0.15.2', which matches the asset name 'arke-0.15.2.exe'.",
+                   "Arke has a real portable mode (crates/platform/src/paths.rs): when a 'data' folder or a 'portable' marker file sits next to Arke.exe, all roaming/local/cache files (settings.json, known_hosts, arke.log, index.bin, thumbnails, etc.) go into that single 'data' folder instead of %APPDATA%\\Arke and %LOCALAPPDATA%\\Arke. DataDirectories=['data'] makes the launcher create and map App\\Arke\\data -> Data\\data at startup, so portable mode is active from the very first run. No ExternalDataDirectories needed.",
+                   "AGPL-3.0; free and open source, no telemetry or ads. Official downloads are only on GitHub Releases / Scoop / SourceForge mirror (see Koimsurai/Arke SECURITY.md about trojanized lookalike sites)."
+               ]
+}

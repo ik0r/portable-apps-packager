@@ -62,6 +62,10 @@ jobs:
               - 'apps/AdvancedRenamer/**'
             airplay:
               - 'apps/AirPlay/**'
+            argus:
+              - 'apps/Argus/**'
+            arke:
+              - 'apps/Arke/**'
             bandizip6:
               - 'apps/Bandizip6/**'
             bitwarden:
@@ -100,6 +104,8 @@ jobs:
               - 'apps/WinBox/**'
             windterm:
               - 'apps/WindTerm/**'
+            winc:
+              - 'apps/Winc/**'
 
       - name: Decide which apps to build
         id: detect
