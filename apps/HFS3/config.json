@@ -17,7 +17,7 @@
                     "Owner":  "rejetto",
                     "Repo":  "hfs",
                     "AssetPattern":  "hfs-windows-x64-{version}.zip",
-                    "installed":  "3.4.3"
+                    "installed":  "3.4.4"
                 },
     "bytes":  {
                   "source":  "download"

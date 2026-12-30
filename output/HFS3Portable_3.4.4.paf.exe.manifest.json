@@ -2,12 +2,12 @@
     "schema":  1,
     "appId":  "HFS3Portable",
     "name":  "HFS 3 Portable",
-    "version":  "3.4.3",
-    "buildTime":  "2026-12-30T00:33:03.5825666+00:00",
+    "version":  "3.4.4",
+    "buildTime":  "2026-12-30T20:47:56.1199358+00:00",
     "sourceKind":  "downloaded",
-    "upstreamUrl":  "https://github.com/rejetto/hfs/releases/download/v3.4.3/hfs-windows-x64-3.4.3.zip",
-    "upstreamSha256":  "728184d2c6a32fef5dfbd4d7f98ce20e67d1d92ce78c8ada660b876dec3c3b6c",
-    "sourceSha256":  "728184d2c6a32fef5dfbd4d7f98ce20e67d1d92ce78c8ada660b876dec3c3b6c",
+    "upstreamUrl":  "https://github.com/rejetto/hfs/releases/download/v3.4.4/hfs-windows-x64-3.4.4.zip",
+    "upstreamSha256":  "209580e0d0fce036bd38b4c089f80caedf27fd22c24623f323b2a4329f3c4312",
+    "sourceSha256":  "209580e0d0fce036bd38b4c089f80caedf27fd22c24623f323b2a4329f3c4312",
     "hashOrigin":  "github-digest",
     "configDownloadUrl":  "",
     "dimensions":  {
@@ -16,8 +16,8 @@
                        "tracked":  false,
                        "shape":  "archive"
                    },
-    "packageFile":  "HFS3Portable_3.4.3.paf.exe",
-    "packageSha256":  "e1c239864a19f89baec55f3177de16b0cab567ebbad242f517fd4ad15dd46d20",
+    "packageFile":  "HFS3Portable_3.4.4.paf.exe",
+    "packageSha256":  "41c190f99bb819a2e58c18d68433cfc27745592854df06e8c0bd7584f73aa36b",
     "toolchainSha256":  {
                             "build.ps1":  "ce45bef1b8f11f6b8645044028246431e0a46a41c4fec6b0c204b0a9121d0e6c",
                             "common.ps1":  "fffc2604a33fcd6514e64cc86fb938949e5f819d802fe6a2f2ac0377c3877375",
@@ -37,5 +37,5 @@
                               "filesSha256":  null
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-30T00:33:03.8720741+00:00"
+    "verifiedAt":  "2026-12-30T20:47:56.3623312+00:00"
 }

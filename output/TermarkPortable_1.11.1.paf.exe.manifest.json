@@ -2,12 +2,12 @@
     "schema":  1,
     "appId":  "TermarkPortable",
     "name":  "Termark Portable",
-    "version":  "1.11.0",
-    "buildTime":  "2026-12-30T00:36:09.4451753+00:00",
+    "version":  "1.11.1",
+    "buildTime":  "2026-12-30T20:50:31.1327104+00:00",
     "sourceKind":  "downloaded",
-    "upstreamUrl":  "https://f.next-terminal.com/termark/Termark-1.11.0-portable-x64.zip",
-    "upstreamSha256":  "7352fb6cfd12e522829e048209a6432208c916641826277e61e5695c398592bb",
-    "sourceSha256":  "7352fb6cfd12e522829e048209a6432208c916641826277e61e5695c398592bb",
+    "upstreamUrl":  "https://f.next-terminal.com/termark/Termark-1.11.1-portable-x64.zip",
+    "upstreamSha256":  "463ab6b7d1cd3742c7e5173391bb9b9bddb3a1ddb87ee51698cbcbdc877ec9b8",
+    "sourceSha256":  "463ab6b7d1cd3742c7e5173391bb9b9bddb3a1ddb87ee51698cbcbdc877ec9b8",
     "hashOrigin":  "sidecar",
     "configDownloadUrl":  "",
     "dimensions":  {
@@ -16,8 +16,8 @@
                        "tracked":  false,
                        "shape":  "archive"
                    },
-    "packageFile":  "TermarkPortable_1.11.0.paf.exe",
-    "packageSha256":  "2022d8a9b4d310323a8a2821bce7aa156856e2048191124b6fd748194239a856",
+    "packageFile":  "TermarkPortable_1.11.1.paf.exe",
+    "packageSha256":  "91e844a6181d6a02169872dfc1ea5b26aa8cb9d65e56b3d803345a8d2dbf76d8",
     "toolchainSha256":  {
                             "build.ps1":  "ce45bef1b8f11f6b8645044028246431e0a46a41c4fec6b0c204b0a9121d0e6c",
                             "common.ps1":  "fffc2604a33fcd6514e64cc86fb938949e5f819d802fe6a2f2ac0377c3877375",
@@ -37,5 +37,5 @@
                               "filesSha256":  null
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-30T00:36:09.8770367+00:00"
+    "verifiedAt":  "2026-12-30T20:50:31.5210303+00:00"
 }
