@@ -2,12 +2,12 @@
     "schema":  1,
     "appId":  "VideoDuplicateFinderPortable",
     "name":  "VideoDuplicateFinder Portable",
-    "version":  "4.1.1",
-    "buildTime":  "2026-12-24T16:13:28.0467020+00:00",
+    "version":  "4.2.1",
+    "buildTime":  "2026-12-30T00:36:46.8235467+00:00",
     "sourceKind":  "downloaded",
-    "upstreamUrl":  "https://github.com/0x90d/videoduplicatefinder/releases/download/v4.1.1/GUI-win-x64.zip",
-    "upstreamSha256":  "516be461af61a137fa355975971d7ee6645cfdd7d60b1bfa1a6f6f75bee457d1",
-    "sourceSha256":  "516be461af61a137fa355975971d7ee6645cfdd7d60b1bfa1a6f6f75bee457d1",
+    "upstreamUrl":  "https://github.com/0x90d/videoduplicatefinder/releases/download/v4.2.1/GUI-win-x64.zip",
+    "upstreamSha256":  "4921d7d4808bba6331a4ae3630f97928298371b27532903121dc3d0af98bfce0",
+    "sourceSha256":  "4921d7d4808bba6331a4ae3630f97928298371b27532903121dc3d0af98bfce0",
     "hashOrigin":  "github-digest",
     "configDownloadUrl":  "",
     "dimensions":  {
@@ -16,11 +16,11 @@
                        "tracked":  false,
                        "shape":  "archive"
                    },
-    "packageFile":  "VideoDuplicateFinderPortable_4.1.1.paf.exe",
-    "packageSha256":  "c483b0dbb750f091817bf742c340b42b3d92da9d5e62f4d65dfd8beee3bd5087",
+    "packageFile":  "VideoDuplicateFinderPortable_4.2.1.paf.exe",
+    "packageSha256":  "4fde156f8afc73408550953a9170dc8bf355735a09d20397a40de38f8ac0f106",
     "toolchainSha256":  {
-                            "build.ps1":  "eafa0bca4de8347793e236eb07e05721e9086b9331d240ced97962982faa44ae",
-                            "common.ps1":  "c66f951d53494bb1529050b135ca24d31e0ceb0b97d819d9c0e37f68b46ef4f7",
+                            "build.ps1":  "ce45bef1b8f11f6b8645044028246431e0a46a41c4fec6b0c204b0a9121d0e6c",
+                            "common.ps1":  "fffc2604a33fcd6514e64cc86fb938949e5f819d802fe6a2f2ac0377c3877375",
                             "7z.exe":  "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76",
                             "LauncherPackageSha256":  "7bc93e47b885d5e953fa2082a2e65169ae98128026ac4d747f774a23bd01345b",
                             "LauncherKeySha256":  "29dd8077d33dabff79fcb4356e66d4b27f2a561c9ef53537430e7e847c8dd1a0",
@@ -37,5 +37,5 @@
                               "filesSha256":  null
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-24T16:13:28.4601892+00:00"
+    "verifiedAt":  "2026-12-30T00:36:47.3073999+00:00"
 }

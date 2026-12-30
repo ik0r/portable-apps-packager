@@ -2,12 +2,12 @@
     "schema":  1,
     "appId":  "ArgusPortable",
     "name":  "Argus Portable",
-    "version":  "0.10.0",
-    "buildTime":  "2026-12-29T00:36:34.0502765+00:00",
+    "version":  "0.10.1",
+    "buildTime":  "2026-12-30T00:32:36.3694785+00:00",
     "sourceKind":  "downloaded",
-    "upstreamUrl":  "https://github.com/Ray-lea/Argus/releases/download/v0.10.0/Argus_0.10.0_x64.exe",
-    "upstreamSha256":  "8f7a86405e7ac0cd9d9dcf28151a664c95ab430f9cb5025bc734effc5550e3e4",
-    "sourceSha256":  "8f7a86405e7ac0cd9d9dcf28151a664c95ab430f9cb5025bc734effc5550e3e4",
+    "upstreamUrl":  "https://github.com/Ray-lea/Argus/releases/download/v0.10.1/Argus_0.10.1_x64.exe",
+    "upstreamSha256":  "812d1f60254ccd0c14a24a18b55605aa0f109dde2b6a08b99feb15e0d8238a54",
+    "sourceSha256":  "812d1f60254ccd0c14a24a18b55605aa0f109dde2b6a08b99feb15e0d8238a54",
     "hashOrigin":  "github-digest",
     "configDownloadUrl":  "",
     "dimensions":  {
@@ -16,10 +16,10 @@
                        "tracked":  false,
                        "shape":  "singleFile"
                    },
-    "packageFile":  "ArgusPortable_0.10.0.paf.exe",
-    "packageSha256":  "2f0a8b541904534f1eeeaf727b3a3dae365a5790424ad3836fb082f5ff0b6200",
+    "packageFile":  "ArgusPortable_0.10.1.paf.exe",
+    "packageSha256":  "d2327e8d395dbffb62ba822121f69937165e260457817a9487f4284ee0eaa7ad",
     "toolchainSha256":  {
-                            "build.ps1":  "eafa0bca4de8347793e236eb07e05721e9086b9331d240ced97962982faa44ae",
+                            "build.ps1":  "ce45bef1b8f11f6b8645044028246431e0a46a41c4fec6b0c204b0a9121d0e6c",
                             "common.ps1":  "fffc2604a33fcd6514e64cc86fb938949e5f819d802fe6a2f2ac0377c3877375",
                             "7z.exe":  "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76",
                             "LauncherPackageSha256":  "7bc93e47b885d5e953fa2082a2e65169ae98128026ac4d747f774a23bd01345b",
@@ -37,5 +37,5 @@
                               "filesSha256":  null
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-29T00:36:34.2462572+00:00"
+    "verifiedAt":  "2026-12-30T00:32:36.5327435+00:00"
 }

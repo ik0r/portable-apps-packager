@@ -3,7 +3,7 @@
     "appId":  "TTPlayerRebuildPortable",
     "name":  "TTPlayerRebuild Portable",
     "version":  "2026.11.28",
-    "buildTime":  "2026-12-25T04:09:10.1448091+00:00",
+    "buildTime":  "2026-12-30T00:32:33.2364596+00:00",
     "sourceKind":  "downloaded",
     "upstreamUrl":  "https://github.com/Sonic853/TTPlayer/releases/download/2026.11.28/TTPlayerRebuild-2026.11.28.zip",
     "upstreamSha256":  "6d7c8431809ba02801433f41198af8c4d297122dc29f0c7efdf5081ea18a67a9",
@@ -17,9 +17,9 @@
                        "shape":  "archive"
                    },
     "packageFile":  "TTPlayerRebuildPortable_2026.11.28.paf.exe",
-    "packageSha256":  "19e36e16282a8df34fc01c65a7761d30cf8a1a6413aafa920bfc4233ae9b94c3",
+    "packageSha256":  "7ffef53c3ec2780c4866811ef99a4d6a2bf22c1f10c46c83b7a738a95898b5fc",
     "toolchainSha256":  {
-                            "build.ps1":  "eafa0bca4de8347793e236eb07e05721e9086b9331d240ced97962982faa44ae",
+                            "build.ps1":  "ce45bef1b8f11f6b8645044028246431e0a46a41c4fec6b0c204b0a9121d0e6c",
                             "common.ps1":  "fffc2604a33fcd6514e64cc86fb938949e5f819d802fe6a2f2ac0377c3877375",
                             "7z.exe":  "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76",
                             "LauncherPackageSha256":  "7bc93e47b885d5e953fa2082a2e65169ae98128026ac4d747f774a23bd01345b",
@@ -37,5 +37,5 @@
                               "filesSha256":  null
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-25T04:09:10.4059175+00:00"
+    "verifiedAt":  "2026-12-30T00:32:33.4780328+00:00"
 }

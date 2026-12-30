@@ -17,7 +17,7 @@
                     "Owner":  "Ray-lea",
                     "Repo":  "Argus",
                     "AssetPattern":  "Argus_{version}_x64.exe",
-                    "installed":  "0.10.0"
+                    "installed":  "0.10.1"
                 },
     "bytes":  {
                   "source":  "download"

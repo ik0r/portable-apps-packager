@@ -17,7 +17,7 @@
                     "Owner":  "0x90d",
                     "Repo":  "videoduplicatefinder",
                     "AssetPattern":  "GUI-win-x64.zip",
-                    "installed":  "4.1.1"
+                    "installed":  "4.2.1"
                 },
     "bytes":  {
                   "source":  "download"

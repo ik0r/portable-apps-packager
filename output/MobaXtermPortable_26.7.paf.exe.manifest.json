@@ -3,7 +3,7 @@
     "appId":  "MobaXtermPortable",
     "name":  "MobaXterm Portable",
     "version":  "26.7",
-    "buildTime":  "2026-12-22T01:25:10.7177602+00:00",
+    "buildTime":  "2026-12-30T00:32:40.7899953+00:00",
     "sourceKind":  "downloaded",
     "upstreamUrl":  "https://download.mobatek.net/2672026112783353/MobaXterm_Portable_v26.7.zip",
     "upstreamSha256":  "cbce2c663fc30fe3df9b5de3a40cd731f7c8c22c05a918f74f2a6347812faffe",
@@ -17,10 +17,10 @@
                        "shape":  "archive"
                    },
     "packageFile":  "MobaXtermPortable_26.7.paf.exe",
-    "packageSha256":  "0f468dc7f91d1d64932129a132a8e6e13b49f31ca3ae1b3b168c9a923a1f5a41",
+    "packageSha256":  "948d92e7ef14b531630a070d2e859fa9863d9ec1edef3b4afa76056c82dd27df",
     "toolchainSha256":  {
-                            "build.ps1":  "eafa0bca4de8347793e236eb07e05721e9086b9331d240ced97962982faa44ae",
-                            "common.ps1":  "c66f951d53494bb1529050b135ca24d31e0ceb0b97d819d9c0e37f68b46ef4f7",
+                            "build.ps1":  "ce45bef1b8f11f6b8645044028246431e0a46a41c4fec6b0c204b0a9121d0e6c",
+                            "common.ps1":  "fffc2604a33fcd6514e64cc86fb938949e5f819d802fe6a2f2ac0377c3877375",
                             "7z.exe":  "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76",
                             "LauncherPackageSha256":  "7bc93e47b885d5e953fa2082a2e65169ae98128026ac4d747f774a23bd01345b",
                             "LauncherKeySha256":  "29dd8077d33dabff79fcb4356e66d4b27f2a561c9ef53537430e7e847c8dd1a0",
@@ -37,5 +37,5 @@
                               "filesSha256":  null
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-22T01:25:10.9558335+00:00"
+    "verifiedAt":  "2026-12-30T00:32:41.0896169+00:00"
 }
