@@ -57,7 +57,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 
 `.github/workflows/build.yml` 是**三个 job**，每个只做一件事：
 
-1. **detect**（只读）：决定本次构建哪些应用，并把每个应用的版本/URL/SHA **解析好**写进 plan（`apps` 输出）。push 用 `dorny/paths-filter@v4` 按 `apps/<name>/**` 判断目录变化；schedule 逐个探测版本，仅当 `<AppId>-<版本>` 的 Release 不存在时纳入；手动按 `apps` 选子集。改 `scripts/**`、workflow 或 `_template` 则重建全部。detect 只读网页/API 文本，不下载 ZIP，不写 git。
+1. **detect**（只读）：决定本次构建哪些应用，并把每个应用的版本/URL/SHA **解析好**写进 plan（`apps` 输出）。push 用 `dorny/paths-filter@v4` 按 `apps/<name>/**` 判断目录变化；schedule 逐个探测版本，仅当 `<AppId>-<版本>` 的 Release 不存在时纳入；手动按 `apps` 选子集。改 `scripts/**`、workflow 或 `_template` 则重建全部。detect 只读网页/API 文本，不下载 ZIP，不写 git。schedule 为每天 2 次（`17 2,14 * * *`，即北京时间 10:17/22:17，避开整点以降低 GitHub 高峰延迟/丢弃），新版本最多落后约 12 小时；public 仓库 Actions 分钟数虽免费，但每次 detect 探测约 21 个上游，频率再高主要压力在上游限流而非 Actions 成本，`concurrency: paf-build` 串行也会让过密 schedule 排队堆积，故不设更短间隔。
 2. **build**（matrix 并行）：`fromJSON(needs.detect.outputs.apps)` 一个 leg 一个应用。每个 leg checkout 默认 commit（**不用 `ref: main`**），bootstrap 工具后调 `publish.ps1 -PlanEntry <该应用 plan 条目>`：build.ps1 用 plan 里解析好的版本/URL/SHA 构建（`-PlanEntry`，不再联网探测版本），`-Verify` 通过后发 `<AppId>-<版本>` Release，assets 只有该应用的 `.paf.exe` + manifest。leg 不写任何 git 状态，所以 17 个并行 leg 不会抢 main。fail-fast 关闭，单个失败不影响其它。
 3. **finalize**（一次写回）：`if: always()`，即使部分 leg 失败也跑，只处理 Release 确实存在且 manifest 版本匹配 plan 的应用。对每个应用从该 Release 下载几 KB manifest 到临时目录，读字段：`version` → `config.json` 的 `version.installed`；把 manifest 复制到 `output\*.manifest.json` 作为状态唯一来源；git 跟踪的 archiveCache 应用从 config 的 `bytes.path` 识别（不依赖 manifest 额外字段），按 `upstreamUrl`/`upstreamSha256` 用 `Invoke-Download` 还原到该版本化路径（哈希命中零网络）并清理旧版本。然后提交 `apps\*\config.json` / `output\*.manifest.json` 和**确实恢复过缓存**的应用的 `files\`，push 一次。其他应用手工维护的 `files\` 输入不会被扫入。`.paf.exe` 仍 gitignore，只在 Release 分发；`GITHUB_TOKEN` 推送不触发 workflow，回写不成环。缓存还原若因上游漂移失败只告警跳过，不阻断其他应用的状态回写。
 
@@ -86,6 +86,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 | 软件首次运行把设置写到系统目录 | 该软件要求数据目录内预先存在配置文件才进入便携模式。用 `SeedDataFiles` 把默认文件做成 `App\DefaultData\<Data键>\` 的初始数据，见实现说明 4.5 |
 | 装完启动弹“后台服务离线” | 便携版通常不带后台服务；若同时首次运行仍写系统目录，多半是默认配置没生效、软件回退系统路径。按上行修好后卸载旧版、清遗留 `Data\` 重装。见实现说明 4.6 |
 | 启动没有 splash 画面 | 确认 `apps\<id>\resources\splash.jpg` 存在且为 416×249 JPEG；构建会复制到 `App\AppInfo\Launcher\splash.jpg`。文件缺失时 Launcher 自动禁用 splash。可用 `.\scripts\generate_splash.py` 批量生成，或在 config.json 顶层设 `SplashTime`（正整数毫秒）调整时长 |
+| 「固定到任务栏」是灰色 | `appinfo.ini` 需声明 `BaseAppID`，PA Platform v16+ 才允许固定；已统一启用。若仍灰色，确认安装的是带 `BaseAppID` 的较新 `.paf.exe` 并在平台里刷新菜单（F5）。少数自设动态 AppUserModelID 的应用（如 Arke）固定后会出现双图标，属已知取舍。详见实现说明 12 |
 | 启动弹 `You can't [DirectoriesMove] settings` | 数据目录叫 `settings`，撞上 Launcher 保留键名。`DataDirectories` 用 `{Name: "<别的名字>", Target: "settings"}` 改 Data 键，`SeedDataFiles` 用 `{From, To}` 跟随。见实现说明 4.2 |
 | `check.ps1` 一直提示旧版本 | `config.json` 的 `version.installed` 没更新 |
 | 编译很慢 | Electron 应用约 100~190 MB，NSIS LZMA 压缩需几分钟，属正常 |

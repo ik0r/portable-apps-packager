@@ -139,6 +139,14 @@ function New-AppInfoIni {
     [void]$sb.AppendLine('[Control]')
     [void]$sb.AppendLine('Icons=1')
     [void]$sb.AppendLine("Start=$($Config.Id).exe")
+    # PortableApps.com Platform v16+ disables "Pin to taskbar" unless the app
+    # advertises its Windows AppUserModelID here. Point it at the exact main exe
+    # the launcher runs (same path as ProgramExecutable) so the pinned shortcut
+    # and the running window share one taskbar button. Apps that set their own
+    # dynamic AppUserModelID at runtime (e.g. Arke) may still show two icons.
+    $baseAppId = "%BASELAUNCHERPATH%\App\$($Config.AppDirName)\$($Config.MainExe)"
+    [void]$sb.AppendLine("BaseAppID=$baseAppId")
+    [void]$sb.AppendLine("BaseAppID64=$baseAppId")
     return $sb.ToString()
 }
 

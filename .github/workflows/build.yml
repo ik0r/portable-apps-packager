@@ -23,8 +23,12 @@ on:
         default: 'all'
         type: string
   schedule:
-    # Every Sunday 18:00 Beijing time (UTC 10:00).
-    - cron: '0 10 * * 0'
+    # Twice a day, at :17 past 02/14 UTC (10:17 and 22:17 Beijing time).
+    # Off the hour to avoid GitHub's peak-hour cron delays/drops. Public repos
+    # get free runner minutes, but detect probes ~21 upstreams per run, so
+    # higher frequency stresses upstream rate limits, not Actions cost; twice
+    # daily keeps new releases within ~12h without hammering upstreams.
+    - cron: '17 2,14 * * *'
   push:
     branches: [main]
 

@@ -301,3 +301,19 @@ MobaXterm 从本地 26.4 自动检测到上游 26.7 并打包，证明 `urlHtml`
 | Syncthing / FileZilla Server | 分别适合 P2P 同步和 FTP 管理 | 协议与使用场景不同，访客不能只用浏览器下载。 |
 
 HFS 3 的 `config.yaml`、日志和已安装插件写在当前工作目录。打包时把 `WorkingDirectory` 指向 `App\HFS3\data`，该目录由 `[DirectoriesMove] HFSData` 映射到 `Data\HFSData`；上游 zip 自带的 6 个插件通过 `SeedDataFiles` 预置到 `App\DefaultData\HFSData\plugins\`，首次启动后用户配置全部留在 `Data\`。默认 80 端口需要管理员权限，因此 launcher 固定传 `--port 8080 --cwd .`，不需要 `RunAsAdmin`。HFS 2 则把默认 `hfs.ini`（`active=yes`、`port=8080`）放进 `files\`，通过 `DataFiles` 让 Launcher 在 `Data\` 与 `App\HFS2\` 间搬移，避免首次运行的 shell 集成提示和提权需求。官方 `hfs.lng` 只有英文；包内默认使用 NaitLee 针对 RC7 的社区简体中文翻译（键集合并与官方一致），英文原版保留为 `hfs.en.lng` 供回退。
+
+## 12. 任务栏固定与 BaseAppID（2026-12-30）
+
+**现象**：PortableApps.com Platform 右键菜单里的「固定到任务栏」对所有自打包应用都是灰色，而官方列表安装的 PAF 可以点。
+
+**原因**：PA Platform 从 v16 起要求应用在自己的 `App\AppInfo\appinfo.ini` 的 `[Control]` 段声明 `BaseAppID`（Windows AppUserModelID）才允许生成可固定的快捷方式；平台默认禁用，官方对无任务栏图标的应用甚至规定写 `NOT-NEEDED`。我们的 `New-AppInfoIni` 只写了 `Icons=1` / `Start=<AppId>.exe`，没有 `BaseAppID`，所以一律灰掉。这与软件本身无关。
+
+**尝试与实测**：在 `New-AppInfoIni` 统一补 `BaseAppID=%BASELAUNCHERPATH%\App\<AppDirName>\<MainExe>`，用 Arke 单应用实测：固定项确实变可点，但启动后出现**双图标**（一个固定图标 + 一个运行态图标）。曾一度回退，后因用户需要任务栏固定快捷启动而重新启用，见下方「决定」。
+
+**根因**：Windows 靠 AppUserModelID 把「固定快捷方式」和「运行窗口」合并成一个任务栏按钮，两者 ID 必须一致。PA 平台写入的 ID 来自 `BaseAppID` 展开后的路径字符串；而 Arke 便携版在运行时调用 `SetCurrentProcessExplicitAppUserModelID` 显式设置 `Koimsurai.Arke.<FNV-1a(小写 exe 完整路径)>`——哈希依赖**用户本机安装路径**，打包时无法预知，也没有环境变量 / 命令行 / 配置 / 注册表覆盖项。任何静态 `BaseAppID` 都对不上，双图标无解。这正是 PortableApps 官方论坛里 Zotero 7、Google Chrome 遇到的同一问题：官方对这类"每台机器动态 AppID"的应用最终直接移除了「固定到任务栏」能力。同样用 Rust / GPU / Electron 框架、可能自设 AppUserModelID 的应用（Winc、Argus、Netcatty、Bitwarden 等）也有同类隐患，一刀切写 `BaseAppID` 反而引入双图标风险。
+
+**决定（2026-12-30 调整）**：统一在 `New-AppInfoIni` 写 `BaseAppID` / `BaseAppID64`，指向 launcher 实际运行的主 exe（`%BASELAUNCHERPATH%\App\<AppDirName>\<MainExe>`，与 `ProgramExecutable` 一致；`MainExe` 在写 metadata 前已由 `Copy-AppFilesIntoPaf` 归一化为 `LauncherExe`）。目的是让 PortableApps 菜单里的「固定到任务栏」可用，方便把常用软件钉在任务栏快速启动——菜单条目多时逐个找不方便。代价是自设动态 AppUserModelID 的应用（已知 Arke）会出现双图标，用户接受这一取舍，不为个别应用开特例增加复杂度。
+
+补充：`BaseAppID` 只改固定快捷方式的 AppUserModelID，不改快捷方式目标；目标始终是 `<AppId>Portable.exe`（launcher），Data 映射与便携性不受影响。少数自设动态 ID 的应用若想单图标固定，仍可按官方论坛的手动办法（用 7+ Taskbar Tweaker 读出本机 AppID 填进安装后的 `appinfo.ini` 并刷新平台菜单），属本机一次性操作，不进打包流程。
+
+参考：PortableApps.com Format 3.9 `[Control]` 规范、`portableapps.com/node/71620`（Zotero）、`portableapps.com/node/66367`（Chrome）。
