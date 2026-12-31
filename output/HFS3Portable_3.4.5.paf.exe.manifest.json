@@ -2,12 +2,12 @@
     "schema":  1,
     "appId":  "HFS3Portable",
     "name":  "HFS 3 Portable",
-    "version":  "3.4.4",
-    "buildTime":  "2026-12-30T20:47:56.1199358+00:00",
+    "version":  "3.4.5",
+    "buildTime":  "2026-12-31T09:26:36.5710578+00:00",
     "sourceKind":  "downloaded",
-    "upstreamUrl":  "https://github.com/rejetto/hfs/releases/download/v3.4.4/hfs-windows-x64-3.4.4.zip",
-    "upstreamSha256":  "209580e0d0fce036bd38b4c089f80caedf27fd22c24623f323b2a4329f3c4312",
-    "sourceSha256":  "209580e0d0fce036bd38b4c089f80caedf27fd22c24623f323b2a4329f3c4312",
+    "upstreamUrl":  "https://github.com/rejetto/hfs/releases/download/v3.4.5/hfs-windows-x64-3.4.5.zip",
+    "upstreamSha256":  "b815dcee01d30b68b756c41c8a1f86ab623abc25a046fe478ec12fb539ea707b",
+    "sourceSha256":  "b815dcee01d30b68b756c41c8a1f86ab623abc25a046fe478ec12fb539ea707b",
     "hashOrigin":  "github-digest",
     "configDownloadUrl":  "",
     "dimensions":  {
@@ -16,8 +16,8 @@
                        "tracked":  false,
                        "shape":  "archive"
                    },
-    "packageFile":  "HFS3Portable_3.4.4.paf.exe",
-    "packageSha256":  "41c190f99bb819a2e58c18d68433cfc27745592854df06e8c0bd7584f73aa36b",
+    "packageFile":  "HFS3Portable_3.4.5.paf.exe",
+    "packageSha256":  "5db376310367c8a2f6d5ca969cf45d8dc11f4bedf31dec20e117ac48067929ce",
     "toolchainSha256":  {
                             "build.ps1":  "ce45bef1b8f11f6b8645044028246431e0a46a41c4fec6b0c204b0a9121d0e6c",
                             "common.ps1":  "fffc2604a33fcd6514e64cc86fb938949e5f819d802fe6a2f2ac0377c3877375",
@@ -30,12 +30,12 @@
                             "TemplateKeySha256":  "e020042a9fa6c88fc1f9b1b0ae0c596fbe364b80b995179e8d67f6e778e30450"
                         },
     "buildInputsSha256":  {
-                              "configSha256":  "d4768672bc7712a4de456dc4714f53730c7e9d64f0a7a6e144ee649a4c629bab",
+                              "configSha256":  "1816ec9fdea70710713b2626a6ca753dce0add63a1d6ab4c26533e4734d0387a",
                               "resourcesSha256":  "84d6adb474846836fbe6c23d4156b60aa860abd44f2035360853a7530cdec5ad",
                               "hooksSha256":  null,
                               "iconsSha256":  "1a4aceb0319585ed79f4dbfe834607ae40891d2a6a6cfd1f10846a20de5a8599",
                               "filesSha256":  null
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-30T20:47:56.3623312+00:00"
+    "verifiedAt":  "2026-12-31T09:26:36.8744563+00:00"
 }
