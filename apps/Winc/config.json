@@ -17,7 +17,7 @@
                     "Owner":  "DEEIX-AI",
                     "Repo":  "Winc",
                     "AssetPattern":  "Winc-{version}-windows-x64-portable.zip",
-                    "installed":  "0.4.0"
+                    "installed":  "0.4.408"
                 },
     "bytes":  {
                   "source":  "download"

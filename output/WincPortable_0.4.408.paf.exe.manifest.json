@@ -2,12 +2,12 @@
     "schema":  1,
     "appId":  "WincPortable",
     "name":  "Winc Portable",
-    "version":  "0.4.0",
-    "buildTime":  "2026-12-30T00:32:30.6889566+00:00",
+    "version":  "0.4.408",
+    "buildTime":  "2027-01-01T09:46:29.0973045+00:00",
     "sourceKind":  "downloaded",
-    "upstreamUrl":  "https://github.com/DEEIX-AI/Winc/releases/download/v0.4.0/Winc-0.4.0-windows-x64-portable.zip",
-    "upstreamSha256":  "04b994681547079e4b1af0cb527ea6e828e75900c58a777a395e724e471e2ada",
-    "sourceSha256":  "04b994681547079e4b1af0cb527ea6e828e75900c58a777a395e724e471e2ada",
+    "upstreamUrl":  "https://github.com/DEEIX-AI/Winc/releases/download/v0.4.408/Winc-0.4.408-windows-x64-portable.zip",
+    "upstreamSha256":  "ac34e942930c2dbc7ea2ca7d755a431ea27e7677eb7809f02c1e02a23acbb45f",
+    "sourceSha256":  "ac34e942930c2dbc7ea2ca7d755a431ea27e7677eb7809f02c1e02a23acbb45f",
     "hashOrigin":  "github-digest",
     "configDownloadUrl":  "",
     "dimensions":  {
@@ -16,8 +16,8 @@
                        "tracked":  false,
                        "shape":  "archive"
                    },
-    "packageFile":  "WincPortable_0.4.0.paf.exe",
-    "packageSha256":  "2d9a5b46eb6c4e55833c250c29d6b8aa52c7090ba9077fcd4eacd3cbeeb718d2",
+    "packageFile":  "WincPortable_0.4.408.paf.exe",
+    "packageSha256":  "fbe48c8204e843b7f767c3cb6e19f5051310bf7b626d7c66853d03a02b66e6ef",
     "toolchainSha256":  {
                             "build.ps1":  "ce45bef1b8f11f6b8645044028246431e0a46a41c4fec6b0c204b0a9121d0e6c",
                             "common.ps1":  "fffc2604a33fcd6514e64cc86fb938949e5f819d802fe6a2f2ac0377c3877375",
@@ -37,5 +37,5 @@
                               "filesSha256":  null
                           },
     "verified":  true,
-    "verifiedAt":  "2026-12-30T00:32:30.8512753+00:00"
+    "verifiedAt":  "2027-01-01T09:46:29.3165793+00:00"
 }
